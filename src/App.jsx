@@ -9,6 +9,7 @@ import ConversationHistoryModal from './components/ConversationHistoryModal.jsx'
 import { initialData } from './data/initialData.js'
 import { fetchTestInbox } from './services/gupshupTest.js'
 import './App.css'
+import './clean-theme.css'
 
 const pageConfig = {
   contacts: { title: 'Contatos', subtitle: 'Gerencie os contatos da sua operação.', addLabel: 'Adicionar contato' },
@@ -20,6 +21,13 @@ const pageConfig = {
 }
 
 function App() {
+  const [theme, setTheme] = useState(() => {
+    try {
+      return window.localStorage.getItem('megazap-theme') === 'dark' ? 'dark' : 'light'
+    } catch {
+      return 'light'
+    }
+  })
   const [activePage, setActivePage] = useState('inbox')
   const [data, setData] = useState(initialData)
   const [modalOpen, setModalOpen] = useState(false)
@@ -32,6 +40,12 @@ function App() {
   const [historyError, setHistoryError] = useState('')
 
   const config = pageConfig[activePage]
+
+  function toggleTheme() {
+    const next = theme === 'dark' ? 'light' : 'dark'
+    setTheme(next)
+    try { window.localStorage.setItem('megazap-theme', next) } catch { /* Theme still changes for this session. */ }
+  }
 
   function saveRecord(record) {
     if (editingContact) {
@@ -116,7 +130,7 @@ function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-theme={theme}>
       <Sidebar activePage={activePage} onNavigate={setActivePage} />
       <main className="main-area">
         <div className="page-transition" key={activePage}>
@@ -126,6 +140,8 @@ function App() {
               conversations={data.conversations}
               departments={data.departments}
               operators={data.operators}
+              theme={theme}
+              onToggleTheme={toggleTheme}
               onNavigate={setActivePage}
               onTransfer={transferConversation}
               onEndConversation={endConversation}
@@ -136,6 +152,8 @@ function App() {
               page={activePage}
               config={config}
               records={data[activePage]}
+              theme={theme}
+              onToggleTheme={toggleTheme}
               onAdd={() => { setEditingContact(null); setModalOpen(true) }}
               onStartChat={activePage === 'contacts' ? setChatContact : undefined}
               onEditContact={editContact}

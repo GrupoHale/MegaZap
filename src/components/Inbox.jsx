@@ -4,6 +4,7 @@ import ConfirmEndModal from './ConfirmEndModal.jsx'
 import ConfirmStartModal from './ConfirmStartModal.jsx'
 import ConversationHistoryModal from './ConversationHistoryModal.jsx'
 import Icon from './Icon.jsx'
+import ThemeToggle from './ThemeToggle.jsx'
 import TransferModal from './TransferModal.jsx'
 import { fetchTestInbox, sendTestMessage } from '../services/gupshupTest.js'
 
@@ -17,7 +18,7 @@ function normalizePhone(phone) {
   return String(phone || '').replace(/\D/g, '')
 }
 
-export default function Inbox({ conversations, contacts, departments, operators, onNavigate, onTransfer, onEndConversation, onStartConversation }) {
+export default function Inbox({ conversations, contacts, departments, operators, onNavigate, onTransfer, onEndConversation, onStartConversation, theme, onToggleTheme }) {
   const [selectedId, setSelectedId] = useState(() => (
     conversations.find((conversation) => conversation.status === 'Em atendimento')?.id ?? conversations[0]?.id
   ))
@@ -249,11 +250,16 @@ export default function Inbox({ conversations, contacts, departments, operators,
   return (
     <div className="inbox-page">
       <header className="topbar">
-        <div>
-          <div className="breadcrumb">Atendimento <Icon name="chevron" size={13} /> <strong>Caixa de entrada</strong></div>
-          <h1>Caixa de entrada</h1>
+        <div className="topbar-leading">
+          <div className="topbar-brand"><img src="/favicon.png" alt="" /><span>MegaZap</span></div>
+          <span className="topbar-brand-divider" />
+          <div className="topbar-page-title">
+            <div className="breadcrumb">Atendimento <Icon name="chevron" size={13} /> <strong>Caixa de entrada</strong></div>
+            <h1>Caixa de entrada</h1>
+          </div>
         </div>
         <div className="topbar-actions">
+          <ThemeToggle theme={theme} onToggle={onToggleTheme} />
           <button className="icon-button" aria-label="Pesquisar"><Icon name="search" /></button>
           <button className="icon-button notification-button" aria-label="Notificações"><span />◌</button>
           <div className="topbar-divider" />
@@ -262,7 +268,7 @@ export default function Inbox({ conversations, contacts, departments, operators,
         </div>
       </header>
 
-      <div className={`inbox-layout ${mobileChatOpen ? 'mobile-chat-open' : ''}`}>
+      <div className={`inbox-layout ${mobileChatOpen ? 'mobile-chat-open' : ''} ${selected ? 'has-selection' : ''}`}>
         <section className="conversation-list">
           <div className="list-heading">
             <div><h2>Conversas</h2><span className="conversation-count">{allConversations.length}</span></div>
@@ -326,9 +332,16 @@ export default function Inbox({ conversations, contacts, departments, operators,
             ))}
           </div>
           </> : <div className="empty-chat-state">
-            <Icon name="message" size={34} />
-            <strong>Nenhuma conversa selecionada</strong>
-            <span>Quando um cliente enviar uma mensagem pelo WhatsApp, a conversa aparecerá nesta lista.</span>
+            <div className="empty-chat-art" aria-hidden="true">
+              <span className="empty-chat-orb"><Icon name="message" size={38} /></span>
+              <span className="empty-chat-bubble bubble-one">Olá!</span>
+              <span className="empty-chat-bubble bubble-two"><i /><i /><i /></span>
+              <span className="empty-chat-spark spark-one">✦</span>
+              <span className="empty-chat-spark spark-two">✧</span>
+            </div>
+            <strong>Olá, selecione uma conversa ao lado para iniciar</strong>
+            <span>Nenhuma conversa selecionada.</span>
+            {!allConversations.length && <button type="button" className="empty-chat-cta" onClick={() => onNavigate('contacts')}><Icon name="users" size={15} />Ir para contatos</button>}
             {connectionError && <span role="alert">Falha ao carregar a caixa de entrada: {connectionError}</span>}
           </div>}
           <form className="composer" onSubmit={sendMessage}>

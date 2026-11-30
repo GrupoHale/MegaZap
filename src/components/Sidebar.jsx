@@ -30,6 +30,8 @@ export default function Sidebar({ activePage, onNavigate }) {
               <button
                 className={`nav-item ${activePage === item.id ? 'active' : ''}`}
                 key={item.id}
+                title={item.label}
+                aria-label={item.label}
                 onClick={() => onNavigate(item.id)}
               >
                 <Icon name={item.icon} size={18} />
@@ -42,7 +44,7 @@ export default function Sidebar({ activePage, onNavigate }) {
       </nav>
 
       <div className="sidebar-bottom">
-        <button className={`nav-item settings-link ${activePage === 'settings' ? 'active' : ''}`} onClick={() => onNavigate('settings')}>
+        <button className={`nav-item settings-link ${activePage === 'settings' ? 'active' : ''}`} title="Configurações" aria-label="Configurações" onClick={() => onNavigate('settings')}>
           <Icon name="settings" size={18} /><span>Configurações</span>
         </button>
         <div className="profile">

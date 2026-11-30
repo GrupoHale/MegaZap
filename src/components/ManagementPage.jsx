@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import Avatar from './Avatar.jsx'
 import Icon from './Icon.jsx'
+import ThemeToggle from './ThemeToggle.jsx'
 
 const pageIcons = {
   contacts: 'users',
@@ -71,7 +72,7 @@ function RecordCard({ page, record, onStartChat, onEditContact, onDeleteContact,
   )
 }
 
-export default function ManagementPage({ page, config, records, onAdd, onStartChat, onEditContact, onDeleteContact, onContactHistory }) {
+export default function ManagementPage({ page, config, records, onAdd, onStartChat, onEditContact, onDeleteContact, onContactHistory, theme, onToggleTheme }) {
   const [search, setSearch] = useState('')
   const visibleRecords = useMemo(() => records.filter((record) =>
     Object.values(record).some((value) => String(value).toLowerCase().includes(search.toLowerCase())),
@@ -80,7 +81,14 @@ export default function ManagementPage({ page, config, records, onAdd, onStartCh
   if (page === 'settings') {
     return (
       <div className="management-page">
-        <header className="topbar"><div><div className="breadcrumb">Workspace <Icon name="chevron" size={13} /> <strong>Configurações</strong></div><h1>Configurações</h1></div></header>
+        <header className="topbar">
+          <div className="topbar-leading">
+            <div className="topbar-brand"><img src="/favicon.png" alt="" /><span>MegaZap</span></div>
+            <span className="topbar-brand-divider" />
+            <div className="topbar-page-title"><div className="breadcrumb">Workspace <Icon name="chevron" size={13} /> <strong>Configurações</strong></div><h1>Configurações</h1></div>
+          </div>
+          <div className="topbar-actions"><ThemeToggle theme={theme} onToggle={onToggleTheme} /></div>
+        </header>
         <section className="settings-card"><span className="settings-illustration"><Icon name="message" size={28} /></span><h2>Integração com WhatsApp</h2><p>A conexão com a API oficial do WhatsApp e a Gupshup poderá ser configurada aqui em breve.</p><span className="coming-soon"><i /> Em breve</span></section>
       </div>
     )
@@ -89,8 +97,12 @@ export default function ManagementPage({ page, config, records, onAdd, onStartCh
   return (
     <div className="management-page">
       <header className="topbar">
-        <div><div className="breadcrumb">Workspace <Icon name="chevron" size={13} /> <strong>{config.title}</strong></div><h1>{config.title}</h1></div>
-        <div className="topbar-actions"><button className="icon-button" aria-label="Notificações">◌</button><div className="topbar-divider" /><Avatar initials="AC" color="lilac" size="small" /></div>
+        <div className="topbar-leading">
+          <div className="topbar-brand"><img src="/favicon.png" alt="" /><span>MegaZap</span></div>
+          <span className="topbar-brand-divider" />
+          <div className="topbar-page-title"><div className="breadcrumb">Workspace <Icon name="chevron" size={13} /> <strong>{config.title}</strong></div><h1>{config.title}</h1></div>
+        </div>
+        <div className="topbar-actions"><ThemeToggle theme={theme} onToggle={onToggleTheme} /><button className="icon-button" aria-label="Notificações">◌</button><div className="topbar-divider" /><Avatar initials="AC" color="lilac" size="small" /></div>
       </header>
       <section className="management-content">
         <div className="management-intro">
