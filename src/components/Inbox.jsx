@@ -321,7 +321,7 @@ export default function Inbox({ conversations, contacts, departments, operators,
               {canReply && <><span className="chat-action-divider" aria-hidden="true" /><button className="icon-button end-service-button" title="Encerrar atendimento" aria-label="Encerrar atendimento" onClick={() => setConfirmEndOpen(true)}><Icon name="check" size={18} /></button></>}
             </div>
           </div>
-          <div className="chat-context"><span className="context-icon"><Icon name="layers" size={15} /></span><span>Setor: <strong>{selected.queue}</strong></span><span className="context-divider" /><span>Responsável: <strong>{selected.assignedOperator === null ? 'Fila do setor' : selected.assignedOperator || 'João Vitor'}</strong></span><button onClick={() => setTransferOpen(true)} disabled={!canTransfer}>Transferir</button></div>
+          <div className="chat-context"><span className="context-icon"><Icon name="layers" size={15} /></span><span>Setor: <strong>{selected.queue}</strong></span><span className="context-divider" /><span>Responsável: <strong>{selected.assignedOperator === null ? 'Nenhum operador' : selected.assignedOperator || 'João Vitor'}</strong></span></div>
           <div className="chat-date"><span>Hoje, 25 de novembro</span></div>
           <div className="messages-area" ref={messagesAreaRef}>
             {chatMessages.map((item, index) => (
