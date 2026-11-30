@@ -949,6 +949,10 @@ select:focus-visible {
   white-space: nowrap;
 }
 
+.topbar-brand span {
+  display: none;
+}
+
 .topbar-brand img {
   width: 32px;
   height: 32px;
@@ -1587,6 +1591,57 @@ select:focus-visible {
   border-color: #12bdcf;
   color: #e9fdff;
   background: #064254;
+}
+
+.app-shell[data-theme="dark"] .composer,
+.app-shell[data-theme="dark"] .contact-summary {
+  border-color: #263943;
+  color: #a8b7bf;
+  background: #111e26;
+}
+
+.app-shell[data-theme="dark"] .contact-tag {
+  color: #91d7e5;
+  background: #1c3944;
+}
+
+.app-shell[data-theme="dark"] .contact-note strong,
+.app-shell[data-theme="dark"] .detail-title,
+.app-shell[data-theme="dark"] .composer-hint,
+.app-shell[data-theme="dark"] .reply-mode {
+  color: #a4b4bc;
+}
+
+.app-shell[data-theme="dark"] .contact-note small,
+.app-shell[data-theme="dark"] .modal-header p,
+.app-shell[data-theme="dark"] .history-summary small {
+  color: #91a3ac;
+}
+
+.app-shell[data-theme="dark"] .history-count,
+.app-shell[data-theme="dark"] kbd {
+  border-color: #354750;
+  color: #b6c7cf;
+  background: #22333c;
+}
+
+.app-shell[data-theme="dark"] .modal-icon {
+  color: #85dce8;
+  background: #1b3b46;
+}
+
+.app-shell[data-theme="dark"] .start-chat-button {
+  color: #8ee2b7;
+  background: #1d4436;
+}
+
+.app-shell[data-theme="dark"] .start-chat-button:hover {
+  color: #b3f2d0;
+  background: #285d49;
+}
+
+.app-shell[data-theme="dark"] .detail-with-icon .avatar {
+  border-color: #243842;
 }
 
 .theme-toggle {
