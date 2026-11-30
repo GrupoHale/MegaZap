@@ -141,7 +141,7 @@ export default function Inbox({ conversations, contacts, departments, operators,
     setSendError('')
     setSendFeedback('')
     try {
-      const result = await sendTestMessage({ phone: selectedPhone, name: selected.name, text })
+      const result = await sendTestMessage({ destination: selectedPhone, name: selected.name, text })
       setTestInbox(result)
       setMessage('')
       setSendFeedback(result.delivery === 'simulation'

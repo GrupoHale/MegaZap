@@ -24,10 +24,10 @@ export function fetchTestInbox() {
   return requestJson('/api/inbox')
 }
 
-export function sendTestMessage({ phone, name, text }) {
+export function sendTestMessage({ destination, name, text }) {
   return requestJson('/api/messages', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ phone, name, text }),
+    body: JSON.stringify({ destination, name, text }),
   })
 }

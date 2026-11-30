@@ -6,7 +6,7 @@ import {
 export async function onRequestPost({ request, env }) {
   try {
     const payload = await readPayload(request)
-    const phone = normalizePhone(payload.phone)
+    const phone = normalizePhone(payload.destination ?? payload.phone)
     const text = typeof payload.text === 'string' ? payload.text.trim() : ''
     const name = typeof payload.name === 'string' ? payload.name.trim().slice(0, 100) : ''
     if (!phone || !text || text.length > 4096) throw new RequestError(400, 'Informe telefone válido e mensagem de até 4096 caracteres.')

@@ -281,7 +281,7 @@ async function handleWebhook(request, response) {
 async function handleOutgoingMessage(request, response) {
   requireJsonContentType(request)
   const payload = await readJsonBody(request)
-  const phone = normalizePhone(payload.phone)
+  const phone = normalizePhone(payload.destination ?? payload.phone)
   const text = typeof payload.text === 'string' ? payload.text.trim() : ''
   const name = typeof payload.name === 'string' ? payload.name.trim().slice(0, 100) : ''
 
