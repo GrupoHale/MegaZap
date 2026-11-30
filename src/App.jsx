@@ -13,6 +13,7 @@ import './clean-theme.css'
 
 const pageConfig = {
   contacts: { title: 'Contatos', subtitle: 'Gerencie os contatos da sua operação.', addLabel: 'Adicionar contato' },
+  companies: { title: 'Empresas', subtitle: 'Cadastre empresas e associe os contatos da sua operação.', addLabel: 'Adicionar empresa' },
   queues: { title: 'Filas de atendimento', subtitle: 'Organize as conversas por fluxo de atendimento.', addLabel: 'Criar fila' },
   departments: { title: 'Setores', subtitle: 'Estruture sua equipe por áreas de atuação.', addLabel: 'Criar setor' },
   operators: { title: 'Operadores', subtitle: 'Gerencie quem faz parte da sua equipe.', addLabel: 'Adicionar operador' },
@@ -33,6 +34,7 @@ function App() {
   const [modalOpen, setModalOpen] = useState(false)
   const [chatContact, setChatContact] = useState(null)
   const [editingContact, setEditingContact] = useState(null)
+  const [editingCompany, setEditingCompany] = useState(null)
   const [deletingContact, setDeletingContact] = useState(null)
   const [historyContact, setHistoryContact] = useState(null)
   const [historyMessages, setHistoryMessages] = useState([])
@@ -48,6 +50,26 @@ function App() {
   }
 
   function saveRecord(record) {
+    if (activePage === 'companies') {
+      const company = { ...record, id: editingCompany?.id || Date.now() }
+      const contactIds = (record.contactIds || []).map(String)
+      setData((current) => ({
+        ...current,
+        companies: editingCompany
+          ? current.companies.map((item) => item.id === editingCompany.id ? company : item)
+          : [company, ...current.companies],
+        contacts: current.contacts.map((contact) => {
+          const wasInCompany = String(contact.companyId) === String(company.id)
+          const shouldBeInCompany = contactIds.includes(String(contact.id))
+          return shouldBeInCompany
+            ? { ...contact, companyId: company.id }
+            : wasInCompany ? { ...contact, companyId: null } : contact
+        }),
+      }))
+      setEditingCompany(null)
+      setModalOpen(false)
+      return
+    }
     if (editingContact) {
       setData((current) => ({
         ...current,
@@ -99,11 +121,11 @@ function App() {
       conversations: current.conversations.map((conversation) => (
         conversation.id === conversationId
           ? {
-              ...conversation,
-              queue: department,
-              assignedOperator: operator?.name || null,
-              status: operator ? 'Em atendimento' : 'Aguardando',
-            }
+            ...conversation,
+            queue: department,
+            assignedOperator: operator?.name || null,
+            status: operator ? 'Em atendimento' : 'Aguardando',
+          }
           : conversation
       )),
     }))
@@ -137,9 +159,11 @@ function App() {
           {activePage === 'inbox' ? (
             <Inbox
               contacts={data.contacts}
+              companies={data.companies}
               conversations={data.conversations}
               departments={data.departments}
               operators={data.operators}
+              templates={data.templates}
               theme={theme}
               onToggleTheme={toggleTheme}
               onNavigate={setActivePage}
@@ -152,24 +176,28 @@ function App() {
               page={activePage}
               config={config}
               records={data[activePage]}
+              companies={data.companies}
+              contacts={data.contacts}
               theme={theme}
               onToggleTheme={toggleTheme}
-              onAdd={() => { setEditingContact(null); setModalOpen(true) }}
+              onAdd={() => { setEditingContact(null); setEditingCompany(null); setModalOpen(true) }}
               onStartChat={activePage === 'contacts' ? setChatContact : undefined}
               onEditContact={editContact}
               onDeleteContact={setDeletingContact}
               onContactHistory={openContactHistory}
+              onEditCompany={(company) => { setEditingCompany({ ...company, contactIds: data.contacts.filter((contact) => String(contact.companyId) === String(company.id)).map((contact) => contact.id) }); setModalOpen(true) }}
             />
           )}
         </div>
       </main>
       {modalOpen && config && (
         <Modal
-          key={`record-modal-${activePage}-${editingContact?.id || 'new'}`}
+          key={`record-modal-${activePage}-${editingContact?.id || editingCompany?.id || 'new'}`}
           page={activePage}
-          title={editingContact ? 'Editar contato' : config.addLabel}
-          initialValues={editingContact || {}}
-          onClose={() => { setModalOpen(false); setEditingContact(null) }}
+          title={editingContact || editingCompany ? `Editar ${activePage === 'companies' ? 'empresa' : 'contato'}` : config.addLabel}
+          initialValues={editingContact || editingCompany || {}}
+          contacts={data.contacts}
+          onClose={() => { setModalOpen(false); setEditingContact(null); setEditingCompany(null) }}
           onSubmit={saveRecord}
         />
       )}

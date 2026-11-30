@@ -4,6 +4,7 @@ import ConfirmEndModal from './ConfirmEndModal.jsx'
 import ConfirmStartModal from './ConfirmStartModal.jsx'
 import ConversationHistoryModal from './ConversationHistoryModal.jsx'
 import Icon from './Icon.jsx'
+import StartChatModal from './StartChatModal.jsx'
 import ThemeToggle from './ThemeToggle.jsx'
 import TransferModal from './TransferModal.jsx'
 import { fetchTestInbox, sendTestMessage } from '../services/gupshupTest.js'
@@ -18,7 +19,7 @@ function normalizePhone(phone) {
   return String(phone || '').replace(/\D/g, '')
 }
 
-export default function Inbox({ conversations, contacts, departments, operators, onNavigate, onTransfer, onEndConversation, onStartConversation, theme, onToggleTheme }) {
+export default function Inbox({ conversations, contacts, companies = [], departments, operators, templates = [], onNavigate, onTransfer, onEndConversation, onStartConversation, theme, onToggleTheme }) {
   const [selectedId, setSelectedId] = useState(() => (
     conversations.find((conversation) => conversation.status === 'Em atendimento')?.id ?? conversations[0]?.id
   ))
@@ -28,6 +29,7 @@ export default function Inbox({ conversations, contacts, departments, operators,
   const [message, setMessage] = useState('')
   const [testInbox, setTestInbox] = useState({ mode: 'simulation', contacts: [], conversations: [], messagesByPhone: {} })
   const [conversationOverrides, setConversationOverrides] = useState({})
+  const [readThrough, setReadThrough] = useState({})
   const [connectionError, setConnectionError] = useState('')
   const [sendError, setSendError] = useState('')
   const [sendFeedback, setSendFeedback] = useState('')
@@ -37,6 +39,9 @@ export default function Inbox({ conversations, contacts, departments, operators,
   const [transferOpen, setTransferOpen] = useState(false)
   const [confirmEndOpen, setConfirmEndOpen] = useState(false)
   const [confirmStartOpen, setConfirmStartOpen] = useState(false)
+  const [contactPickerOpen, setContactPickerOpen] = useState(false)
+  const [contactSearch, setContactSearch] = useState('')
+  const [startChatContact, setStartChatContact] = useState(null)
   const messagesAreaRef = useRef(null)
 
   const allContacts = useMemo(() => {
@@ -74,6 +79,7 @@ export default function Inbox({ conversations, contacts, departments, operators,
   const contact = allContacts.find((item) => (
     normalizePhone(item.phone) === normalizePhone(selected?.phone)
   )) || allContacts.find((item) => item.name === selected?.name)
+  const contactCompany = companies.find((company) => String(company.id) === String(contact?.companyId))?.name || contact?.company || ''
   const selectedPhone = normalizePhone(selected?.phone || contact?.phone)
   const remoteMessages = testInbox.messagesByPhone[selectedPhone] || []
   const chatMessages = selected ? remoteMessages : []
@@ -155,6 +161,15 @@ export default function Inbox({ conversations, contacts, departments, operators,
     }
   }, [selectedId, chatMessages.length])
 
+  const latestIncomingMessageId = [...chatMessages].reverse().find((item) => item.from === 'customer')?.id
+
+  useEffect(() => {
+    if (!selectedId || !latestIncomingMessageId) return
+    setReadThrough((current) => current[selectedId] === latestIncomingMessageId
+      ? current
+      : { ...current, [selectedId]: latestIncomingMessageId })
+  }, [selectedId, latestIncomingMessageId])
+
   function changeFilter(label) {
     const nextFilter = conversationFilters.find((item) => item.label === label)
     if (!nextFilter) return
@@ -165,6 +180,18 @@ export default function Inbox({ conversations, contacts, departments, operators,
       && `${conversation.name} ${conversation.preview}`.toLowerCase().includes(search.toLowerCase())
     ))
     if (nextConversation) setSelectedId(nextConversation.id)
+  }
+
+  const availableContacts = allContacts.filter((item) => (
+    `${item.name} ${item.phone || ''}`.toLowerCase().includes(contactSearch.toLowerCase())
+  ))
+
+  function hasUnreadMessages(conversation) {
+    if (!conversation.unread || selected?.id === conversation.id) return false
+    const latestIncomingId = [...(testInbox.messagesByPhone[normalizePhone(conversation.phone)] || [])]
+      .reverse()
+      .find((item) => item.from === 'customer')?.id
+    return !latestIncomingId || readThrough[conversation.id] !== latestIncomingId
   }
 
   async function sendMessage(event) {
@@ -272,7 +299,7 @@ export default function Inbox({ conversations, contacts, departments, operators,
         <section className="conversation-list">
           <div className="list-heading">
             <div><h2>Conversas</h2><span className="conversation-count">{allConversations.length}</span></div>
-            <button className="new-conversation" aria-label="Nova conversa"><Icon name="plus" size={17} /></button>
+            <button className="new-conversation" aria-label="Iniciar atendimento" title="Iniciar atendimento" onClick={() => { setContactSearch(''); setContactPickerOpen(true) }}><Icon name="plus" size={17} /></button>
           </div>
           <label className="search-field"><Icon name="search" size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar conversa..." /></label>
           <div className="filter-row">
@@ -294,7 +321,7 @@ export default function Inbox({ conversations, contacts, departments, operators,
                   <span className="preview-text">{conversation.preview}</span>
                   <span className="conversation-meta"><span className={`status-pill ${statusClass[conversation.status]}`}>{conversation.status}</span><span className="queue-label">{conversation.queue}</span></span>
                 </span>
-                {conversation.unread > 0 && <span className="unread-count">{conversation.unread}</span>}
+                {hasUnreadMessages(conversation) && <span className="unread-count">{conversation.unread}</span>}
               </button>
             ))}
             {filtered.length === 0 && <p className="no-results">{connectionError ? `Erro ao carregar conversas: ${connectionError}` : 'Nenhuma conversa disponível. As novas mensagens do WhatsApp aparecerão aqui.'}</p>}
@@ -304,33 +331,33 @@ export default function Inbox({ conversations, contacts, departments, operators,
 
         <section className="chat-panel" key={selected?.id || 'no-conversation'}>
           {selected ? <>
-          <div className="chat-header">
-            <div className="chat-person">
-              <button className="mobile-back" onClick={() => setMobileChatOpen(false)} aria-label="Voltar para conversas"><Icon name="chevron" size={18} /></button>
-              <Avatar name={selected.name} initials={selected.initials} color={selected.color} online={selected.online} />
-              <div><strong>{selected.name}</strong><span><i className="whatsapp-dot" /> WhatsApp · {contact?.phone || '—'}</span></div>
-            </div>
-            <div className="chat-actions">
-              <span className={`status-pill ${statusClass[selected.status]}`}>{selected.status}</span>
-              <button className="icon-button" title="Histórico de conversa" aria-label="Histórico de conversa" onClick={() => setHistoryOpen(true)}><Icon name="clock" size={18} /></button>
-              <button className="icon-button" title="Transferir atendimento" aria-label="Transferir atendimento" onClick={() => setTransferOpen(true)} disabled={!canTransfer}><Icon name="transfer" size={18} /></button>
-              <button className="icon-button" title="Ligar"><Icon name="phone" size={18} /></button>
-              <button className="icon-button" title="Ver dados do contato" onClick={() => setShowDetails((value) => !value)}><Icon name="users" size={18} /></button>
-              <button className="icon-button" aria-label="Mais opções"><Icon name="more" size={19} /></button>
-              {isWaiting && <button className="icon-button start-service-button" title="Iniciar atendimento" aria-label="Iniciar atendimento" onClick={() => setConfirmStartOpen(true)}><Icon name="play" size={18} /></button>}
-              {canReply && <><span className="chat-action-divider" aria-hidden="true" /><button className="icon-button end-service-button" title="Encerrar atendimento" aria-label="Encerrar atendimento" onClick={() => setConfirmEndOpen(true)}><Icon name="check" size={18} /></button></>}
-            </div>
-          </div>
-          <div className="chat-context"><span className="context-icon"><Icon name="layers" size={15} /></span><span>Setor: <strong>{selected.queue}</strong></span><span className="context-divider" /><span>Responsável: <strong>{selected.assignedOperator === null ? 'Nenhum operador' : selected.assignedOperator || 'João Vitor'}</strong></span></div>
-          <div className="chat-date"><span>Hoje, 25 de novembro</span></div>
-          <div className="messages-area" ref={messagesAreaRef}>
-            {chatMessages.map((item, index) => (
-              <div key={`${selected.id}-${index}`} className={`message-row ${item.from === 'agent' ? 'outgoing' : 'incoming'}`}>
-                {item.from === 'customer' && <Avatar initials={selected.initials} color={selected.color} size="tiny" />}
-                <div className="message-bubble"><p>{item.text}</p><span>{item.time} {item.from === 'agent' && <Icon name="check" size={13} />}</span></div>
+            <div className="chat-header">
+              <div className="chat-person">
+                <button className="mobile-back" onClick={() => setMobileChatOpen(false)} aria-label="Voltar para conversas"><Icon name="chevron" size={18} /></button>
+                <Avatar name={selected.name} initials={selected.initials} color={selected.color} online={selected.online} />
+                <div><strong>{selected.name}</strong><span><i className="whatsapp-dot" /> WhatsApp · {contact?.phone || '—'}</span></div>
               </div>
-            ))}
-          </div>
+              <div className="chat-actions">
+                <span className={`status-pill ${statusClass[selected.status]}`}>{selected.status}</span>
+                <button className="icon-button" title="Histórico de conversa" aria-label="Histórico de conversa" onClick={() => setHistoryOpen(true)}><Icon name="clock" size={18} /></button>
+                <button className="icon-button" title="Transferir atendimento" aria-label="Transferir atendimento" onClick={() => setTransferOpen(true)} disabled={!canTransfer}><Icon name="transfer" size={18} /></button>
+                <button className="icon-button" title="Ligar"><Icon name="phone" size={18} /></button>
+                <button className="icon-button" title="Ver dados do contato" onClick={() => setShowDetails((value) => !value)}><Icon name="users" size={18} /></button>
+                <button className="icon-button" aria-label="Mais opções"><Icon name="more" size={19} /></button>
+                {isWaiting && <button className="icon-button start-service-button" title="Iniciar atendimento" aria-label="Iniciar atendimento" onClick={() => setConfirmStartOpen(true)}><Icon name="play" size={18} /></button>}
+                {canReply && <><span className="chat-action-divider" aria-hidden="true" /><button className="icon-button end-service-button" title="Encerrar atendimento" aria-label="Encerrar atendimento" onClick={() => setConfirmEndOpen(true)}><Icon name="check" size={18} /></button></>}
+              </div>
+            </div>
+            <div className="chat-context"><span className="context-icon"><Icon name="layers" size={15} /></span><span>Setor: <strong>{selected.queue}</strong></span><span className="context-divider" /><span>Responsável: <strong>{selected.assignedOperator === null ? 'Nenhum operador' : selected.assignedOperator || 'João Vitor'}</strong></span></div>
+            <div className="chat-date"><span>Hoje, 25 de novembro</span></div>
+            <div className="messages-area" ref={messagesAreaRef}>
+              {chatMessages.map((item, index) => (
+                <div key={`${selected.id}-${index}`} className={`message-row ${item.from === 'agent' ? 'outgoing' : 'incoming'}`}>
+                  {item.from === 'customer' && <Avatar initials={selected.initials} color={selected.color} size="tiny" />}
+                  <div className="message-bubble"><p>{item.text}</p><span>{item.time} {item.from === 'agent' && <Icon name="check" size={13} />}</span></div>
+                </div>
+              ))}
+            </div>
           </> : <div className="empty-chat-state">
             <div className="empty-chat-art" aria-hidden="true">
               <span className="empty-chat-orb"><Icon name="message" size={38} /></span>
@@ -366,25 +393,19 @@ export default function Inbox({ conversations, contacts, departments, operators,
         {showDetails && <aside className="contact-panel">
           <div className="contact-panel-heading"><h3>Detalhes do contato</h3><button className="icon-button" onClick={() => setShowDetails(false)} aria-label="Fechar detalhes">×</button></div>
           {selected ? <>
-          <div className="contact-summary">
-            <Avatar name={selected.name} initials={selected.initials} color={selected.color} size="large" />
-            <strong>{selected.name}</strong>
-            <span className="contact-tag">{selected.queue}</span>
-          </div>
-          <div className="detail-section">
-            <div className="detail-title">INFORMAÇÕES <button aria-label="Editar informações">✎</button></div>
-            <div className="detail-field"><span>Telefone</span><strong>{contact?.phone || '—'}</strong></div>
-            <div className="detail-field"><span>E-mail</span><strong>{contact?.email || 'Não informado'}</strong></div>
-            <div className="detail-field"><span>Empresa</span><strong>{contact?.company || 'Não informado'}</strong></div>
-          </div>
-          <div className="detail-section">
-            <div className="detail-title">ATENDIMENTO</div>
-            <div className="detail-field"><span>Fila</span><strong className="detail-with-icon"><i className="tiny-color-dot" />{selected.queue}</strong></div>
-            <div className="detail-field"><span>Responsável</span><strong className="detail-with-icon">{selected.assignedOperator === null ? 'Fila do setor' : <><Avatar initials="AC" color="lilac" size="tiny" /> {selected.assignedOperator || 'João Vitor'}</>}</strong></div>
-            <div className="detail-field"><span>Status</span><strong><span className={`status-pill ${statusClass[selected.status]}`}>{selected.status}</span></strong></div>
-          </div>
-          <button className="view-contact" onClick={() => onNavigate('contacts')}>Ver perfil completo <Icon name="chevron" size={15} /></button>
-          <div className="contact-note"><Icon name="file" size={16} /><span><strong>Anotações</strong><small>Adicione uma nota sobre este contato</small></span><Icon name="plus" size={16} /></div>
+            <div className="contact-summary">
+              <Avatar name={selected.name} initials={selected.initials} color={selected.color} size="large" />
+              <strong>{selected.name}</strong>
+              {contactCompany && <span className="contact-tag company-label">{contactCompany}</span>}
+            </div>
+            <div className="detail-section">
+              <div className="detail-title">INFORMAÇÕES <button aria-label="Editar informações">✎</button></div>
+              <div className="detail-field"><span>Telefone</span><strong>{contact?.phone || '—'}</strong></div>
+              <div className="detail-field"><span>E-mail</span><strong>{contact?.email || 'Não informado'}</strong></div>
+              <div className="detail-field"><span>Empresa</span><strong>{contactCompany ? <span className="company-label">{contactCompany}</span> : 'Não associada'}</strong></div>
+            </div>
+            <button className="view-contact" onClick={() => onNavigate('contacts')}>Ver perfil completo <Icon name="chevron" size={15} /></button>
+            <div className="contact-note"><Icon name="file" size={16} /><span><strong>Anotações</strong><small>Adicione uma nota sobre este contato</small></span><Icon name="plus" size={16} /></div>
           </> : <p className="empty-contact-state">Os dados do contato serão exibidos quando uma conversa for selecionada.</p>}
         </aside>}
       </div>
@@ -415,6 +436,43 @@ export default function Inbox({ conversations, contacts, departments, operators,
           operators={operators}
           onClose={() => setTransferOpen(false)}
           onTransfer={transferCurrentConversation}
+        />
+      )}
+      {contactPickerOpen && (
+        <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setContactPickerOpen(false) }}>
+          <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="inbox-start-title">
+            <header className="modal-header">
+              <div><span className="modal-icon"><Icon name="message" size={19} /></span><div><h2 id="inbox-start-title">Iniciar atendimento</h2><p>Selecione um contato para enviar um template.</p></div></div>
+              <button className="icon-button close-modal" onClick={() => setContactPickerOpen(false)} aria-label="Fechar">×</button>
+            </header>
+            <div className="modal-fields">
+              <label className="form-field"><span>Buscar contato</span><input autoFocus value={contactSearch} onChange={(event) => setContactSearch(event.target.value)} placeholder="Nome ou telefone" /></label>
+              <div className="inbox-contact-options">
+                {availableContacts.map((item) => (
+                  <button type="button" key={item.id ?? item.phone} onClick={() => { setContactPickerOpen(false); setStartChatContact(item) }}>
+                    <Avatar name={item.name} initials={item.initials} color={item.color} />
+                    <span><strong>{item.name}</strong><small>{item.phone || 'Sem telefone cadastrado'}</small></span>
+                    <Icon name="chevron" size={16} />
+                  </button>
+                ))}
+                {availableContacts.length === 0 && <p className="no-results">Nenhum contato encontrado. Cadastre o contato primeiro.</p>}
+              </div>
+            </div>
+            <footer className="modal-footer"><button type="button" className="secondary-button" onClick={() => setContactPickerOpen(false)}>Fechar</button></footer>
+          </section>
+        </div>
+      )}
+      {startChatContact && (
+        <StartChatModal
+          contact={startChatContact}
+          templates={templates}
+          onClose={() => setStartChatContact(null)}
+          onManageTemplates={() => { setStartChatContact(null); onNavigate('templates') }}
+          onSent={async () => {
+            setStartChatContact(null)
+            setFilter('Fila de espera')
+            try { setTestInbox(await fetchTestInbox()) } catch (error) { setConnectionError(error.message) }
+          }}
         />
       )}
     </div>

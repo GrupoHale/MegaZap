@@ -5,6 +5,7 @@ import ThemeToggle from './ThemeToggle.jsx'
 
 const pageIcons = {
   contacts: 'users',
+  companies: 'building',
   queues: 'layers',
   departments: 'grid',
   operators: 'users',
@@ -16,14 +17,24 @@ function initials(name = '') {
   return name.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()
 }
 
-function RecordCard({ page, record, onStartChat, onEditContact, onDeleteContact, onContactHistory }) {
+function RecordCard({ page, record, companyName, onStartChat, onEditContact, onDeleteContact, onContactHistory, onEditCompany }) {
   const [menuOpen, setMenuOpen] = useState(false)
+  if (page === 'companies') {
+    return (
+      <div className="record-card group-card">
+        <span className="group-icon group-blue"><Icon name="building" size={19} /></span>
+        <div className="record-main"><strong>{record.name}</strong><span>{record.description || 'Empresa cadastrada'}</span></div>
+        <div className="group-stat"><strong>{record.contactCount || 0}</strong><span>{record.contactCount === 1 ? 'contato associado' : 'contatos associados'}</span></div>
+        <button type="button" className="icon-button" aria-label={`Editar ${record.name}`} title="Editar empresa" onClick={() => onEditCompany(record)}><Icon name="more" size={18} /></button>
+      </div>
+    )
+  }
   if (page === 'contacts' || page === 'operators') {
     return (
       <div className="record-card person-card">
         <Avatar name={record.name} initials={record.initials || initials(record.name)} color={record.color || 'blue'} />
         <div className="record-main"><strong>{record.name}</strong><span>{page === 'contacts' ? record.phone : record.email}</span></div>
-        <div className="record-extra">{page === 'contacts' ? record.company : record.department}</div>
+        <div className="record-extra">{page === 'contacts' ? ((companyName || record.company) && <span className="company-label">{companyName || record.company}</span>) : record.department}</div>
         <span className="role-pill">{page === 'contacts' ? 'Contato' : record.role || 'Operador'}</span>
         {page === 'contacts' ? <>
           <button type="button" className="icon-button start-chat-button" aria-label={`Iniciar chat com ${record.name}`} title="Iniciar chat" onClick={() => onStartChat(record)}><Icon name="message" size={18} /></button>
@@ -72,11 +83,15 @@ function RecordCard({ page, record, onStartChat, onEditContact, onDeleteContact,
   )
 }
 
-export default function ManagementPage({ page, config, records, onAdd, onStartChat, onEditContact, onDeleteContact, onContactHistory, theme, onToggleTheme }) {
+export default function ManagementPage({ page, config, records, contacts = [], companies = [], onAdd, onStartChat, onEditContact, onDeleteContact, onContactHistory, onEditCompany, theme, onToggleTheme }) {
   const [search, setSearch] = useState('')
-  const visibleRecords = useMemo(() => records.filter((record) =>
+  const companyById = new Map(companies.map((company) => [String(company.id), company]))
+  const recordsWithCompanyData = page === 'companies'
+    ? records.map((company) => ({ ...company, contactCount: contacts.filter((contact) => String(contact.companyId) === String(company.id)).length }))
+    : records
+  const visibleRecords = useMemo(() => recordsWithCompanyData.filter((record) =>
     Object.values(record).some((value) => String(value).toLowerCase().includes(search.toLowerCase())),
-  ), [records, search])
+  ), [recordsWithCompanyData, search])
 
   if (page === 'settings') {
     return (
@@ -116,7 +131,7 @@ export default function ManagementPage({ page, config, records, onAdd, onStartCh
         </div>
         {visibleRecords.length ? (
           <div className="records-list">
-            {visibleRecords.map((record) => <RecordCard key={record.id} page={page} record={record} onStartChat={onStartChat} onEditContact={onEditContact} onDeleteContact={onDeleteContact} onContactHistory={onContactHistory} />)}
+            {visibleRecords.map((record) => <RecordCard key={record.id} page={page} record={record} companyName={companyById.get(String(record.companyId))?.name} onStartChat={onStartChat} onEditContact={onEditContact} onDeleteContact={onDeleteContact} onContactHistory={onContactHistory} onEditCompany={onEditCompany} />)}
           </div>
         ) : (
           <div className="empty-management"><span className="empty-icon"><Icon name={pageIcons[page]} size={22} /></span><strong>{search ? 'Nenhum resultado encontrado' : 'Tudo pronto para começar'}</strong><p>{search ? 'Tente buscar por outro termo.' : 'Adicione seu primeiro registro para organizar melhor sua operação.'}</p>{!search && <button className="primary-button" onClick={onAdd}><Icon name="plus" size={17} />{config.addLabel}</button>}</div>

@@ -1,5 +1,6 @@
 export const initialData = {
   contacts: [],
+  companies: [],
   conversations: [],
   queues: [
     { id: 1, name: 'Vendas', description: 'Novos negócios e oportunidades', color: 'blue', operators: 4, active: 12 },

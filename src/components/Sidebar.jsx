@@ -3,15 +3,20 @@ import Avatar from './Avatar.jsx'
 
 const navigation = [
   { section: 'ATENDIMENTO', items: [{ id: 'inbox', label: 'Caixa de entrada', icon: 'inbox', badge: '12' }] },
-  { section: 'GERENCIAR', items: [
-    { id: 'contacts', label: 'Contatos', icon: 'users' },
-    { id: 'departments', label: 'Setores', icon: 'grid' },
-    { id: 'operators', label: 'Operadores', icon: 'users' },
-  ] },
-  { section: 'FERRAMENTAS', items: [
-    { id: 'quickReplies', label: 'Mensagens rápidas', icon: 'message' },
-    { id: 'templates', label: 'Templates', icon: 'file' },
-  ] },
+  {
+    section: 'GERENCIAR', items: [
+      { id: 'contacts', label: 'Contatos', icon: 'users' },
+      { id: 'companies', label: 'Empresas', icon: 'building' },
+      { id: 'departments', label: 'Setores', icon: 'grid' },
+      { id: 'operators', label: 'Operadores', icon: 'users' },
+    ]
+  },
+  {
+    section: 'FERRAMENTAS', items: [
+      { id: 'quickReplies', label: 'Mensagens rápidas', icon: 'message' },
+      { id: 'templates', label: 'Templates', icon: 'file' },
+    ]
+  },
 ]
 
 export default function Sidebar({ activePage, onNavigate }) {

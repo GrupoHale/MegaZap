@@ -6,7 +6,10 @@ const fieldsByPage = {
     { name: 'name', label: 'Nome completo', placeholder: 'Ex.: Mariana Costa', required: true },
     { name: 'phone', label: 'Telefone / WhatsApp', placeholder: '+55 (00) 00000-0000', required: true },
     { name: 'email', label: 'E-mail', placeholder: 'nome@email.com', type: 'email' },
-    { name: 'company', label: 'Empresa', placeholder: 'Nome da empresa' },
+  ],
+  companies: [
+    { name: 'name', label: 'Nome da empresa', placeholder: 'Ex.: Mega Rastreamento', required: true },
+    { name: 'description', label: 'Descrição (opcional)', placeholder: 'Atividade ou observação sobre a empresa' },
   ],
   queues: [
     { name: 'name', label: 'Nome da fila', placeholder: 'Ex.: Comercial', required: true },
@@ -39,14 +42,23 @@ const fieldsByPage = {
   ],
 }
 
-export default function Modal({ page, title, onClose, onSubmit, initialValues = {} }) {
+export default function Modal({ page, title, onClose, onSubmit, initialValues = {}, contacts = [] }) {
   const [values, setValues] = useState(() => ({ ...initialValues }))
+  const [contactSearch, setContactSearch] = useState('')
   const fields = fieldsByPage[page] || []
   const colors = ['blue', 'navy', 'orange', 'purple']
+  const normalizedContactSearch = contactSearch.trim().toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  const matchingContacts = normalizedContactSearch.length < 2 ? [] : contacts.filter((contact) => (
+    String(contact.name || '').toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(normalizedContactSearch)
+  ))
+  const selectedContacts = contacts.filter((contact) => (values.contactIds || []).some((id) => String(id) === String(contact.id)))
+  const availableMatches = matchingContacts.filter((contact) => !selectedContacts.some((selected) => String(selected.id) === String(contact.id)))
+  const filteredContacts = availableMatches.slice(0, 50)
 
   function submit(event) {
     event.preventDefault()
     const record = { ...values }
+    if (page === 'companies') record.contactIds = (values.contactIds || []).map(String)
     if (page === 'contacts' || page === 'operators') {
       record.initials = record.name.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()
       record.color = initialValues.color || colors[Math.floor(Math.random() * colors.length)]
@@ -79,6 +91,41 @@ export default function Modal({ page, title, onClose, onSubmit, initialValues = 
                 )}
               </label>
             ))}
+            {page === 'companies' && (
+              <div className="form-field company-contact-picker">
+                <span>Contatos associados</span>
+                {contacts.length ? <>
+                  <div className="company-contact-search">
+                    <div className="company-contact-searchbox" aria-label="Contatos selecionados e busca">
+                      <div className="company-contact-selected">
+                        {selectedContacts.map((contact) => <span className="company-contact-chip" key={contact.id} title={contact.name}>
+                          <span>{contact.name}</span>
+                          <button type="button" aria-label={`Remover ${contact.name}`} onClick={() => setValues({ ...values, contactIds: (values.contactIds || []).filter((id) => String(id) !== String(contact.id)) })}>×</button>
+                        </span>)}
+                      </div>
+                      <input autoFocus type="search" value={contactSearch} onChange={(event) => setContactSearch(event.target.value)} placeholder="Digite pelo menos 2 caracteres" aria-label="Buscar contato pelo nome" />
+                    </div>
+                  </div>
+                  <p className="company-contact-count">{selectedContacts.length} associados{normalizedContactSearch.length >= 2 ? ` - ${availableMatches.length} contato(s) disponivel(is)` : ' - busque um contato para associar'}</p>
+                  {normalizedContactSearch.length >= 2 ? <div className="company-contact-list">
+                  {filteredContacts.map((contact) => {
+                    return <label key={contact.id} className="company-contact-option">
+                      <input type="checkbox" onChange={(event) => {
+                        const current = (values.contactIds || []).map(String)
+                        const next = event.target.checked
+                          ? [...new Set([...current, String(contact.id)])]
+                          : current.filter((id) => id !== String(contact.id))
+                        setValues({ ...values, contactIds: next })
+                      }} />
+                      <span><strong>{contact.name}</strong><small>{contact.phone}</small></span>
+                    </label>
+                  })}
+                  {filteredContacts.length === 0 && <p className="company-contact-empty">Nenhum contato encontrado com esse nome.</p>}
+                  {availableMatches.length > filteredContacts.length && <p className="company-contact-empty">Mostrando os primeiros 50 resultados. Refine a busca para encontrar um contato especifico.</p>}
+                  </div> : <p className="company-contact-empty">Digite pelo menos 2 caracteres para buscar contatos.</p>}
+                </> : <p className="modal-footnote">Cadastre contatos antes de associá-los a uma empresa.</p>}
+              </div>
+            )}
           </div>
           {page === 'templates' && <p className="modal-footnote">Só marque como aprovado depois que a Gupshup aprovar o template. Para iniciar chats, cadastre também o ID informado pela Gupshup.</p>}
           <footer className="modal-footer"><button type="button" className="secondary-button" onClick={onClose}>Cancelar</button><button type="submit" className="primary-button"><Icon name="plus" size={16} />{title}</button></footer>
