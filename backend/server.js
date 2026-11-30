@@ -1,4 +1,5 @@
 import { createServer } from 'node:http'
+import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { Buffer } from 'node:buffer'
 import process from 'node:process'
@@ -13,10 +14,11 @@ const contacts = new Map()
 const conversations = new Map()
 const messagesByPhone = new Map()
 const processedWebhookIds = new Set()
+const inboxSubscribers = new Set()
 let messageSequence = 0
 
-if (!['simulation', 'sandbox'].includes(gupshupMode)) {
-  throw new Error('GUPSHUP_MODE must be "simulation" or "sandbox".')
+if (!['simulation', 'sandbox', 'production'].includes(gupshupMode)) {
+  throw new Error('GUPSHUP_MODE must be "simulation", "sandbox" or "production".')
 }
 
 class RequestError extends Error {
@@ -212,6 +214,27 @@ function getInboxSnapshot() {
   }
 }
 
+function websocketTextFrame(text) {
+  const payload = Buffer.from(text)
+  if (payload.length < 126) return Buffer.concat([Buffer.from([0x81, payload.length]), payload])
+  const header = Buffer.alloc(4)
+  header[0] = 0x81
+  header[1] = 126
+  header.writeUInt16BE(payload.length, 2)
+  return Buffer.concat([header, payload])
+}
+
+function publishInboxUpdate() {
+  const frame = websocketTextFrame(JSON.stringify({ type: 'inbox:update' }))
+  for (const socket of inboxSubscribers) {
+    if (socket.destroyed || !socket.writable) {
+      inboxSubscribers.delete(socket)
+      continue
+    }
+    socket.write(frame)
+  }
+}
+
 async function sendToGupshup(phone, text) {
   const requiredVariables = ['GUPSHUP_API_KEY', 'GUPSHUP_SOURCE', 'GUPSHUP_APP_NAME']
   const missing = requiredVariables.filter((name) => !process.env[name]?.trim())
@@ -250,8 +273,52 @@ async function sendToGupshup(phone, text) {
     result = null
   }
 
-  if (!response.ok || String(result?.status || '').toLowerCase() === 'error') {
-    throw new RequestError(502, `A Gupshup rejeitou a mensagem (HTTP ${response.status}).`)
+  const providerError = !response.ok
+    || String(result?.status || '').toLowerCase() === 'error'
+    || (!result && /^\s*(error|invalid|unauthorized|authentication failed)\b/i.test(responseBody))
+  if (providerError) {
+    const detail = String(result?.message || result?.error || responseBody || '').trim().slice(0, 400)
+    throw new RequestError(502, `A Gupshup rejeitou a mensagem (HTTP ${response.status})${detail ? `: ${detail}` : '.'}`)
+  }
+}
+
+async function sendTemplateToGupshup(phone, templateId, params, postbackTexts = []) {
+  const requiredVariables = ['GUPSHUP_API_KEY', 'GUPSHUP_SOURCE', 'GUPSHUP_APP_NAME']
+  const missing = requiredVariables.filter((name) => !process.env[name]?.trim())
+  if (missing.length) throw new RequestError(503, `Configure no .env: ${missing.join(', ')}.`)
+
+  const form = new URLSearchParams({
+    channel: 'whatsapp',
+    source: process.env.GUPSHUP_SOURCE,
+    destination: phone,
+    'src.name': process.env.GUPSHUP_APP_NAME,
+    template: JSON.stringify({ id: templateId, params }),
+  })
+  if (postbackTexts.length) form.set('postbackTexts', JSON.stringify(postbackTexts))
+
+  let response
+  try {
+    response = await fetch('https://api.gupshup.io/wa/api/v1/template/msg', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        apikey: process.env.GUPSHUP_API_KEY,
+      },
+      body: form,
+    })
+  } catch {
+    throw new RequestError(502, 'NÃ£o foi possÃ­vel conectar Ã  API da Gupshup.')
+  }
+
+  const responseBody = await response.text()
+  let result
+  try { result = JSON.parse(responseBody) } catch { result = null }
+  const providerError = !response.ok
+    || String(result?.status || '').toLowerCase() === 'error'
+    || (!result && /^\s*(error|invalid|unauthorized|authentication failed)\b/i.test(responseBody))
+  if (providerError) {
+    const detail = String(result?.message || result?.error || responseBody || '').trim().slice(0, 400)
+    throw new RequestError(502, `A Gupshup rejeitou o template (HTTP ${response.status})${detail ? `: ${detail}` : '.'}`)
   }
 }
 
@@ -274,6 +341,7 @@ async function handleWebhook(request, response) {
   getOrCreateConversation(incoming.phone, incoming.name, 'customer')
   addMessage(incoming.phone, 'customer', incoming.text, incoming.providerId)
   if (deduplicationKey) processedWebhookIds.add(deduplicationKey)
+  publishInboxUpdate()
 
   sendJson(response, 200, { received: true })
 }
@@ -289,10 +357,43 @@ async function handleOutgoingMessage(request, response) {
     throw new RequestError(400, 'Informe telefone válido e mensagem de até 4096 caracteres.')
   }
 
-  if (gupshupMode === 'sandbox') await sendToGupshup(phone, text)
+  if (gupshupMode === 'sandbox' || gupshupMode === 'production') await sendToGupshup(phone, text)
 
   getOrCreateConversation(phone, name, 'agent')
   const message = addMessage(phone, 'agent', text)
+  sendJson(response, 201, { ...getInboxSnapshot(), message, delivery: gupshupMode })
+}
+
+async function handleOutgoingTemplate(request, response) {
+  requireJsonContentType(request)
+  const payload = await readJsonBody(request)
+  const phone = normalizePhone(payload.destination)
+  const name = typeof payload.name === 'string' ? payload.name.trim().slice(0, 100) : ''
+  const templateId = typeof payload.templateId === 'string' ? payload.templateId.trim() : ''
+  const params = payload.params ?? []
+  const postbackTexts = payload.postbackTexts ?? []
+  const previewText = typeof payload.previewText === 'string' ? payload.previewText.trim() : ''
+
+  if (!phone || !templateId || templateId.length > 200) {
+    throw new RequestError(400, 'Informe um telefone vÃ¡lido e o ID do template aprovado na Gupshup.')
+  }
+  if (!Array.isArray(params) || params.length > 20 || params.some((value) => typeof value !== 'string' || value.length > 1024)) {
+    throw new RequestError(400, 'Os parÃ¢metros do template devem ser uma lista de atÃ© 20 textos.')
+  }
+  if (!Array.isArray(postbackTexts) || postbackTexts.length > 10 || postbackTexts.some((item) => (
+    !item || !Number.isInteger(item.index) || typeof item.text !== 'string' || item.text.length > 256
+  ))) {
+    throw new RequestError(400, 'Os postbacks do template sÃ£o invÃ¡lidos.')
+  }
+
+  if (gupshupMode === 'sandbox' || gupshupMode === 'production') {
+    await sendTemplateToGupshup(phone, templateId, params, postbackTexts)
+  }
+
+  const conversation = getOrCreateConversation(phone, name, 'agent')
+  conversation.status = 'Em atendimento'
+  conversation.assignedOperator = conversation.assignedOperator || 'Ana Carolina'
+  const message = addMessage(phone, 'agent', previewText || `Template enviado: ${templateId}`)
   sendJson(response, 201, { ...getInboxSnapshot(), message, delivery: gupshupMode })
 }
 
@@ -311,6 +412,11 @@ async function handleRequest(request, response) {
 
   if (request.method === 'POST' && path === '/api/messages') {
     await handleOutgoingMessage(request, response)
+    return
+  }
+
+  if (request.method === 'POST' && path === '/api/template-messages') {
+    await handleOutgoingTemplate(request, response)
     return
   }
 
@@ -336,6 +442,35 @@ const server = createServer((request, response) => {
     console.error('Falha ao processar requisição:', error)
     sendJson(response, 500, { error: 'Erro interno no servidor de teste.' })
   })
+})
+
+server.on('upgrade', (request, socket) => {
+  const pathname = new URL(request.url, 'http://localhost').pathname
+  const websocketKey = request.headers['sec-websocket-key']
+  if (pathname !== '/api/inbox/events' || !websocketKey) {
+    socket.destroy()
+    return
+  }
+
+  const acceptKey = createHash('sha1')
+    .update(`${websocketKey}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+    .digest('base64')
+  socket.write([
+    'HTTP/1.1 101 Switching Protocols',
+    'Upgrade: websocket',
+    'Connection: Upgrade',
+    `Sec-WebSocket-Accept: ${acceptKey}`,
+    '\r\n',
+  ].join('\r\n'))
+  inboxSubscribers.add(socket)
+  socket.on('data', (frame) => {
+    if ((frame[0] & 0x0f) === 0x08) {
+      inboxSubscribers.delete(socket)
+      socket.end(Buffer.from([0x88, 0x00]))
+    }
+  })
+  socket.on('close', () => inboxSubscribers.delete(socket))
+  socket.on('error', () => inboxSubscribers.delete(socket))
 })
 
 server.listen(port, host, () => {

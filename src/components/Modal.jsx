@@ -31,14 +31,16 @@ const fieldsByPage = {
   ],
   templates: [
     { name: 'name', label: 'Nome do template', placeholder: 'Ex.: confirmação_pedido', required: true },
+    { name: 'gupshupId', label: 'ID do template na Gupshup', placeholder: 'ID do template na plataforma' },
     { name: 'category', label: 'Categoria', type: 'select', options: [['UTILITY', 'Utilidade'], ['MARKETING', 'Marketing'], ['AUTHENTICATION', 'Autenticação']] },
     { name: 'language', label: 'Idioma', type: 'select', options: [['Português (BR)', 'Português (BR)'], ['English', 'English'], ['Español', 'Español']] },
+    { name: 'status', label: 'Status na Gupshup', type: 'select', options: [['Rascunho', 'Rascunho'], ['Aprovado', 'Aprovado']] },
     { name: 'message', label: 'Conteúdo da mensagem', placeholder: 'Use {{1}}, {{2}} para variáveis...', type: 'textarea', required: true },
   ],
 }
 
-export default function Modal({ page, title, onClose, onSubmit }) {
-  const [values, setValues] = useState({})
+export default function Modal({ page, title, onClose, onSubmit, initialValues = {} }) {
+  const [values, setValues] = useState(() => ({ ...initialValues }))
   const fields = fieldsByPage[page] || []
   const colors = ['blue', 'navy', 'orange', 'purple']
 
@@ -47,14 +49,13 @@ export default function Modal({ page, title, onClose, onSubmit }) {
     const record = { ...values }
     if (page === 'contacts' || page === 'operators') {
       record.initials = record.name.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()
-      record.color = colors[Math.floor(Math.random() * colors.length)]
+      record.color = initialValues.color || colors[Math.floor(Math.random() * colors.length)]
     }
     if (page === 'queues') {
       record.operators = 0
       record.active = 0
     }
     if (page === 'departments') record.members = 0
-    if (page === 'templates') record.status = 'Rascunho'
     onSubmit(record)
   }
 
@@ -66,7 +67,7 @@ export default function Modal({ page, title, onClose, onSubmit }) {
           <div className="modal-fields">
             {fields.map((field) => (
               <label className="form-field" key={field.name}>
-                <span>{field.label}{field.required && <i> *</i>}</span>
+                <span>{field.label}{(field.required || (page === 'templates' && field.name === 'gupshupId' && (values.status || 'Rascunho') === 'Aprovado')) && <i> *</i>}</span>
                 {field.type === 'select' ? (
                   <select required={field.required} value={values[field.name] || field.options[0][0]} onChange={(event) => setValues({ ...values, [field.name]: event.target.value })}>
                     {field.options.map(([value, label]) => <option value={value} key={value}>{label}</option>)}
@@ -74,12 +75,12 @@ export default function Modal({ page, title, onClose, onSubmit }) {
                 ) : field.type === 'textarea' ? (
                   <textarea rows="4" required={field.required} placeholder={field.placeholder} value={values[field.name] || ''} onChange={(event) => setValues({ ...values, [field.name]: event.target.value })} />
                 ) : (
-                  <input type={field.type || 'text'} required={field.required} placeholder={field.placeholder} value={values[field.name] || ''} onChange={(event) => setValues({ ...values, [field.name]: event.target.value })} />
+                  <input type={field.type || 'text'} required={field.required || (page === 'templates' && field.name === 'gupshupId' && (values.status || 'Rascunho') === 'Aprovado')} placeholder={field.placeholder} value={values[field.name] || ''} onChange={(event) => setValues({ ...values, [field.name]: event.target.value })} />
                 )}
               </label>
             ))}
           </div>
-          {page === 'templates' && <p className="modal-footnote">Seu template será salvo como rascunho. A aprovação será feita após a integração com o WhatsApp.</p>}
+          {page === 'templates' && <p className="modal-footnote">Só marque como aprovado depois que a Gupshup aprovar o template. Para iniciar chats, cadastre também o ID informado pela Gupshup.</p>}
           <footer className="modal-footer"><button type="button" className="secondary-button" onClick={onClose}>Cancelar</button><button type="submit" className="primary-button"><Icon name="plus" size={16} />{title}</button></footer>
         </form>
       </section>

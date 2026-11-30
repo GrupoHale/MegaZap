@@ -3,6 +3,11 @@ main = "./worker.js"
 compatibility_date = "2026-11-25"
 keep_vars = true
 
+[vars]
+GUPSHUP_MODE = "production"
+GUPSHUP_SOURCE = "15558829501"
+GUPSHUP_APP_NAME = "suportemega"
+
 [[kv_namespaces]]
 binding = "MEGAZAP_STORE"
 

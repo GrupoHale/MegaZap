@@ -88,10 +88,18 @@ export default function Inbox({ conversations, contacts, departments, operators,
   useEffect(() => {
     let active = true
     let pending = false
+    let refreshQueued = false
+    let socket = null
+    let reconnectTimer = null
+    let reconnectDelay = 1000
 
     async function refreshTestInbox() {
-      if (pending) return
+      if (pending) {
+        refreshQueued = true
+        return
+      }
       pending = true
+      refreshQueued = false
       try {
         const snapshot = await fetchTestInbox()
         if (active) {
@@ -102,14 +110,40 @@ export default function Inbox({ conversations, contacts, departments, operators,
         if (active) setConnectionError(error.message)
       } finally {
         pending = false
+        if (active && refreshQueued) refreshTestInbox()
       }
     }
 
+    function connectToInboxEvents() {
+      if (!active) return
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+      socket = new WebSocket(`${protocol}//${window.location.host}/api/inbox/events`)
+      socket.onopen = () => {
+        reconnectDelay = 1000
+        refreshTestInbox()
+      }
+      socket.onmessage = (event) => {
+        try {
+          if (JSON.parse(event.data).type === 'inbox:update') refreshTestInbox()
+        } catch {
+          // Ignore malformed notifications and keep the connection available.
+        }
+      }
+      socket.onclose = () => {
+        socket = null
+        if (!active) return
+        reconnectTimer = window.setTimeout(connectToInboxEvents, reconnectDelay)
+        reconnectDelay = Math.min(reconnectDelay * 2, 60000)
+      }
+      socket.onerror = () => socket?.close()
+    }
+
     refreshTestInbox()
-    const intervalId = window.setInterval(refreshTestInbox, 2000)
+    connectToInboxEvents()
     return () => {
       active = false
-      window.clearInterval(intervalId)
+      if (reconnectTimer) window.clearTimeout(reconnectTimer)
+      socket?.close()
     }
   }, [])
 
@@ -155,6 +189,7 @@ export default function Inbox({ conversations, contacts, departments, operators,
   }
 
   function transferCurrentConversation({ department, operator }) {
+    if (!selected) return
     setConversationOverrides((current) => ({
       ...current,
       [selected.id]: {
@@ -170,6 +205,7 @@ export default function Inbox({ conversations, contacts, departments, operators,
   }
 
   function endCurrentConversation() {
+    if (!selected) return
     setConfirmEndOpen(false)
     setConversationOverrides((current) => ({
       ...current,
@@ -196,6 +232,7 @@ export default function Inbox({ conversations, contacts, departments, operators,
   }
 
   function startCurrentConversation() {
+    if (!selected) return
     setConfirmStartOpen(false)
     setConversationOverrides((current) => ({
       ...current,
@@ -208,8 +245,6 @@ export default function Inbox({ conversations, contacts, departments, operators,
     onStartConversation(selected.id)
     setFilter('Em andamento')
   }
-
-  if (!selected) return <div className="empty-state">Nenhuma conversa disponível.</div>
 
   return (
     <div className="inbox-page">
@@ -246,7 +281,7 @@ export default function Inbox({ conversations, contacts, departments, operators,
           </div>
           <div className="conversation-items">
             {filtered.map((conversation) => (
-              <button key={conversation.id} className={`conversation-item ${selected.id === conversation.id ? 'selected' : ''}`} onClick={() => { setSelectedId(conversation.id); setMobileChatOpen(true) }}>
+              <button key={conversation.id} className={`conversation-item ${selected?.id === conversation.id ? 'selected' : ''}`} onClick={() => { setSelectedId(conversation.id); setMobileChatOpen(true) }}>
                 <Avatar name={conversation.name} initials={conversation.initials} color={conversation.color} online={conversation.online} />
                 <span className="conversation-copy">
                   <span className="conversation-line"><strong>{conversation.name}</strong><time>{conversation.time}</time></span>
@@ -256,12 +291,13 @@ export default function Inbox({ conversations, contacts, departments, operators,
                 {conversation.unread > 0 && <span className="unread-count">{conversation.unread}</span>}
               </button>
             ))}
-            {filtered.length === 0 && <p className="no-results">Nenhuma conversa encontrada.</p>}
+            {filtered.length === 0 && <p className="no-results">{connectionError ? `Erro ao carregar conversas: ${connectionError}` : 'Nenhuma conversa disponível. As novas mensagens do WhatsApp aparecerão aqui.'}</p>}
           </div>
           <div className="list-footer">Exibindo {filtered.length} de {allConversations.length} conversas</div>
         </section>
 
-        <section className="chat-panel" key={selected.id}>
+        <section className="chat-panel" key={selected?.id || 'no-conversation'}>
+          {selected ? <>
           <div className="chat-header">
             <div className="chat-person">
               <button className="mobile-back" onClick={() => setMobileChatOpen(false)} aria-label="Voltar para conversas"><Icon name="chevron" size={18} /></button>
@@ -289,17 +325,23 @@ export default function Inbox({ conversations, contacts, departments, operators,
               </div>
             ))}
           </div>
+          </> : <div className="empty-chat-state">
+            <Icon name="message" size={34} />
+            <strong>Nenhuma conversa selecionada</strong>
+            <span>Quando um cliente enviar uma mensagem pelo WhatsApp, a conversa aparecerá nesta lista.</span>
+            {connectionError && <span role="alert">Falha ao carregar a caixa de entrada: {connectionError}</span>}
+          </div>}
           <form className="composer" onSubmit={sendMessage}>
             <div className="composer-toolbar">
               <button type="button" className="toolbar-button" title="Anexar arquivo"><Icon name="paperclip" size={18} /></button>
               <button type="button" className="toolbar-button" title="Mensagens rápidas" onClick={() => onNavigate('quickReplies')}><Icon name="sparkle" size={18} /></button>
               <span className="reply-mode" title={connectionError || 'Mensagens de teste ficam em memória enquanto o servidor estiver ativo.'}>
-                <span />{connectionError ? 'Servidor desconectado' : testInbox.mode === 'sandbox' ? 'Sandbox Gupshup' : 'Simulação local'}
+                <span />{connectionError ? 'Servidor desconectado' : ['sandbox', 'production'].includes(testInbox.mode) ? `Gupshup ${testInbox.mode === 'production' ? 'produção' : 'sandbox'}` : 'Simulação local'}
               </span>
               <button type="button" className="toolbar-button more-compose" aria-label="Mais opções"><Icon name="more" size={18} /></button>
             </div>
             <div className="composer-input">
-              <textarea value={message} onChange={(event) => { setMessage(event.target.value); setSendError(''); setSendFeedback('') }} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendMessage(event) } }} placeholder={canReply ? 'Digite sua mensagem...' : isWaiting ? 'Inicie o atendimento para responder' : 'Atendimento encerrado'} rows="1" disabled={!canReply || sending} />
+              <textarea value={message} onChange={(event) => { setMessage(event.target.value); setSendError(''); setSendFeedback('') }} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendMessage(event) } }} placeholder={!selected ? 'Aguardando uma conversa' : canReply ? 'Digite sua mensagem...' : isWaiting ? 'Inicie o atendimento para responder' : 'Atendimento encerrado'} rows="1" disabled={!selected || !canReply || sending} />
               <button className="send-button" type="submit" disabled={!message.trim() || !selectedPhone || !canReply || sending} aria-label="Enviar mensagem"><Icon name="send" size={17} /></button>
             </div>
             <div className={`composer-hint ${sendError || connectionError ? 'error' : sendFeedback ? 'success' : ''}`} role={sendError || connectionError ? 'alert' : 'status'}>
@@ -310,6 +352,7 @@ export default function Inbox({ conversations, contacts, departments, operators,
 
         {showDetails && <aside className="contact-panel">
           <div className="contact-panel-heading"><h3>Detalhes do contato</h3><button className="icon-button" onClick={() => setShowDetails(false)} aria-label="Fechar detalhes">×</button></div>
+          {selected ? <>
           <div className="contact-summary">
             <Avatar name={selected.name} initials={selected.initials} color={selected.color} size="large" />
             <strong>{selected.name}</strong>
@@ -329,30 +372,31 @@ export default function Inbox({ conversations, contacts, departments, operators,
           </div>
           <button className="view-contact" onClick={() => onNavigate('contacts')}>Ver perfil completo <Icon name="chevron" size={15} /></button>
           <div className="contact-note"><Icon name="file" size={16} /><span><strong>Anotações</strong><small>Adicione uma nota sobre este contato</small></span><Icon name="plus" size={16} /></div>
+          </> : <p className="empty-contact-state">Os dados do contato serão exibidos quando uma conversa for selecionada.</p>}
         </aside>}
       </div>
-      {historyOpen && (
+      {historyOpen && selected && (
         <ConversationHistoryModal
           contact={{ ...selected, phone: contact?.phone }}
           messages={chatMessages}
           onClose={() => setHistoryOpen(false)}
         />
       )}
-      {confirmEndOpen && (
+      {confirmEndOpen && selected && (
         <ConfirmEndModal
           contactName={selected.name}
           onCancel={() => setConfirmEndOpen(false)}
           onConfirm={endCurrentConversation}
         />
       )}
-      {confirmStartOpen && (
+      {confirmStartOpen && selected && (
         <ConfirmStartModal
           contactName={selected.name}
           onCancel={() => setConfirmStartOpen(false)}
           onConfirm={startCurrentConversation}
         />
       )}
-      {transferOpen && (
+      {transferOpen && selected && (
         <TransferModal
           departments={departments}
           operators={operators}

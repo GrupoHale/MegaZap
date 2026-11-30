@@ -3,7 +3,11 @@ import Sidebar from './components/Sidebar.jsx'
 import Inbox from './components/Inbox.jsx'
 import ManagementPage from './components/ManagementPage.jsx'
 import Modal from './components/Modal.jsx'
+import StartChatModal from './components/StartChatModal.jsx'
+import ConfirmDeleteContactModal from './components/ConfirmDeleteContactModal.jsx'
+import ConversationHistoryModal from './components/ConversationHistoryModal.jsx'
 import { initialData } from './data/initialData.js'
+import { fetchTestInbox } from './services/gupshupTest.js'
 import './App.css'
 
 const pageConfig = {
@@ -12,22 +16,67 @@ const pageConfig = {
   departments: { title: 'Setores', subtitle: 'Estruture sua equipe por áreas de atuação.', addLabel: 'Criar setor' },
   operators: { title: 'Operadores', subtitle: 'Gerencie quem faz parte da sua equipe.', addLabel: 'Adicionar operador' },
   quickReplies: { title: 'Mensagens rápidas', subtitle: 'Responda mais rápido com mensagens prontas.', addLabel: 'Nova mensagem' },
-  templates: { title: 'Templates', subtitle: 'Prepare modelos para a futura integração com a API oficial do WhatsApp.', addLabel: 'Novo template' },
+  templates: { title: 'Templates', subtitle: 'Cadastre modelos aprovados na Gupshup para iniciar conversas pelo WhatsApp.', addLabel: 'Novo template' },
 }
 
 function App() {
   const [activePage, setActivePage] = useState('inbox')
   const [data, setData] = useState(initialData)
   const [modalOpen, setModalOpen] = useState(false)
+  const [chatContact, setChatContact] = useState(null)
+  const [editingContact, setEditingContact] = useState(null)
+  const [deletingContact, setDeletingContact] = useState(null)
+  const [historyContact, setHistoryContact] = useState(null)
+  const [historyMessages, setHistoryMessages] = useState([])
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [historyError, setHistoryError] = useState('')
 
   const config = pageConfig[activePage]
 
-  function addRecord(record) {
+  function saveRecord(record) {
+    if (editingContact) {
+      setData((current) => ({
+        ...current,
+        contacts: current.contacts.map((contact) => (
+          contact.id === editingContact.id ? { ...contact, ...record, id: contact.id } : contact
+        )),
+      }))
+      setEditingContact(null)
+      setModalOpen(false)
+      return
+    }
+    setData((current) => ({ ...current, [activePage]: [{ ...record, id: Date.now() }, ...current[activePage]] }))
+    setModalOpen(false)
+  }
+
+  function editContact(contact) {
+    setEditingContact(contact)
+    setModalOpen(true)
+  }
+
+  function deleteContact() {
+    if (!deletingContact) return
     setData((current) => ({
       ...current,
-      [activePage]: [{ ...record, id: Date.now() }, ...current[activePage]],
+      contacts: current.contacts.filter((contact) => contact.id !== deletingContact.id),
     }))
-    setModalOpen(false)
+    setDeletingContact(null)
+  }
+
+  async function openContactHistory(contact) {
+    setHistoryContact(contact)
+    setHistoryMessages([])
+    setHistoryError('')
+    setHistoryLoading(true)
+    try {
+      const snapshot = await fetchTestInbox()
+      const phone = String(contact.phone || '').replace(/\D/g, '')
+      setHistoryMessages(snapshot.messagesByPhone?.[phone] || [])
+    } catch (error) {
+      setHistoryError(`Não foi possível carregar o histórico: ${error.message}`)
+    } finally {
+      setHistoryLoading(false)
+    }
   }
 
   function transferConversation({ conversationId, department, operator }) {
@@ -87,17 +136,40 @@ function App() {
               page={activePage}
               config={config}
               records={data[activePage]}
-              onAdd={() => setModalOpen(true)}
+              onAdd={() => { setEditingContact(null); setModalOpen(true) }}
+              onStartChat={activePage === 'contacts' ? setChatContact : undefined}
+              onEditContact={editContact}
+              onDeleteContact={setDeletingContact}
+              onContactHistory={openContactHistory}
             />
           )}
         </div>
       </main>
       {modalOpen && config && (
         <Modal
+          key={`record-modal-${activePage}-${editingContact?.id || 'new'}`}
           page={activePage}
-          title={config.addLabel}
-          onClose={() => setModalOpen(false)}
-          onSubmit={addRecord}
+          title={editingContact ? 'Editar contato' : config.addLabel}
+          initialValues={editingContact || {}}
+          onClose={() => { setModalOpen(false); setEditingContact(null) }}
+          onSubmit={saveRecord}
+        />
+      )}
+      {deletingContact && <ConfirmDeleteContactModal contact={deletingContact} onCancel={() => setDeletingContact(null)} onConfirm={deleteContact} />}
+      {historyContact && <ConversationHistoryModal
+        contact={historyContact}
+        messages={historyMessages}
+        loading={historyLoading}
+        loadError={historyError}
+        onClose={() => setHistoryContact(null)}
+      />}
+      {chatContact && (
+        <StartChatModal
+          contact={chatContact}
+          templates={data.templates}
+          onClose={() => setChatContact(null)}
+          onManageTemplates={() => { setChatContact(null); setActivePage('templates') }}
+          onSent={() => { setChatContact(null); setActivePage('inbox') }}
         />
       )}
     </div>

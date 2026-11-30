@@ -31,3 +31,11 @@ export function sendTestMessage({ destination, name, text }) {
     body: JSON.stringify({ destination, name, text }),
   })
 }
+
+export function sendTemplateMessage({ destination, name, templateId, params, previewText, postbackTexts }) {
+  return requestJson('/api/template-messages', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ destination, name, templateId, params, previewText, postbackTexts }),
+  })
+}

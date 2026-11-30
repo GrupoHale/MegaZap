@@ -846,6 +846,35 @@
   animation: page-enter .22s ease-out both;
 }
 
+.empty-chat-state {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 32px;
+  color: #829087;
+  text-align: center;
+}
+
+.empty-chat-state strong {
+  color: #43534a;
+  font-size: 15px;
+}
+
+.empty-chat-state span,
+.empty-contact-state {
+  max-width: 360px;
+  color: #829087;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.empty-contact-state {
+  padding: 16px;
+}
+
 .chat-header {
   height: 65px;
   flex: 0 0 65px;
@@ -1327,7 +1356,15 @@ kbd {
   display: grid;
   min-height: 100vh;
   place-items: center;
+  align-content: center;
+  gap: 12px;
+  padding: 32px;
   color: #77857c;
+  text-align: center;
+}
+
+.empty-state span {
+  max-width: 560px;
 }
 
 .management-page {
@@ -1452,6 +1489,65 @@ kbd {
 .record-card:hover {
   border-color: #d6e4d9;
   box-shadow: 0 2px 7px #12251a08;
+}
+
+.start-chat-button {
+  flex: 0 0 auto;
+  color: #16845a;
+  background: #eef8f3;
+}
+
+.start-chat-button:hover {
+  color: #0d6845;
+  background: #dff2e8;
+}
+
+.person-card {
+  position: relative;
+}
+
+.record-menu-wrap {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.record-actions-menu {
+  position: absolute;
+  z-index: 8;
+  top: calc(100% + 5px);
+  right: 0;
+  width: 190px;
+  padding: 5px;
+  border: 1px solid #e3e9e5;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 8px 24px #14241a1c;
+}
+
+.record-actions-menu button {
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 5px;
+  color: #435148;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.record-actions-menu button:hover {
+  background: #f2f6f3;
+}
+
+.record-actions-menu button:nth-child(2) {
+  color: #b5473b;
+}
+
+.approved-template-pill {
+  color: #15714d;
+  background: #e5f5ec;
 }
 
 .record-main {
@@ -1771,6 +1867,34 @@ kbd {
   padding: 18px 22px;
 }
 
+.template-required-note,
+.template-preview {
+  display: grid;
+  gap: 7px;
+  padding: 12px;
+  border: 1px solid #e5ece7;
+  border-radius: 7px;
+  color: #68776e;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.template-required-note strong,
+.template-preview strong {
+  color: #405047;
+}
+
+.template-required-note .secondary-button {
+  justify-self: start;
+  margin-top: 4px;
+}
+
+.start-chat-error {
+  margin: 0 22px 12px;
+  color: #b5473b;
+  font-size: 12px;
+}
+
 .form-field {
   display: grid;
   gap: 6px;
@@ -1829,6 +1953,23 @@ kbd {
   gap: 8px;
   padding: 14px 22px 18px;
   border-top: 1px solid #edf0ee;
+}
+
+.danger-button {
+  min-height: 36px;
+  padding: 0 13px;
+  border: 1px solid #bd5146;
+  border-radius: 6px;
+  color: #fff;
+  background: #c9584d;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.danger-button:hover {
+  background: #ad443a;
 }
 
 .primary-button:disabled {

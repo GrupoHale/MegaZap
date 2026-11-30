@@ -15,7 +15,8 @@ function initials(name = '') {
   return name.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()
 }
 
-function RecordCard({ page, record }) {
+function RecordCard({ page, record, onStartChat, onEditContact, onDeleteContact, onContactHistory }) {
+  const [menuOpen, setMenuOpen] = useState(false)
   if (page === 'contacts' || page === 'operators') {
     return (
       <div className="record-card person-card">
@@ -23,7 +24,17 @@ function RecordCard({ page, record }) {
         <div className="record-main"><strong>{record.name}</strong><span>{page === 'contacts' ? record.phone : record.email}</span></div>
         <div className="record-extra">{page === 'contacts' ? record.company : record.department}</div>
         <span className="role-pill">{page === 'contacts' ? 'Contato' : record.role || 'Operador'}</span>
-        <button className="icon-button" aria-label="Mais opções"><Icon name="more" size={18} /></button>
+        {page === 'contacts' ? <>
+          <button type="button" className="icon-button start-chat-button" aria-label={`Iniciar chat com ${record.name}`} title="Iniciar chat" onClick={() => onStartChat(record)}><Icon name="message" size={18} /></button>
+          <div className="record-menu-wrap">
+            <button type="button" className="icon-button" aria-label={`Opções de ${record.name}`} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}><Icon name="more" size={18} /></button>
+            {menuOpen && <div className="record-actions-menu" role="menu">
+              <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onEditContact(record) }}>Editar</button>
+              <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onDeleteContact(record) }}>Excluir</button>
+              <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onContactHistory(record) }}>Histórico de conversa</button>
+            </div>}
+          </div>
+        </> : <button className="icon-button" aria-label="Mais opções"><Icon name="more" size={18} /></button>}
       </div>
     )
   }
@@ -53,13 +64,14 @@ function RecordCard({ page, record }) {
       <div className="record-main"><strong>{record.name}</strong><span>{record.message}</span></div>
       <span className="template-category">{record.category || 'UTILITY'}</span>
       <span className="template-language">{record.language || 'Português (BR)'}</span>
-      <span className="draft-pill">{record.status || 'Rascunho'}</span>
+      <span className={`draft-pill ${record.status === 'Aprovado' ? 'approved-template-pill' : ''}`}>{record.status || 'Rascunho'}</span>
+      {record.gupshupId && <span className="template-language">ID: {record.gupshupId}</span>}
       <button className="icon-button" aria-label="Mais opções"><Icon name="more" size={18} /></button>
     </div>
   )
 }
 
-export default function ManagementPage({ page, config, records, onAdd }) {
+export default function ManagementPage({ page, config, records, onAdd, onStartChat, onEditContact, onDeleteContact, onContactHistory }) {
   const [search, setSearch] = useState('')
   const visibleRecords = useMemo(() => records.filter((record) =>
     Object.values(record).some((value) => String(value).toLowerCase().includes(search.toLowerCase())),
@@ -92,12 +104,12 @@ export default function ManagementPage({ page, config, records, onAdd }) {
         </div>
         {visibleRecords.length ? (
           <div className="records-list">
-            {visibleRecords.map((record) => <RecordCard key={record.id} page={page} record={record} />)}
+            {visibleRecords.map((record) => <RecordCard key={record.id} page={page} record={record} onStartChat={onStartChat} onEditContact={onEditContact} onDeleteContact={onDeleteContact} onContactHistory={onContactHistory} />)}
           </div>
         ) : (
           <div className="empty-management"><span className="empty-icon"><Icon name={pageIcons[page]} size={22} /></span><strong>{search ? 'Nenhum resultado encontrado' : 'Tudo pronto para começar'}</strong><p>{search ? 'Tente buscar por outro termo.' : 'Adicione seu primeiro registro para organizar melhor sua operação.'}</p>{!search && <button className="primary-button" onClick={onAdd}><Icon name="plus" size={17} />{config.addLabel}</button>}</div>
         )}
-        {page === 'templates' && <div className="template-hint"><Icon name="sparkle" size={17} /><span><strong>Preparado para a API oficial do WhatsApp</strong> Os templates cadastrados aqui ficam como rascunho até a conexão com a plataforma.</span></div>}
+        {page === 'templates' && <div className="template-hint"><Icon name="sparkle" size={17} /><span><strong>Templates para iniciar conversas</strong> Cadastre o ID e marque como aprovado somente após a aprovação na Gupshup. Apenas templates aprovados ficam disponíveis no botão de iniciar chat.</span></div>}
       </section>
     </div>
   )

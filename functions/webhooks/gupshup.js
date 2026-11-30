@@ -1,6 +1,6 @@
 import {
   addMessage, errorResponse, extractIncomingMessage, getOrCreateConversation,
-  getState, json, readPayload, saveState,
+  getState, json, notifyInboxSubscribers, readPayload, saveState,
 } from '../_lib/inbox.js'
 
 export function onRequestGet() {
@@ -19,6 +19,7 @@ export async function onRequestPost({ request, env }) {
     addMessage(state, incoming.phone, 'customer', incoming.text, incoming.providerId)
     if (key) state.processedWebhookIds.push(key)
     await saveState(env, state)
+    await notifyInboxSubscribers(env)
     return json({ received: true })
   } catch (error) {
     return errorResponse(error)

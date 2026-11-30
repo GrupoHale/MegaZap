@@ -45,6 +45,14 @@ export function normalizePhone(value) {
   return digits.length >= 8 && digits.length <= 15 ? digits : null
 }
 
+export function getGupshupMode(env) {
+  const configuredMode = String(env.GUPSHUP_MODE || '').trim().toLowerCase()
+  if (configuredMode === 'sandbox' || configuredMode === 'production') return configuredMode
+  const hasProductionCredentials = ['GUPSHUP_API_KEY', 'GUPSHUP_SOURCE', 'GUPSHUP_APP_NAME']
+    .every((key) => typeof env[key] === 'string' && env[key].trim())
+  return hasProductionCredentials ? 'production' : 'simulation'
+}
+
 export async function getState(env) {
   if (env.MEGAZAP_STATE) {
     const id = env.MEGAZAP_STATE.idFromName('megazap-inbox')
@@ -84,6 +92,16 @@ export async function saveState(env, state) {
   }
 
   await env.MEGAZAP_STORE.put(STORE_KEY, JSON.stringify(state))
+}
+
+export async function notifyInboxSubscribers(env) {
+  if (!env.MEGAZAP_STATE) return
+  const id = env.MEGAZAP_STATE.idFromName('megazap-inbox')
+  try {
+    await env.MEGAZAP_STATE.get(id).fetch('https://inbox/notify', { method: 'POST' })
+  } catch {
+    // A falha de notificaÃ§Ã£o nÃ£o deve causar reenvio do webhook pelo provedor.
+  }
 }
 
 function createEmptyState() {
@@ -187,17 +205,13 @@ export function extractIncomingMessage(event) {
   return { phone, name: sender.name || payload.name || '', text, providerId: payload.id || payload.messageId || event.id || null }
 }
 
-export async function sendToGupshup(env, phone, text) {
+async function postGupshupForm(env, path, form) {
   const required = ['GUPSHUP_API_KEY', 'GUPSHUP_SOURCE', 'GUPSHUP_APP_NAME']
   const missing = required.filter((key) => !env[key]?.trim())
   if (missing.length) throw new RequestError(503, `Configure as variáveis: ${missing.join(', ')}.`)
-  const form = new URLSearchParams({
-    channel: 'whatsapp', source: env.GUPSHUP_SOURCE, destination: phone,
-    message: JSON.stringify({ type: 'text', text, previewUrl: true }), 'src.name': env.GUPSHUP_APP_NAME,
-  })
   let response
   try {
-    response = await fetch('https://api.gupshup.io/wa/api/v1/msg', {
+    response = await fetch(`https://api.gupshup.io/wa/api/v1/${path}`, {
       method: 'POST',
       headers: { 'Cache-Control': 'no-cache', 'Content-Type': 'application/x-www-form-urlencoded', apikey: env.GUPSHUP_API_KEY },
       body: form,
@@ -205,9 +219,35 @@ export async function sendToGupshup(env, phone, text) {
   } catch {
     throw new RequestError(502, 'Não foi possível conectar à API da Gupshup.')
   }
+  const responseBody = await response.text()
   let result
-  try { result = await response.json() } catch { result = null }
-  if (!response.ok || String(result?.status || '').toLowerCase() === 'error') {
-    throw new RequestError(502, `A Gupshup rejeitou a mensagem (HTTP ${response.status}).`)
+  try { result = JSON.parse(responseBody) } catch { result = null }
+  const providerError = !response.ok
+    || String(result?.status || '').toLowerCase() === 'error'
+    || (!result && /^\s*(error|invalid|unauthorized|authentication failed)\b/i.test(responseBody))
+  if (providerError) {
+    const detail = String(result?.message || result?.error || responseBody || '').trim().slice(0, 400)
+    throw new RequestError(502, `A Gupshup rejeitou a mensagem (HTTP ${response.status})${detail ? `: ${detail}` : '.'}`)
   }
+  return result
+}
+
+export async function sendToGupshup(env, phone, text) {
+  const form = new URLSearchParams({
+    channel: 'whatsapp', source: env.GUPSHUP_SOURCE, destination: phone,
+    message: JSON.stringify({ type: 'text', text, previewUrl: true }), 'src.name': env.GUPSHUP_APP_NAME,
+  })
+  return postGupshupForm(env, 'msg', form)
+}
+
+export async function sendTemplateToGupshup(env, phone, templateId, params, postbackTexts = []) {
+  const form = new URLSearchParams({
+    channel: 'whatsapp',
+    source: env.GUPSHUP_SOURCE,
+    destination: phone,
+    'src.name': env.GUPSHUP_APP_NAME,
+    template: JSON.stringify({ id: templateId, params }),
+  })
+  if (postbackTexts.length) form.set('postbackTexts', JSON.stringify(postbackTexts))
+  return postGupshupForm(env, 'template/msg', form)
 }

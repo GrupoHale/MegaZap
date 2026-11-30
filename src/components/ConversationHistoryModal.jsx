@@ -4,7 +4,7 @@ import Icon from './Icon.jsx'
 import { formatDateInputValue, getLocalDateInputValue } from '../utils/date.js'
 import './ConversationHistoryModal.css'
 
-export default function ConversationHistoryModal({ contact, messages, onClose }) {
+export default function ConversationHistoryModal({ contact, messages, onClose, loading = false, loadError = '' }) {
   const today = getLocalDateInputValue()
   const [startDate, setStartDate] = useState(today)
   const [endDate, setEndDate] = useState(today)
@@ -61,13 +61,13 @@ export default function ConversationHistoryModal({ contact, messages, onClose })
           {error && <p className="history-period-error" role="alert">{error}</p>}
         </form>
         <div className="history-messages">
-          {filteredMessages.map((message, index) => (
+          {loading ? <p className="history-empty">Carregando histórico...</p> : loadError ? <p className="history-period-error" role="alert">{loadError}</p> : filteredMessages.map((message, index) => (
             <article key={`${message.time}-${index}`} className={`history-message ${message.from === 'agent' ? 'from-agent' : ''}`}>
               <div><strong>{message.from === 'agent' ? 'Equipe MegaZap' : contact.name}</strong><time>{formatDateInputValue(message.date || today)} · {message.time}</time></div>
               <p>{message.text}</p>
             </article>
           ))}
-          {!filteredMessages.length && <p className="history-empty">{messages.length ? 'Nenhuma mensagem encontrada neste período.' : 'Ainda não há mensagens nesta conversa.'}</p>}
+          {!loading && !loadError && !filteredMessages.length && <p className="history-empty">{messages.length ? 'Nenhuma mensagem encontrada neste período.' : 'Ainda não há mensagens nesta conversa.'}</p>}
         </div>
         <footer className="modal-footer"><button type="button" className="secondary-button" onClick={onClose}>Fechar histórico</button></footer>
       </section>

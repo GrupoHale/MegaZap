@@ -15,7 +15,7 @@ npm run api
 npm run dev
 ```
 
-Por padrão, `GUPSHUP_MODE=simulation` registra mensagens enviadas localmente, sem chamar a API externa. Para enviar mensagens da caixa de entrada ao sandbox, defina `GUPSHUP_MODE=sandbox` no `.env` e preencha as credenciais.
+Sem credenciais completas, `GUPSHUP_MODE=simulation` registra mensagens localmente. Com `GUPSHUP_API_KEY`, `GUPSHUP_SOURCE` e `GUPSHUP_APP_NAME` configurados, o envio usa produção por padrão; `GUPSHUP_MODE=sandbox` seleciona explicitamente o sandbox.
 
 ## Publicar no Cloudflare Pages
 
@@ -25,17 +25,21 @@ Crie um projeto Pages conectado ao repositório e configure:
 - **Build output directory:** `dist`
 - **Root directory:** diretório que contém este `package.json`
 
-As rotas serverless ficam em `functions/`, incluindo `POST /webhooks/gupshup`, `GET /api/inbox`, `POST /api/messages` e `GET /health`.
+As rotas serverless ficam em `functions/`, incluindo `POST /webhooks/gupshup`, `GET /api/inbox`, `POST /api/messages`, `POST /api/template-messages` e `GET /health`.
+
+Na página **Templates**, cadastre o ID retornado pela Gupshup, o conteúdo com variáveis `{{1}}`, `{{2}}` e marque **Aprovado** somente após a aprovação real. Na página **Contatos**, o botão de chat solicita os parâmetros e envia o template para o telefone do contato por `POST /api/template-messages`; após a aceitação da Gupshup, a conversa aparece na caixa de entrada.
 
 Para que a caixa de entrada e o webhook compartilhem mensagens entre requisições, crie um namespace **Workers KV** e adicione ao projeto Pages em **Settings → Bindings → Add → KV namespace**. Use `MEGAZAP_STORE` como nome do binding e selecione o namespace. Faça um novo deploy após configurar o binding. Sem ele, as rotas de API não conseguem armazenar o estado.
 
-Em **Settings → Variables and Secrets**, configure `GUPSHUP_MODE` como `sandbox` para enviar mensagens reais pelo sandbox. Adicione `GUPSHUP_API_KEY` como secret e configure `GUPSHUP_SOURCE` e `GUPSHUP_APP_NAME` como variáveis. Para apenas receber webhooks, mantenha o modo `simulation`; as credenciais de envio não são necessárias.
+Em **Settings → Variables and Secrets**, configure `GUPSHUP_MODE` como `production` e `GUPSHUP_SOURCE` e `GUPSHUP_APP_NAME` com os dados do app de produção. Cadastre a chave de produção como secret `GUPSHUP_API_KEY` (em Workers, use `npx wrangler secret put GUPSHUP_API_KEY`). Para sandbox, use `GUPSHUP_MODE=sandbox` e as credenciais correspondentes. Nunca coloque a chave no código do front-end ou em arquivos versionados. Para apenas receber webhooks, mantenha o modo `simulation`; as credenciais de envio não são necessárias.
 
 Depois do deploy, configure na Gupshup o webhook de mensagens recebidas para `https://<seu-projeto>.pages.dev/webhooks/gupshup`. A URL `/health` deve responder `{"status":"ok"}`. No Pages, mudanças em variáveis, secrets ou bindings podem exigir um novo deploy para surtirem efeito.
 
 O armazenamento de teste é um único registro KV compartilhado e não substitui um banco de dados de produção. Use um namespace separado para cada ambiente. Para testar envio pela API, as credenciais do sandbox e o número de origem precisam estar autorizados pela configuração da Gupshup.
 
 ### Deploy usando Workers e `workers.dev`
+
+Atualizacoes em tempo real usam o Durable Object `MEGAZAP_STATE` e o WebSocket `/api/inbox/events`; nao existe consulta periodica da API. O binding ja esta definido no `wrangler.toml` para deploy Worker. Em Pages, publique primeiro um Worker que exporte `InboxState` e depois vincule o namespace em **Settings -> Bindings -> Add -> Durable Object**, usando o nome `MEGAZAP_STATE`, antes de republicar o Pages. Pages precisa vincular um Durable Object ja implantado ([documentacao Cloudflare](https://developers.cloudflare.com/pages/functions/bindings/#durable-objects)). Workers KV sozinho nao consegue emitir essas notificacoes.
 
 Se o projeto foi criado no fluxo novo de Workers e a URL pública termina em `workers.dev`, publique também o Worker de roteamento deste repositório. O arquivo `wrangler.toml` aponta para `worker.js`, que encaminha `/webhooks/gupshup` e `/api/*` às Functions e serve o front-end pelos assets de `dist`.
 
