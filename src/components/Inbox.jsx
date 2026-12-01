@@ -5,7 +5,6 @@ import ConfirmStartModal from './ConfirmStartModal.jsx'
 import ConversationHistoryModal from './ConversationHistoryModal.jsx'
 import Icon from './Icon.jsx'
 import StartChatModal from './StartChatModal.jsx'
-import ThemeToggle from './ThemeToggle.jsx'
 import TransferModal from './TransferModal.jsx'
 import { fetchTestInbox, sendTestMessage } from '../services/gupshupTest.js'
 
@@ -19,7 +18,7 @@ function normalizePhone(phone) {
   return String(phone || '').replace(/\D/g, '')
 }
 
-export default function Inbox({ conversations, contacts, companies = [], departments, operators, currentOperator, templates = [], onNavigate, onTransfer, onEndConversation, onStartConversation, theme, onToggleTheme }) {
+export default function Inbox({ conversations, contacts, companies = [], departments, operators, currentOperator, templates = [], onNavigate, onTransfer, onEndConversation, onStartConversation }) {
   const [selectedId, setSelectedId] = useState(() => (
     conversations.find((conversation) => conversation.status === 'Em atendimento')?.id ?? conversations[0]?.id
   ))
@@ -288,20 +287,6 @@ export default function Inbox({ conversations, contacts, companies = [], departm
 
   return (
     <div className="inbox-page">
-      <header className="topbar">
-        <div className="topbar-leading">
-          <div className="topbar-brand"><img src="/favicon.png" alt="" /><span>MegaZap</span></div>
-          <span className="topbar-brand-divider" />
-          <div className="topbar-page-title">
-            <div className="breadcrumb">Atendimento <Icon name="chevron" size={13} /> <strong>Caixa de entrada</strong></div>
-            <h1>Caixa de entrada</h1>
-          </div>
-        </div>
-        <div className="topbar-actions">
-          <ThemeToggle theme={theme} onToggle={onToggleTheme} />
-        </div>
-      </header>
-
       <div className={`inbox-layout ${mobileChatOpen ? 'mobile-chat-open' : ''} ${selected ? 'has-selection' : ''}`}>
         <section className="conversation-list">
           <div className="list-heading">
@@ -475,11 +460,13 @@ export default function Inbox({ conversations, contacts, companies = [], departm
         <StartChatModal
           contact={startChatContact}
           templates={templates}
+          departments={departments}
           onClose={() => setStartChatContact(null)}
           onManageTemplates={() => { setStartChatContact(null); onNavigate('templates') }}
           onSent={async () => {
             setStartChatContact(null)
             setFilter('Fila de espera')
+            setSendFeedback('Template enviado. O chat será liberado quando o contato responder.')
             try { setTestInbox(await fetchTestInbox()) } catch (error) { setConnectionError(error.message) }
           }}
         />

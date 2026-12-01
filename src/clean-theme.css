@@ -428,6 +428,133 @@ select:focus-visible {
   background-image: none;
 }
 
+.template-picker-modal {
+  width: min(100%, 860px);
+}
+
+.template-picker {
+  display: grid;
+  gap: 14px;
+  padding: 18px 24px 0;
+}
+
+.template-search-field {
+  position: relative;
+}
+
+.template-search-field input {
+  padding-right: 40px;
+}
+
+.template-search-field > svg {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  color: #81919a;
+  transform: translateY(-50%);
+}
+
+.template-picker-list {
+  display: grid;
+  gap: 10px;
+  max-height: min(48vh, 440px);
+  overflow-y: auto;
+  padding: 2px 4px 4px 1px;
+}
+
+.template-picker-option {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--surface);
+  text-align: left;
+  transition: border-color .16s ease, box-shadow .16s ease, background-color .16s ease;
+}
+
+.template-picker-option:hover {
+  border-color: #78b6cb;
+  background: #f5fafb;
+  box-shadow: 0 3px 10px #143a4a12;
+}
+
+.template-picker-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.template-picker-meta strong {
+  padding: 4px 7px;
+  border-radius: 3px;
+  color: #fff;
+  background: var(--blue);
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.template-picker-name {
+  font-size: 13px;
+}
+
+.template-picker-body {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.template-picker-language {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.template-picker-empty {
+  padding: 22px 12px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.template-picker-back {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  color: var(--blue);
+  background: transparent;
+  font-size: 12px;
+}
+
+.app-shell[data-theme="dark"] .template-picker-option {
+  border-color: #354851;
+  color: #dce6eb;
+  background: #192a33;
+}
+
+.app-shell[data-theme="dark"] .template-picker-option:hover {
+  border-color: #4c8792;
+  background: #203a43;
+}
+
+.app-shell[data-theme="dark"] .template-picker-body {
+  color: #dce6eb;
+}
+
+.app-shell[data-theme="dark"] .template-picker-meta,
+.app-shell[data-theme="dark"] .template-picker-language,
+.app-shell[data-theme="dark"] .template-picker-empty {
+  color: #9aabb4;
+}
+
 .message-bubble {
   border-color: #e7eaed;
   border-radius: 12px 12px 12px 4px;
@@ -802,6 +929,11 @@ select:focus-visible {
   transform: translateY(-1px);
 }
 
+.record-card.menu-open {
+  position: relative;
+  z-index: 20;
+}
+
 .record-main strong {
   color: #3d4a52;
 }
@@ -1105,9 +1237,16 @@ select:focus-visible {
 }
 
 .page-transition {
+  position: relative;
+  z-index: 31;
   height: 100%;
   min-height: 0;
-  animation: none;
+  animation: page-fade-in .3s ease-out both;
+}
+
+@keyframes page-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 .topbar {
@@ -1138,30 +1277,13 @@ select:focus-visible {
 .topbar-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-  color: #fff;
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: -.2px;
-  white-space: nowrap;
 }
 
-.topbar-brand span {
-  display: none;
-}
-
-.topbar-brand img {
+  .topbar-brand img {
   width: 32px;
   height: 32px;
-  border-radius: 9px;
+  border-radius: 8px;
   background: #fff;
-}
-
-.topbar-brand-divider {
-  width: 1px;
-  height: 28px;
-  flex: 0 0 1px;
-  background: #ffffff36;
 }
 
 .topbar-page-title {
@@ -1419,23 +1541,17 @@ select:focus-visible {
     padding: 0 10px;
   }
 
-  .topbar-brand {
-    gap: 0;
-  }
-
-  .topbar-brand span,
-  .topbar-brand-divider,
   .topbar-page-title .breadcrumb {
     display: none;
   }
 
-  .topbar-brand img {
-    width: 30px;
-    height: 30px;
-  }
-
   .topbar-leading {
     gap: 10px;
+  }
+
+.topbar-brand img {
+    width: 30px;
+    height: 30px;
   }
 
   .topbar h1 {
@@ -2029,6 +2145,10 @@ select:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
+
+  .page-transition {
+    animation: none;
+  }
 
   .app-shell,
   .app-shell *,

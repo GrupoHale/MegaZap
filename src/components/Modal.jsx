@@ -40,10 +40,11 @@ const fieldsByPage = {
   ],
 }
 
-export default function Modal({ page, title, onClose, onSubmit, initialValues = {}, contacts = [], operators = [] }) {
+export default function Modal({ page, title, onClose, onSubmit, initialValues = {}, contacts = [], operators = [], departments = [] }) {
   const [values, setValues] = useState(() => ({ ...initialValues }))
   const [contactSearch, setContactSearch] = useState('')
   const [operatorSearch, setOperatorSearch] = useState('')
+  const [departmentSearch, setDepartmentSearch] = useState('')
   const fields = fieldsByPage[page] || []
   const colors = ['blue', 'navy', 'orange', 'purple']
   const normalizedContactSearch = contactSearch.trim().toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -55,6 +56,8 @@ export default function Modal({ page, title, onClose, onSubmit, initialValues = 
   const filteredContacts = availableMatches.slice(0, 50)
   const filteredOperators = operators.filter((operator) => `${operator.name} ${operator.email}`.toLocaleLowerCase('pt-BR').includes(operatorSearch.trim().toLocaleLowerCase('pt-BR')))
   const selectedOperators = operators.filter((operator) => (values.operatorIds || []).map(String).includes(String(operator.id)))
+  const filteredDepartments = departments.filter((department) => department.name.toLocaleLowerCase('pt-BR').includes(departmentSearch.trim().toLocaleLowerCase('pt-BR')))
+  const selectedDepartments = departments.filter((department) => (values.departmentIds || []).map(String).includes(String(department.id)))
 
   function submit(event) {
     event.preventDefault()
@@ -72,6 +75,7 @@ export default function Modal({ page, title, onClose, onSubmit, initialValues = 
       record.operatorIds = (values.operatorIds || []).map(String)
       record.queueName = String(values.name).trim()
     }
+    if (page === 'templates') record.departmentIds = (values.departmentIds || []).map(String)
     onSubmit(record)
   }
 
@@ -158,6 +162,36 @@ export default function Modal({ page, title, onClose, onSubmit, initialValues = 
                     {!filteredOperators.length && <p className="company-contact-empty">Nenhum operador encontrado.</p>}
                   </div>
                 </> : <p className="modal-footnote">Cadastre operadores antes de associá-los a um setor.</p>}
+              </div>
+            )}
+            {page === 'templates' && (
+              <div className="form-field company-contact-picker">
+                <span>Setores associados</span>
+                {departments.length ? <>
+                  <div className="company-contact-search">
+                    <div className="company-contact-searchbox" aria-label="Setores associados e busca">
+                      <div className="company-contact-selected">
+                        {selectedDepartments.map((department) => <span className="company-contact-chip" key={department.id} title={department.name}>
+                          <span>{department.name}</span>
+                          <button type="button" aria-label={`Remover ${department.name}`} onClick={() => setValues({ ...values, departmentIds: (values.departmentIds || []).filter((id) => String(id) !== String(department.id)) })}>×</button>
+                        </span>)}
+                      </div>
+                      <input type="search" value={departmentSearch} onChange={(event) => setDepartmentSearch(event.target.value)} placeholder="Buscar setor" aria-label="Buscar setores para associar" />
+                    </div>
+                  </div>
+                  <p className="company-contact-count">{selectedDepartments.length} setor(es) associado(s)</p>
+                  <div className="company-contact-list">
+                    {filteredDepartments.map((department) => <label key={department.id} className="company-contact-option">
+                      <input type="checkbox" checked={(values.departmentIds || []).map(String).includes(String(department.id))} onChange={(event) => {
+                        const current = (values.departmentIds || []).map(String)
+                        const next = event.target.checked ? [...new Set([...current, String(department.id)])] : current.filter((id) => id !== String(department.id))
+                        setValues({ ...values, departmentIds: next })
+                      }} />
+                      <span><strong>{department.name}</strong><small>{department.description}</small></span>
+                    </label>)}
+                    {!filteredDepartments.length && <p className="company-contact-empty">Nenhum setor encontrado.</p>}
+                  </div>
+                </> : <p className="modal-footnote">Cadastre setores antes de associá-los aos templates.</p>}
               </div>
             )}
           </div>

@@ -6,16 +6,27 @@ function getParameterIndexes(message = '') {
   return [...new Set([...message.matchAll(/\{\{\s*(\d+)\s*\}\}/g)].map((match) => Number(match[1])))].sort((a, b) => a - b)
 }
 
-export default function StartChatModal({ contact, templates, onClose, onManageTemplates, onSent }) {
+export default function StartChatModal({ contact, templates, departments = [], onClose, onManageTemplates, onSent }) {
   const approvedTemplates = useMemo(() => templates.filter((template) => (
     template.status?.toLowerCase() === 'aprovado' && template.gupshupId?.trim()
   )), [templates])
-  const [templateRecordId, setTemplateRecordId] = useState(String(approvedTemplates[0]?.id || ''))
+  const [templateRecordId, setTemplateRecordId] = useState('')
+  const [templateSearch, setTemplateSearch] = useState('')
+  const [departmentFilter, setDepartmentFilter] = useState('all')
   const [params, setParams] = useState([])
   const [postbackTextsInput, setPostbackTextsInput] = useState('')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const template = approvedTemplates.find((item) => String(item.id) === templateRecordId)
+  const normalizedSearch = templateSearch.trim().toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  const filteredTemplates = approvedTemplates.filter((item) => {
+    const searchable = `${item.name} ${item.message} ${item.category || ''}`.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    if (normalizedSearch && !searchable.includes(normalizedSearch)) return false
+    if (departmentFilter === 'all') return true
+    const department = departments.find((entry) => String(entry.id) === departmentFilter)
+    const associatedDepartments = (item.departmentIds || (item.departmentId ? [item.departmentId] : [])).map(String)
+    return associatedDepartments.includes(departmentFilter) || (!associatedDepartments.length && item.department === department?.name)
+  })
   const parameterIndexes = getParameterIndexes(template?.message)
   const destination = String(contact.phone || '').replace(/\D/g, '')
   const previewText = template?.message?.replace(/\{\{\s*(\d+)\s*\}\}/g, (_match, number) => (
@@ -74,31 +85,46 @@ export default function StartChatModal({ contact, templates, onClose, onManageTe
 
   return (
     <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !sending) onClose() }}>
-      <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="start-chat-title">
+      <section className="modal-card template-picker-modal" role="dialog" aria-modal="true" aria-labelledby="start-chat-title">
         <header className="modal-header">
-          <div><span className="modal-icon"><Icon name="message" size={19} /></span><div><h2 id="start-chat-title">Iniciar chat com {contact.name}</h2><p>Envie um template aprovado para abrir a conversa.</p></div></div>
+          <div><span className="modal-icon"><Icon name="message" size={19} /></span><div><h2 id="start-chat-title">Enviar mensagem template</h2><p>Selecione uma mensagem para {contact.name}.</p></div></div>
           <button className="icon-button close-modal" onClick={onClose} aria-label="Fechar" disabled={sending}>×</button>
         </header>
-        <form onSubmit={submit}>
+        {!template ? <div className="template-picker">
+          <label className="form-field">
+            <span>Buscar mensagem template</span>
+            <div className="template-search-field"><input autoFocus value={templateSearch} onChange={(event) => setTemplateSearch(event.target.value)} placeholder="Pesquisar..." /><Icon name="search" size={18} /></div>
+          </label>
+          <label className="form-field">
+            <span>Filtrar por setor</span>
+            <select value={departmentFilter} onChange={(event) => setDepartmentFilter(event.target.value)}>
+              <option value="all">Todos os setores</option>
+              {departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
+            </select>
+          </label>
+          <div className="template-picker-list">
+            {filteredTemplates.map((item) => {
+              const names = departments.filter((department) => (item.departmentIds || (item.departmentId ? [item.departmentId] : [])).map(String).includes(String(department.id))).map((department) => department.name)
+              if (names.length === 0 && item.department) names.push(item.department)
+              return <button type="button" className="template-picker-option" key={item.id} onClick={() => { setTemplateRecordId(String(item.id)); setParams([]); setError('') }}>
+                <span className="template-picker-meta"><strong>{item.category || 'TEMPLATE'}</strong><span>{names.length ? names.join(' · ') : 'Sem setor associado'}</span></span>
+                <strong className="template-picker-name">{item.name}</strong>
+                <span className="template-picker-body">{item.message}</span>
+                <span className="template-picker-language">{item.language || 'Português (BR)'}</span>
+              </button>
+            })}
+            {filteredTemplates.length === 0 && <div className="template-picker-empty">{approvedTemplates.length ? 'Nenhum template encontrado para este filtro.' : 'Não há templates aprovados com ID da Gupshup.'}</div>}
+          </div>
+          {!approvedTemplates.length && <div className="template-required-note"><strong>Nenhum template pronto para envio</strong><span>Cadastre um template aprovado na Gupshup, com o ID correspondente.</span><button type="button" className="secondary-button" onClick={onManageTemplates}>Cadastrar template</button></div>}
+          <footer className="modal-footer"><button type="button" className="secondary-button" onClick={onClose}>Cancelar</button></footer>
+        </div> : <form onSubmit={submit}>
           <div className="modal-fields">
+            <button type="button" className="template-picker-back" onClick={() => { setTemplateRecordId(''); setParams([]); setError('') }}><Icon name="chevron" size={15} /> Voltar à lista de templates</button>
             <label className="form-field">
               <span>WhatsApp do contato</span>
               <input value={contact.phone || ''} readOnly />
             </label>
-            {approvedTemplates.length ? (
-              <label className="form-field">
-                <span>Template aprovado</span>
-                <select value={templateRecordId} onChange={(event) => { setTemplateRecordId(event.target.value); setParams([]); setError('') }}>
-                  {approvedTemplates.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.gupshupId}</option>)}
-                </select>
-              </label>
-            ) : (
-              <div className="template-required-note">
-                <strong>Nenhum template pronto para envio</strong>
-                <span>Cadastre um template aprovado na Gupshup, com o ID correspondente, na seção Templates.</span>
-                <button type="button" className="secondary-button" onClick={onManageTemplates}>Cadastrar template</button>
-              </div>
-            )}
+            <div className="template-preview"><strong>{template.name}</strong><span>{template.gupshupId}</span></div>
             {template && parameterIndexes.map((index, position) => (
               <label className="form-field" key={index}>
                 <span>Parâmetro {`{{${index}}}`}</span>
@@ -133,7 +159,7 @@ export default function StartChatModal({ contact, templates, onClose, onManageTe
               <Icon name="send" size={16} />{sending ? 'Enviando...' : 'Enviar template'}
             </button>
           </footer>
-        </form>
+        </form>}
       </section>
     </div>
   )

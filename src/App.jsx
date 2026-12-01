@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import Sidebar from './components/Sidebar.jsx'
+import PageHeader from './components/PageHeader.jsx'
 import Inbox from './components/Inbox.jsx'
 import ManagementPage from './components/ManagementPage.jsx'
 import Modal from './components/Modal.jsx'
@@ -37,6 +38,7 @@ function App() {
   const [editingContact, setEditingContact] = useState(null)
   const [editingCompany, setEditingCompany] = useState(null)
   const [editingDepartment, setEditingDepartment] = useState(null)
+  const [editingTemplate, setEditingTemplate] = useState(null)
   const [deletingContact, setDeletingContact] = useState(null)
   const [deletingDepartment, setDeletingDepartment] = useState(null)
   const [historyContact, setHistoryContact] = useState(null)
@@ -70,6 +72,15 @@ function App() {
         }),
       }))
       setEditingDepartment(null)
+      setModalOpen(false)
+      return
+    }
+    if (activePage === 'templates' && editingTemplate) {
+      setData((current) => ({
+        ...current,
+        templates: current.templates.map((item) => item.id === editingTemplate.id ? { ...item, ...record, id: item.id } : item),
+      }))
+      setEditingTemplate(null)
       setModalOpen(false)
       return
     }
@@ -203,6 +214,7 @@ function App() {
   return (
     <div className="app-shell" data-theme={theme}>
       <Sidebar activePage={activePage} onNavigate={setActivePage} />
+      <PageHeader theme={theme} onToggleTheme={toggleTheme} />
       <main className="main-area">
         <div className="page-transition" key={activePage}>
           {activePage === 'inbox' ? (
@@ -214,8 +226,6 @@ function App() {
               operators={data.operators}
               currentOperator={currentOperator}
               templates={data.templates}
-              theme={theme}
-              onToggleTheme={toggleTheme}
               onNavigate={setActivePage}
               onTransfer={transferConversation}
               onEndConversation={endConversation}
@@ -228,9 +238,7 @@ function App() {
               records={data[activePage]}
               companies={data.companies}
               contacts={data.contacts}
-              theme={theme}
-              onToggleTheme={toggleTheme}
-              onAdd={() => { setEditingContact(null); setEditingCompany(null); setEditingDepartment(null); setModalOpen(true) }}
+              onAdd={() => { setEditingContact(null); setEditingCompany(null); setEditingDepartment(null); setEditingTemplate(null); setModalOpen(true) }}
               onStartChat={activePage === 'contacts' ? setChatContact : undefined}
               onEditContact={editContact}
               onDeleteContact={setDeletingContact}
@@ -238,19 +246,21 @@ function App() {
               onEditCompany={(company) => { setEditingCompany({ ...company, contactIds: data.contacts.filter((contact) => String(contact.companyId) === String(company.id)).map((contact) => contact.id) }); setModalOpen(true) }}
               onEditDepartment={(department) => { setEditingDepartment({ ...department, operatorIds: department.operatorIds || data.operators.filter((operator) => operator.department === department.name).map((operator) => operator.id) }); setModalOpen(true) }}
               onDeleteDepartment={setDeletingDepartment}
+              onEditTemplate={(template) => { setEditingTemplate(template); setModalOpen(true) }}
             />
           )}
         </div>
       </main>
       {modalOpen && config && (
         <Modal
-          key={`record-modal-${activePage}-${editingContact?.id || editingCompany?.id || 'new'}`}
+          key={`record-modal-${activePage}-${editingContact?.id || editingCompany?.id || editingDepartment?.id || editingTemplate?.id || 'new'}`}
           page={activePage}
-          title={editingContact || editingCompany || editingDepartment ? `Editar ${activePage === 'companies' ? 'empresa' : activePage === 'departments' ? 'setor' : 'contato'}` : config.addLabel}
-          initialValues={editingContact || editingCompany || editingDepartment || {}}
+          title={editingContact || editingCompany || editingDepartment || editingTemplate ? `Editar ${activePage === 'companies' ? 'empresa' : activePage === 'departments' ? 'setor' : activePage === 'templates' ? 'template' : 'contato'}` : config.addLabel}
+          initialValues={editingContact || editingCompany || editingDepartment || editingTemplate || {}}
           contacts={data.contacts}
           operators={data.operators}
-          onClose={() => { setModalOpen(false); setEditingContact(null); setEditingCompany(null); setEditingDepartment(null) }}
+          departments={data.departments}
+          onClose={() => { setModalOpen(false); setEditingContact(null); setEditingCompany(null); setEditingDepartment(null); setEditingTemplate(null) }}
           onSubmit={saveRecord}
         />
       )}
@@ -267,6 +277,7 @@ function App() {
         <StartChatModal
           contact={chatContact}
           templates={data.templates}
+          departments={data.departments}
           onClose={() => setChatContact(null)}
           onManageTemplates={() => { setChatContact(null); setActivePage('templates') }}
           onSent={() => { setChatContact(null); setActivePage('inbox') }}
