@@ -42,6 +42,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const [contactSearch, setContactSearch] = useState('')
   const [startChatContact, setStartChatContact] = useState(null)
   const messagesAreaRef = useRef(null)
+  const lastInboxSnapshotRef = useRef(null)
 
   const allContacts = useMemo(() => {
     const merged = [...contacts]
@@ -119,6 +120,24 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       try {
         const snapshot = await fetchTestInbox()
         if (active) {
+          const previousSnapshot = lastInboxSnapshotRef.current
+          if (previousSnapshot) {
+            const previousMessageIds = new Set(
+              Object.values(previousSnapshot.messagesByPhone || {}).flat().map((item) => item.id),
+            )
+            const incomingConversation = [...(snapshot.conversations || [])].reverse().find((conversation) => {
+              if (conversation.status !== 'Aguardando') return false
+              const phone = normalizePhone(conversation.phone)
+              return (snapshot.messagesByPhone?.[phone] || []).some((item) => (
+                item.from === 'customer' && !previousMessageIds.has(item.id)
+              ))
+            })
+            if (incomingConversation) {
+              setFilter('Fila de espera')
+              setSelectedId(incomingConversation.id)
+            }
+          }
+          lastInboxSnapshotRef.current = snapshot
           setTestInbox(snapshot)
           setConnectionError('')
         }
