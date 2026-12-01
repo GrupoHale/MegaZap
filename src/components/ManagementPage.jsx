@@ -17,7 +17,7 @@ function initials(name = '') {
   return name.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()
 }
 
-function RecordCard({ page, record, companyName, onStartChat, onEditContact, onDeleteContact, onContactHistory, onEditCompany }) {
+function RecordCard({ page, record, companyName, onStartChat, onEditContact, onDeleteContact, onContactHistory, onEditCompany, onEditDepartment, onDeleteDepartment }) {
   const [menuOpen, setMenuOpen] = useState(false)
   if (page === 'companies') {
     return (
@@ -51,12 +51,28 @@ function RecordCard({ page, record, companyName, onStartChat, onEditContact, onD
     )
   }
   if (page === 'queues' || page === 'departments') {
+    if (page === 'departments') {
+      return (
+        <div className="record-card group-card">
+          <span className={`group-icon group-${record.color || 'blue'}`}><Icon name="grid" size={19} /></span>
+          <div className="record-main"><strong>{record.name}</strong><span>{record.description || 'Setor cadastrado'}</span></div>
+          <div className="group-stat"><strong>{record.operatorIds?.length || 0}</strong><span>operadores</span></div>
+          <div className="record-menu-wrap">
+            <button type="button" className="icon-button" aria-label={`Opções de ${record.name}`} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}><Icon name="more" size={18} /></button>
+            {menuOpen && <div className="record-actions-menu" role="menu">
+              <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onEditDepartment(record) }}>Editar</button>
+              <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onDeleteDepartment(record) }}>Excluir</button>
+            </div>}
+          </div>
+        </div>
+      )
+    }
     return (
       <div className="record-card group-card">
-        <span className={`group-icon group-${record.color || 'blue'}`}><Icon name={page === 'queues' ? 'layers' : 'grid'} size={19} /></span>
+        <span className={`group-icon group-${record.color || 'blue'}`}><Icon name="layers" size={19} /></span>
         <div className="record-main"><strong>{record.name}</strong><span>{record.description}</span></div>
-        <div className="group-stat"><strong>{page === 'queues' ? record.active : record.members}</strong><span>{page === 'queues' ? 'conversas ativas' : 'membros'}</span></div>
-        <div className="group-stat"><strong>{record.operators || record.members}</strong><span>operadores</span></div>
+        <div className="group-stat"><strong>{record.active || 0}</strong><span>conversas ativas</span></div>
+        <div className="group-stat"><strong>{record.operators || 0}</strong><span>operadores</span></div>
         <button className="icon-button" aria-label="Mais opções"><Icon name="more" size={18} /></button>
       </div>
     )
@@ -83,7 +99,7 @@ function RecordCard({ page, record, companyName, onStartChat, onEditContact, onD
   )
 }
 
-export default function ManagementPage({ page, config, records, contacts = [], companies = [], onAdd, onStartChat, onEditContact, onDeleteContact, onContactHistory, onEditCompany, theme, onToggleTheme }) {
+export default function ManagementPage({ page, config, records, contacts = [], companies = [], onAdd, onStartChat, onEditContact, onDeleteContact, onContactHistory, onEditCompany, onEditDepartment, onDeleteDepartment, theme, onToggleTheme }) {
   const [search, setSearch] = useState('')
   const companyById = new Map(companies.map((company) => [String(company.id), company]))
   const recordsWithCompanyData = page === 'companies'
@@ -117,7 +133,7 @@ export default function ManagementPage({ page, config, records, contacts = [], c
           <span className="topbar-brand-divider" />
           <div className="topbar-page-title"><div className="breadcrumb">Workspace <Icon name="chevron" size={13} /> <strong>{config.title}</strong></div><h1>{config.title}</h1></div>
         </div>
-        <div className="topbar-actions"><ThemeToggle theme={theme} onToggle={onToggleTheme} /><button className="icon-button" aria-label="Notificações">◌</button><div className="topbar-divider" /><Avatar initials="AC" color="lilac" size="small" /></div>
+        <div className="topbar-actions"><ThemeToggle theme={theme} onToggle={onToggleTheme} /></div>
       </header>
       <section className="management-content">
         <div className="management-intro">
@@ -131,7 +147,7 @@ export default function ManagementPage({ page, config, records, contacts = [], c
         </div>
         {visibleRecords.length ? (
           <div className="records-list">
-            {visibleRecords.map((record) => <RecordCard key={record.id} page={page} record={record} companyName={companyById.get(String(record.companyId))?.name} onStartChat={onStartChat} onEditContact={onEditContact} onDeleteContact={onDeleteContact} onContactHistory={onContactHistory} onEditCompany={onEditCompany} />)}
+            {visibleRecords.map((record) => <RecordCard key={record.id} page={page} record={record} companyName={companyById.get(String(record.companyId))?.name} onStartChat={onStartChat} onEditContact={onEditContact} onDeleteContact={onDeleteContact} onContactHistory={onContactHistory} onEditCompany={onEditCompany} onEditDepartment={onEditDepartment} onDeleteDepartment={onDeleteDepartment} />)}
           </div>
         ) : (
           <div className="empty-management"><span className="empty-icon"><Icon name={pageIcons[page]} size={22} /></span><strong>{search ? 'Nenhum resultado encontrado' : 'Tudo pronto para começar'}</strong><p>{search ? 'Tente buscar por outro termo.' : 'Adicione seu primeiro registro para organizar melhor sua operação.'}</p>{!search && <button className="primary-button" onClick={onAdd}><Icon name="plus" size={17} />{config.addLabel}</button>}</div>

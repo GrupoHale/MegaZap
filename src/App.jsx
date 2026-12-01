@@ -5,6 +5,7 @@ import ManagementPage from './components/ManagementPage.jsx'
 import Modal from './components/Modal.jsx'
 import StartChatModal from './components/StartChatModal.jsx'
 import ConfirmDeleteContactModal from './components/ConfirmDeleteContactModal.jsx'
+import ConfirmDeleteDepartmentModal from './components/ConfirmDeleteDepartmentModal.jsx'
 import ConversationHistoryModal from './components/ConversationHistoryModal.jsx'
 import { initialData } from './data/initialData.js'
 import { fetchTestInbox } from './services/gupshupTest.js'
@@ -35,13 +36,16 @@ function App() {
   const [chatContact, setChatContact] = useState(null)
   const [editingContact, setEditingContact] = useState(null)
   const [editingCompany, setEditingCompany] = useState(null)
+  const [editingDepartment, setEditingDepartment] = useState(null)
   const [deletingContact, setDeletingContact] = useState(null)
+  const [deletingDepartment, setDeletingDepartment] = useState(null)
   const [historyContact, setHistoryContact] = useState(null)
   const [historyMessages, setHistoryMessages] = useState([])
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyError, setHistoryError] = useState('')
 
   const config = pageConfig[activePage]
+  const currentOperator = data.operators.find((operator) => operator.name === 'João Vitor') || null
 
   function toggleTheme() {
     const next = theme === 'dark' ? 'light' : 'dark'
@@ -50,6 +54,25 @@ function App() {
   }
 
   function saveRecord(record) {
+    if (activePage === 'departments') {
+      const department = { ...record, id: editingDepartment?.id || Date.now(), queueName: record.queueName || record.name }
+      const operatorIds = (record.operatorIds || []).map(String)
+      setData((current) => ({
+        ...current,
+        departments: editingDepartment
+          ? current.departments.map((item) => item.id === editingDepartment.id ? department : item)
+          : [department, ...current.departments],
+        operators: current.operators.map((operator) => {
+          const departmentIds = (operator.departmentIds || current.departments.filter((item) => item.operatorIds?.includes(String(operator.id))).map((item) => String(item.id)))
+            .filter((id) => String(id) !== String(department.id))
+          if (operatorIds.includes(String(operator.id))) departmentIds.push(String(department.id))
+          return { ...operator, departmentIds, department: current.departments.find((item) => departmentIds.includes(String(item.id)))?.name || (operatorIds.includes(String(operator.id)) ? department.name : '') }
+        }),
+      }))
+      setEditingDepartment(null)
+      setModalOpen(false)
+      return
+    }
     if (activePage === 'companies') {
       const company = { ...record, id: editingCompany?.id || Date.now() }
       const contactIds = (record.contactIds || []).map(String)
@@ -99,6 +122,30 @@ function App() {
     setDeletingContact(null)
   }
 
+  function deleteDepartment() {
+    if (!deletingDepartment) return
+    setData((current) => {
+      const remainingDepartments = current.departments.filter((department) => department.id !== deletingDepartment.id)
+      return {
+        ...current,
+        departments: remainingDepartments,
+        operators: current.operators.map((operator) => {
+          const departmentIds = (operator.departmentIds || current.departments
+            .filter((department) => department.operatorIds?.map(String).includes(String(operator.id)))
+            .map((department) => String(department.id)))
+            .filter((id) => String(id) !== String(deletingDepartment.id))
+          return { ...operator, departmentIds, department: remainingDepartments.find((department) => departmentIds.includes(String(department.id)))?.name || '' }
+        }),
+        conversations: current.conversations.map((conversation) => (
+          String(conversation.departmentId) === String(deletingDepartment.id)
+            ? { ...conversation, departmentId: null, departmentName: '' }
+            : conversation
+        )),
+      }
+    })
+    setDeletingDepartment(null)
+  }
+
   async function openContactHistory(contact) {
     setHistoryContact(contact)
     setHistoryMessages([])
@@ -122,7 +169,9 @@ function App() {
         conversation.id === conversationId
           ? {
             ...conversation,
-            queue: department,
+            queue: department.queueName || department.name,
+            departmentId: String(department.id),
+            departmentName: department.name,
             assignedOperator: operator?.name || null,
             status: operator ? 'Em atendimento' : 'Aguardando',
           }
@@ -140,12 +189,12 @@ function App() {
     }))
   }
 
-  function startConversation(conversationId) {
+  function startConversation(conversationId, operator = currentOperator) {
     setData((current) => ({
       ...current,
       conversations: current.conversations.map((conversation) => (
         conversation.id === conversationId
-          ? { ...conversation, status: 'Em atendimento', assignedOperator: 'Ana Carolina' }
+          ? { ...conversation, status: 'Em atendimento', assignedOperator: operator?.name || null }
           : conversation
       )),
     }))
@@ -163,6 +212,7 @@ function App() {
               conversations={data.conversations}
               departments={data.departments}
               operators={data.operators}
+              currentOperator={currentOperator}
               templates={data.templates}
               theme={theme}
               onToggleTheme={toggleTheme}
@@ -180,12 +230,14 @@ function App() {
               contacts={data.contacts}
               theme={theme}
               onToggleTheme={toggleTheme}
-              onAdd={() => { setEditingContact(null); setEditingCompany(null); setModalOpen(true) }}
+              onAdd={() => { setEditingContact(null); setEditingCompany(null); setEditingDepartment(null); setModalOpen(true) }}
               onStartChat={activePage === 'contacts' ? setChatContact : undefined}
               onEditContact={editContact}
               onDeleteContact={setDeletingContact}
               onContactHistory={openContactHistory}
               onEditCompany={(company) => { setEditingCompany({ ...company, contactIds: data.contacts.filter((contact) => String(contact.companyId) === String(company.id)).map((contact) => contact.id) }); setModalOpen(true) }}
+              onEditDepartment={(department) => { setEditingDepartment({ ...department, operatorIds: department.operatorIds || data.operators.filter((operator) => operator.department === department.name).map((operator) => operator.id) }); setModalOpen(true) }}
+              onDeleteDepartment={setDeletingDepartment}
             />
           )}
         </div>
@@ -194,14 +246,16 @@ function App() {
         <Modal
           key={`record-modal-${activePage}-${editingContact?.id || editingCompany?.id || 'new'}`}
           page={activePage}
-          title={editingContact || editingCompany ? `Editar ${activePage === 'companies' ? 'empresa' : 'contato'}` : config.addLabel}
-          initialValues={editingContact || editingCompany || {}}
+          title={editingContact || editingCompany || editingDepartment ? `Editar ${activePage === 'companies' ? 'empresa' : activePage === 'departments' ? 'setor' : 'contato'}` : config.addLabel}
+          initialValues={editingContact || editingCompany || editingDepartment || {}}
           contacts={data.contacts}
-          onClose={() => { setModalOpen(false); setEditingContact(null); setEditingCompany(null) }}
+          operators={data.operators}
+          onClose={() => { setModalOpen(false); setEditingContact(null); setEditingCompany(null); setEditingDepartment(null) }}
           onSubmit={saveRecord}
         />
       )}
       {deletingContact && <ConfirmDeleteContactModal contact={deletingContact} onCancel={() => setDeletingContact(null)} onConfirm={deleteContact} />}
+      {deletingDepartment && <ConfirmDeleteDepartmentModal department={deletingDepartment} onCancel={() => setDeletingDepartment(null)} onConfirm={deleteDepartment} />}
       {historyContact && <ConversationHistoryModal
         contact={historyContact}
         messages={historyMessages}

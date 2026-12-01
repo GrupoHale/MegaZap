@@ -19,13 +19,11 @@ const fieldsByPage = {
   departments: [
     { name: 'name', label: 'Nome do setor', placeholder: 'Ex.: Comercial', required: true },
     { name: 'description', label: 'Descrição', placeholder: 'Descreva as responsabilidades do setor' },
-    { name: 'color', label: 'Identificação', type: 'select', options: [['blue', 'Azul'], ['navy', 'Azul-marinho'], ['orange', 'Laranja'], ['purple', 'Roxo']] },
   ],
   operators: [
     { name: 'name', label: 'Nome completo', placeholder: 'Ex.: Ana Carolina', required: true },
     { name: 'email', label: 'E-mail de acesso', placeholder: 'nome@empresa.com', type: 'email', required: true },
     { name: 'role', label: 'Perfil', type: 'select', options: [['Operador', 'Operador'], ['Supervisor', 'Supervisor'], ['Administrador', 'Administrador']] },
-    { name: 'department', label: 'Setor', placeholder: 'Ex.: Comercial' },
   ],
   quickReplies: [
     { name: 'title', label: 'Nome da mensagem', placeholder: 'Ex.: Boas-vindas', required: true },
@@ -42,9 +40,10 @@ const fieldsByPage = {
   ],
 }
 
-export default function Modal({ page, title, onClose, onSubmit, initialValues = {}, contacts = [] }) {
+export default function Modal({ page, title, onClose, onSubmit, initialValues = {}, contacts = [], operators = [] }) {
   const [values, setValues] = useState(() => ({ ...initialValues }))
   const [contactSearch, setContactSearch] = useState('')
+  const [operatorSearch, setOperatorSearch] = useState('')
   const fields = fieldsByPage[page] || []
   const colors = ['blue', 'navy', 'orange', 'purple']
   const normalizedContactSearch = contactSearch.trim().toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -54,6 +53,8 @@ export default function Modal({ page, title, onClose, onSubmit, initialValues = 
   const selectedContacts = contacts.filter((contact) => (values.contactIds || []).some((id) => String(id) === String(contact.id)))
   const availableMatches = matchingContacts.filter((contact) => !selectedContacts.some((selected) => String(selected.id) === String(contact.id)))
   const filteredContacts = availableMatches.slice(0, 50)
+  const filteredOperators = operators.filter((operator) => `${operator.name} ${operator.email}`.toLocaleLowerCase('pt-BR').includes(operatorSearch.trim().toLocaleLowerCase('pt-BR')))
+  const selectedOperators = operators.filter((operator) => (values.operatorIds || []).map(String).includes(String(operator.id)))
 
   function submit(event) {
     event.preventDefault()
@@ -67,7 +68,10 @@ export default function Modal({ page, title, onClose, onSubmit, initialValues = 
       record.operators = 0
       record.active = 0
     }
-    if (page === 'departments') record.members = 0
+    if (page === 'departments') {
+      record.operatorIds = (values.operatorIds || []).map(String)
+      record.queueName = String(values.name).trim()
+    }
     onSubmit(record)
   }
 
@@ -124,6 +128,36 @@ export default function Modal({ page, title, onClose, onSubmit, initialValues = 
                   {availableMatches.length > filteredContacts.length && <p className="company-contact-empty">Mostrando os primeiros 50 resultados. Refine a busca para encontrar um contato especifico.</p>}
                   </div> : <p className="company-contact-empty">Digite pelo menos 2 caracteres para buscar contatos.</p>}
                 </> : <p className="modal-footnote">Cadastre contatos antes de associá-los a uma empresa.</p>}
+              </div>
+            )}
+            {page === 'departments' && (
+              <div className="form-field company-contact-picker">
+                <span>Operadores associados</span>
+                {operators.length ? <>
+                  <div className="company-contact-search">
+                    <div className="company-contact-searchbox" aria-label="Operadores associados e busca">
+                      <div className="company-contact-selected">
+                        {selectedOperators.map((operator) => <span className="company-contact-chip" key={operator.id} title={operator.name}>
+                          <span>{operator.name}</span>
+                          <button type="button" aria-label={`Remover ${operator.name}`} onClick={() => setValues({ ...values, operatorIds: (values.operatorIds || []).filter((id) => String(id) !== String(operator.id)) })}>×</button>
+                        </span>)}
+                      </div>
+                      <input type="search" value={operatorSearch} onChange={(event) => setOperatorSearch(event.target.value)} placeholder="Buscar operador pelo nome ou e-mail" aria-label="Buscar operadores para associar" />
+                    </div>
+                  </div>
+                  <p className="company-contact-count">{selectedOperators.length} operador(es) associado(s)</p>
+                  <div className="company-contact-list">
+                    {filteredOperators.map((operator) => <label key={operator.id} className="company-contact-option">
+                      <input type="checkbox" checked={(values.operatorIds || []).map(String).includes(String(operator.id))} onChange={(event) => {
+                        const current = (values.operatorIds || []).map(String)
+                        const next = event.target.checked ? [...new Set([...current, String(operator.id)])] : current.filter((id) => id !== String(operator.id))
+                        setValues({ ...values, operatorIds: next })
+                      }} />
+                      <span><strong>{operator.name}</strong><small>{operator.email} · {operator.role}</small></span>
+                    </label>)}
+                    {!filteredOperators.length && <p className="company-contact-empty">Nenhum operador encontrado.</p>}
+                  </div>
+                </> : <p className="modal-footnote">Cadastre operadores antes de associá-los a um setor.</p>}
               </div>
             )}
           </div>

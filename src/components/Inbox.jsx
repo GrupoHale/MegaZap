@@ -19,7 +19,7 @@ function normalizePhone(phone) {
   return String(phone || '').replace(/\D/g, '')
 }
 
-export default function Inbox({ conversations, contacts, companies = [], departments, operators, templates = [], onNavigate, onTransfer, onEndConversation, onStartConversation, theme, onToggleTheme }) {
+export default function Inbox({ conversations, contacts, companies = [], departments, operators, currentOperator, templates = [], onNavigate, onTransfer, onEndConversation, onStartConversation, theme, onToggleTheme }) {
   const [selectedId, setSelectedId] = useState(() => (
     conversations.find((conversation) => conversation.status === 'Em atendimento')?.id ?? conversations[0]?.id
   ))
@@ -55,7 +55,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     }
     return merged
   }, [contacts, testInbox.contacts])
-  const allConversations = useMemo(() => {
+  const mergedConversations = useMemo(() => {
     const contactsByName = new Map(contacts.map((item) => [item.name, item]))
     const merged = conversations.map((conversation) => ({
       ...conversation,
@@ -70,11 +70,21 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       else merged[index] = { ...merged[index], ...testConversation, id: merged[index].id }
     }
 
-    return merged.map((conversation) => ({
-      ...conversation,
-      ...conversationOverrides[conversation.id],
-    }))
-  }, [contacts, conversations, conversationOverrides, testInbox.conversations])
+    return merged.map((conversation) => {
+      const combined = { ...conversation, ...conversationOverrides[conversation.id] }
+      const department = departments.find((item) => String(item.id) === String(combined.departmentId)
+        || item.queueName === combined.queue || item.name === combined.queue)
+      return { ...combined, departmentId: combined.departmentId || (department ? String(department.id) : null), departmentName: combined.departmentName || department?.name || '' }
+    })
+  }, [contacts, conversations, conversationOverrides, departments, testInbox.conversations])
+  const allConversations = useMemo(() => {
+    if (!currentOperator) return []
+    if (!/operador/i.test(currentOperator.role || '')) return mergedConversations
+    const allowedDepartmentIds = new Set((currentOperator.departmentIds || departments
+      .filter((department) => department.operatorIds?.map(String).includes(String(currentOperator.id)))
+      .map((department) => String(department.id))).map(String))
+    return mergedConversations.filter((conversation) => allowedDepartmentIds.has(String(conversation.departmentId)))
+  }, [currentOperator, departments, mergedConversations])
   const selected = allConversations.find((conversation) => conversation.id === selectedId) || allConversations[0]
   const contact = allContacts.find((item) => (
     normalizePhone(item.phone) === normalizePhone(selected?.phone)
@@ -222,7 +232,9 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       ...current,
       [selected.id]: {
         ...current[selected.id],
-        queue: department,
+        queue: department.queueName || department.name,
+        departmentId: String(department.id),
+        departmentName: department.name,
         assignedOperator: operator?.name || null,
         status: operator ? 'Em atendimento' : 'Aguardando',
       },
@@ -267,10 +279,10 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       [selected.id]: {
         ...current[selected.id],
         status: 'Em atendimento',
-        assignedOperator: 'João Vitor',
+        assignedOperator: currentOperator?.name || 'João Vitor',
       },
     }))
-    onStartConversation(selected.id)
+    onStartConversation(selected.id, currentOperator)
     setFilter('Em andamento')
   }
 
@@ -287,11 +299,6 @@ export default function Inbox({ conversations, contacts, companies = [], departm
         </div>
         <div className="topbar-actions">
           <ThemeToggle theme={theme} onToggle={onToggleTheme} />
-          <button className="icon-button" aria-label="Pesquisar"><Icon name="search" /></button>
-          <button className="icon-button notification-button" aria-label="Notificações"><span />◌</button>
-          <div className="topbar-divider" />
-          <span className="availability"><i /> Disponível</span>
-          <Avatar initials="AC" color="lilac" size="small" />
         </div>
       </header>
 
@@ -348,7 +355,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
                 {canReply && <><span className="chat-action-divider" aria-hidden="true" /><button className="icon-button end-service-button" title="Encerrar atendimento" aria-label="Encerrar atendimento" onClick={() => setConfirmEndOpen(true)}><Icon name="check" size={18} /></button></>}
               </div>
             </div>
-            <div className="chat-context"><span className="context-icon"><Icon name="layers" size={15} /></span><span>Setor: <strong>{selected.queue}</strong></span><span className="context-divider" /><span>Responsável: <strong>{selected.assignedOperator === null ? 'Nenhum operador' : selected.assignedOperator || 'João Vitor'}</strong></span></div>
+            <div className="chat-context"><span className="context-icon"><Icon name="layers" size={15} /></span><span>Setor: <strong>{selected.departmentName || selected.queue}</strong></span><span className="context-divider" /><span>Fila: <strong>{selected.queue}</strong></span><span className="context-divider" /><span>Responsável: <strong>{selected.assignedOperator === null ? 'Nenhum operador' : selected.assignedOperator || 'João Vitor'}</strong></span></div>
             <div className="chat-date"><span>Hoje, 25 de novembro</span></div>
             <div className="messages-area" ref={messagesAreaRef}>
               {chatMessages.map((item, index) => (
@@ -432,7 +439,9 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       )}
       {transferOpen && selected && (
         <TransferModal
-          departments={departments}
+          departments={currentOperator && /operador/i.test(currentOperator.role || '')
+            ? departments.filter((department) => (currentOperator.departmentIds || department.operatorIds || []).map(String).includes(String(department.id)) && (department.operatorIds || currentOperator.departmentIds || []).map(String).includes(String(currentOperator.id)))
+            : departments}
           operators={operators}
           onClose={() => setTransferOpen(false)}
           onTransfer={transferCurrentConversation}

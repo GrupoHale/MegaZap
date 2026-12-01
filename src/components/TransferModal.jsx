@@ -7,7 +7,10 @@ export default function TransferModal({ departments, operators, onClose, onTrans
   const [operatorId, setOperatorId] = useState('')
 
   const availableOperators = useMemo(
-    () => operators.filter((operator) => operator.department === departments.find((department) => String(department.id) === departmentId)?.name),
+    () => {
+      const department = departments.find((item) => String(item.id) === departmentId)
+      return operators.filter((operator) => (department?.operatorIds || operator.departmentIds || []).map(String).includes(String(operator.id)) || operator.department === department?.name)
+    },
     [departments, departmentId, operators],
   )
 
@@ -21,7 +24,7 @@ export default function TransferModal({ departments, operators, onClose, onTrans
       : null
     if (destination === 'operator' && !operator) return
 
-    onTransfer({ department: department.name, operator })
+    onTransfer({ department, operator })
   }
 
   return (
@@ -40,7 +43,7 @@ export default function TransferModal({ departments, operators, onClose, onTrans
               <span>Setor de destino <i>*</i></span>
               <select required value={departmentId} onChange={(event) => { setDepartmentId(event.target.value); setDestination('queue'); setOperatorId('') }}>
                 <option value="">Selecione um setor</option>
-                {departments.map((department) => <option value={department.id} key={department.id}>{department.name}</option>)}
+                {departments.map((department) => <option value={department.id} key={department.id}>{department.name} · {department.queueName || department.name}</option>)}
               </select>
             </label>
 

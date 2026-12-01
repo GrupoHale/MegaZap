@@ -1,13 +1,13 @@
 :root {
-  --surface: #fff;
-  --canvas: #f4f6f8;
-  --line: #e4e8ec;
-  --ink: #29343d;
-  --muted: #87929b;
+  --surface: #f8f9f9;
+  --canvas: #eef1f2;
+  --line: #dce2e4;
+  --ink: #293740;
+  --muted: #7c8990;
   --blue: #3186b8;
   --blue-dark: #2677a8;
-  --blue-soft: #e9f3f9;
-  --green-soft: #e6f2e3;
+  --blue-soft: #e6f0f5;
+  --green-soft: #e6f0e4;
 }
 
 body {
@@ -1979,6 +1979,53 @@ select:focus-visible {
 
 .theme-toggle[aria-pressed="true"] svg {
   transform: rotate(180deg);
+}
+
+/* Light theme uses restrained cool gray surfaces with clear panel separation. */
+.app-shell[data-theme="light"] .sidebar {
+  border-right: 0;
+  color: #c0d3dc;
+  background: #052d3c;
+}
+
+.app-shell[data-theme="light"] .main-area,
+.app-shell[data-theme="light"] .page-transition,
+.app-shell[data-theme="light"] .inbox-page,
+.app-shell[data-theme="light"] .management-page {
+  background: var(--canvas);
+}
+
+.app-shell[data-theme="light"] .conversation-list,
+.app-shell[data-theme="light"] .chat-panel,
+.app-shell[data-theme="light"] .contact-panel,
+.app-shell[data-theme="light"] .management-intro,
+.app-shell[data-theme="light"] .management-toolbar,
+.app-shell[data-theme="light"] .record-card,
+.app-shell[data-theme="light"] .settings-card,
+.app-shell[data-theme="light"] .modal-card {
+  border-color: var(--line);
+  background-color: var(--surface);
+}
+
+.app-shell[data-theme="light"] .conversation-item:hover,
+.app-shell[data-theme="light"] .conversation-item.selected,
+.app-shell[data-theme="light"] .search-field,
+.app-shell[data-theme="light"] .composer-input,
+.app-shell[data-theme="light"] .form-field input,
+.app-shell[data-theme="light"] .form-field select,
+.app-shell[data-theme="light"] .form-field textarea,
+.app-shell[data-theme="light"] .modal-header,
+.app-shell[data-theme="light"] .modal-footer {
+  background-color: #f1f4f5;
+}
+
+.app-shell[data-theme="light"] .messages-area {
+  background-color: #f0f3f4;
+}
+
+.app-shell[data-theme="light"] .chat-context,
+.app-shell[data-theme="light"] .list-footer {
+  background-color: #edf1f2;
 }
 
 @media (prefers-reduced-motion: reduce) {
