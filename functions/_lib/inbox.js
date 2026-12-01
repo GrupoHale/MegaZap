@@ -145,6 +145,13 @@ export function getOrCreateConversation(state, phone, name, direction) {
       conversation.status = 'Aguardando'
       conversation.assignedOperator = null
     }
+    if (direction === 'customer') {
+      conversation.queue = 'Suporte'
+      conversation.departmentId = '2'
+      conversation.departmentName = 'Suporte'
+      conversation.status = 'Aguardando'
+      conversation.assignedOperator = null
+    }
     return conversation
   }
 
@@ -155,7 +162,10 @@ export function getOrCreateConversation(state, phone, name, direction) {
   conversation = {
     id: `gupshup-${phone}`, phone: `+${phone}`, name: contactName,
     initials: contact.initials, color: 'blue', preview: '', time: '', unread: 0,
-    queue: 'Vendas', status: direction === 'customer' ? 'Aguardando' : 'Em atendimento',
+    queue: direction === 'customer' ? 'Suporte' : 'Vendas',
+    departmentId: direction === 'customer' ? '2' : null,
+    departmentName: direction === 'customer' ? 'Suporte' : '',
+    status: direction === 'customer' ? 'Aguardando' : 'Em atendimento',
     online: true, assignedOperator: direction === 'customer' ? null : 'Ana Carolina',
   }
   state.contacts.push(contact)

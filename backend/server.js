@@ -109,6 +109,14 @@ function getOrCreateConversation(phone, name, direction) {
       existing.assignedOperator = null
     }
 
+    if (direction === 'customer') {
+      existing.queue = 'Suporte'
+      existing.departmentId = '2'
+      existing.departmentName = 'Suporte'
+      existing.status = 'Aguardando'
+      existing.assignedOperator = null
+    }
+
     return existing
   }
 
@@ -130,7 +138,9 @@ function getOrCreateConversation(phone, name, direction) {
     preview: '',
     time: '',
     unread: 0,
-    queue: 'Vendas',
+    queue: direction === 'customer' ? 'Suporte' : 'Vendas',
+    departmentId: direction === 'customer' ? '2' : null,
+    departmentName: direction === 'customer' ? 'Suporte' : '',
     status: direction === 'customer' ? 'Aguardando' : 'Em atendimento',
     online: true,
     assignedOperator: direction === 'customer' ? null : 'Ana Carolina',
