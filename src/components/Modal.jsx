@@ -4,7 +4,7 @@ import Icon from './Icon.jsx'
 const fieldsByPage = {
   contacts: [
     { name: 'name', label: 'Nome completo', placeholder: 'Ex.: Mariana Costa', required: true },
-    { name: 'phone', label: 'Telefone / WhatsApp', placeholder: '+55 (00) 00000-0000', required: true },
+    { name: 'phone', label: 'Telefone / WhatsApp', placeholder: '(00) 00000-0000', required: true },
     { name: 'email', label: 'E-mail', placeholder: 'nome@email.com', type: 'email' },
   ],
   companies: [
@@ -38,6 +38,19 @@ const fieldsByPage = {
     { name: 'status', label: 'Status na Gupshup', type: 'select', options: [['Rascunho', 'Rascunho'], ['Aprovado', 'Aprovado']] },
     { name: 'message', label: 'Conteúdo da mensagem', placeholder: 'Use {{1}}, {{2}} para variáveis...', type: 'textarea', required: true },
   ],
+}
+
+function formatPhone(value) {
+  let digits = String(value || '').replace(/\D/g, '')
+  if (digits.startsWith('55') && digits.length > 11) digits = digits.slice(2)
+  digits = digits.slice(0, 11)
+  if (!digits) return ''
+  const areaCode = digits.slice(0, 2)
+  const subscriber = digits.slice(2)
+  if (digits.length <= 2) return `(${areaCode}`
+  if (subscriber.length <= 4) return `(${areaCode}) ${subscriber}`
+  if (digits.length <= 10) return `(${areaCode}) ${subscriber.slice(0, 4)}-${subscriber.slice(4)}`
+  return `(${areaCode}) ${subscriber.slice(0, 5)}-${subscriber.slice(5)}`
 }
 
 export default function Modal({ page, title, onClose, onSubmit, initialValues = {}, contacts = [], operators = [], departments = [] }) {
@@ -95,7 +108,7 @@ export default function Modal({ page, title, onClose, onSubmit, initialValues = 
                 ) : field.type === 'textarea' ? (
                   <textarea rows="4" required={field.required} placeholder={field.placeholder} value={values[field.name] || ''} onChange={(event) => setValues({ ...values, [field.name]: event.target.value })} />
                 ) : (
-                  <input type={field.type || 'text'} required={field.required || (page === 'templates' && field.name === 'gupshupId' && (values.status || 'Rascunho') === 'Aprovado')} placeholder={field.placeholder} value={values[field.name] || ''} onChange={(event) => setValues({ ...values, [field.name]: event.target.value })} />
+                  <input type={page === 'contacts' && field.name === 'phone' ? 'tel' : (field.type || 'text')} inputMode={page === 'contacts' && field.name === 'phone' ? 'numeric' : undefined} maxLength={page === 'contacts' && field.name === 'phone' ? 15 : undefined} required={field.required || (page === 'templates' && field.name === 'gupshupId' && (values.status || 'Rascunho') === 'Aprovado')} placeholder={field.placeholder} value={page === 'contacts' && field.name === 'phone' ? formatPhone(values[field.name]) : (values[field.name] || '')} onChange={(event) => setValues({ ...values, [field.name]: page === 'contacts' && field.name === 'phone' ? event.target.value.replace(/\D/g, '').slice(0, 11) : event.target.value })} />
                 )}
               </label>
             ))}

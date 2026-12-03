@@ -1,10 +1,49 @@
+import { useEffect, useRef, useState } from 'react'
+import Icon from './Icon.jsx'
 import ThemeToggle from './ThemeToggle.jsx'
 
-export default function PageHeader({ theme, onToggleTheme }) {
+const platforms = [
+  { id: 'service', label: 'Atendimentos', description: 'Caixa de entrada e equipe', icon: 'inbox' },
+  { id: 'crm', label: 'CRM', description: 'Contatos e oportunidades', icon: 'layers' },
+  { id: 'agenda', label: 'Agenda', description: 'Agendamentos e equipes de campo', icon: 'clock' },
+]
+
+export default function PageHeader({ theme, onToggleTheme, workspace, onWorkspaceChange }) {
+  const [menuOpen, setMenuOpen] = useState(false)
+  const switcherRef = useRef(null)
+  const current = platforms.find((platform) => platform.id === workspace) || platforms[0]
+
+  useEffect(() => {
+    function closeOnOutsideClick(event) {
+      if (!switcherRef.current?.contains(event.target)) setMenuOpen(false)
+    }
+    function closeOnEscape(event) {
+      if (event.key === 'Escape') setMenuOpen(false)
+    }
+    document.addEventListener('mousedown', closeOnOutsideClick)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('mousedown', closeOnOutsideClick)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [])
+
   return (
     <header className="topbar app-header">
       <div className="topbar-leading">
         <div className="topbar-brand"><img src="/favicon.png" alt="MegaZap" /></div>
+        <div className="platform-switcher" ref={switcherRef}>
+          <button className="platform-switcher-trigger" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>
+            <span>{current.label}</span><Icon name="down" size={15} />
+          </button>
+          {menuOpen && <div className="platform-switcher-menu" role="menu" aria-label="Selecionar plataforma">
+            {platforms.map((platform) => <button key={platform.id} role="menuitemradio" aria-checked={workspace === platform.id} className={workspace === platform.id ? 'selected' : ''} onClick={() => { onWorkspaceChange(platform.id); setMenuOpen(false) }}>
+              <span className="platform-option-icon"><Icon name={platform.icon} size={17} /></span>
+              <span className="platform-option-copy"><strong>{platform.label}</strong><small>{platform.description}</small></span>
+              {workspace === platform.id && <Icon name="check" size={16} className="platform-option-check" />}
+            </button>)}
+          </div>}
+        </div>
       </div>
       <div className="topbar-actions">
         <ThemeToggle theme={theme} onToggle={onToggleTheme} />

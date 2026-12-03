@@ -18,7 +18,26 @@ function normalizePhone(phone) {
   return String(phone || '').replace(/\D/g, '')
 }
 
-export default function Inbox({ conversations, contacts, companies = [], departments, operators, currentOperator, templates = [], onNavigate, onTransfer, onEndConversation, onStartConversation }) {
+function getMessageTimestamp(message) {
+  if (message?.timestamp) {
+    const timestamp = Number(message.timestamp)
+    return Number.isFinite(timestamp) ? timestamp * (timestamp < 1e12 ? 1000 : 1) : NaN
+  }
+  if (!message?.date || !message?.time) return NaN
+  const dateParts = String(message.date).split(/[/-]/).map(Number)
+  const [day, month, year] = dateParts[0] > 31 ? [dateParts[2], dateParts[1], dateParts[0]] : dateParts
+  const [hour, minute, second = 0] = String(message.time).split(':').map(Number)
+  if (![day, month, year, hour, minute].every(Number.isFinite)) return NaN
+  return new Date(year, month - 1, day, hour, minute, second).getTime()
+}
+
+function isWithinCustomerWindow(messages) {
+  const latestIncoming = [...messages].reverse().find((item) => item.from === 'customer')
+  const timestamp = getMessageTimestamp(latestIncoming)
+  return Number.isFinite(timestamp) && Date.now() - timestamp < 24 * 60 * 60 * 1000
+}
+
+export default function Inbox({ conversations, contacts, companies = [], departments, operators, currentOperator, templates = [], initialContact, onInitialContactHandled, onNavigate, onTransfer, onEndConversation, onStartConversation }) {
   const [selectedId, setSelectedId] = useState(() => (
     conversations.find((conversation) => conversation.status === 'Em atendimento')?.id ?? conversations[0]?.id
   ))
@@ -41,8 +60,23 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const [contactPickerOpen, setContactPickerOpen] = useState(false)
   const [contactSearch, setContactSearch] = useState('')
   const [startChatContact, setStartChatContact] = useState(null)
+  const [standaloneContact, setStandaloneContact] = useState(null)
+  const [previewOnly, setPreviewOnly] = useState(false)
+  const [startRequestedFor, setStartRequestedFor] = useState(null)
   const messagesAreaRef = useRef(null)
   const lastInboxSnapshotRef = useRef(null)
+
+  useEffect(() => {
+    if (!initialContact) return
+    const phone = normalizePhone(initialContact.phone)
+    const conversation = conversations.find((item) => normalizePhone(item.phone) === phone)
+    setStartRequestedFor(null)
+    setStandaloneContact(initialContact)
+    setPreviewOnly(true)
+    if (conversation) setSelectedId(conversation.id)
+    setMobileChatOpen(true)
+    onInitialContactHandled?.()
+  }, [initialContact])
 
   const allContacts = useMemo(() => {
     const merged = [...contacts]
@@ -85,17 +119,19 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       .map((department) => String(department.id))).map(String))
     return mergedConversations.filter((conversation) => allowedDepartmentIds.has(String(conversation.departmentId)))
   }, [currentOperator, departments, mergedConversations])
-  const selected = allConversations.find((conversation) => conversation.id === selectedId) || allConversations[0]
+  const selected = allConversations.find((conversation) => conversation.id === selectedId)
+    || (standaloneContact ? { ...standaloneContact, id: `contact-${standaloneContact.id || normalizePhone(standaloneContact.phone)}`, status: 'Resolvido', queue: '', preview: '' } : null)
+    || allConversations[0]
   const contact = allContacts.find((item) => (
     normalizePhone(item.phone) === normalizePhone(selected?.phone)
   )) || allContacts.find((item) => item.name === selected?.name)
   const contactCompany = companies.find((company) => String(company.id) === String(contact?.companyId))?.name || contact?.company || ''
   const selectedPhone = normalizePhone(selected?.phone || contact?.phone)
-  const remoteMessages = testInbox.messagesByPhone[selectedPhone] || []
-  const chatMessages = selected ? remoteMessages : []
+  const chatMessages = selected ? (testInbox.messagesByPhone[normalizePhone(selected.phone)] || []) : []
   const isWaiting = selected?.status === 'Aguardando'
-  const canReply = selected?.status === 'Em atendimento'
+  const canReply = selected?.status === 'Em atendimento' && !previewOnly
   const canTransfer = selected?.status !== 'Resolvido'
+  const customerWindowOpen = isWithinCustomerWindow(chatMessages)
   const filtered = useMemo(() => allConversations.filter((conversation) => {
     const matchesSearch = `${conversation.name} ${conversation.preview}`.toLowerCase().includes(search.toLowerCase())
     const activeFilter = conversationFilters.find((item) => item.label === filter)
@@ -290,6 +326,10 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   function startCurrentConversation() {
     if (!selected) return
     setConfirmStartOpen(false)
+    if (!customerWindowOpen) {
+      setStartRequestedFor(selected.id)
+      return
+    }
     setConversationOverrides((current) => ({
       ...current,
       [selected.id]: {
@@ -298,8 +338,16 @@ export default function Inbox({ conversations, contacts, companies = [], departm
         assignedOperator: currentOperator?.name || 'João Vitor',
       },
     }))
+    setPreviewOnly(false)
+    setStartRequestedFor(null)
     onStartConversation(selected.id, currentOperator)
     setFilter('Em andamento')
+  }
+
+  function requestStartConversation() {
+    if (!selected) return
+    if (customerWindowOpen) setConfirmStartOpen(true)
+    else setStartRequestedFor(selected.id)
   }
 
   return (
@@ -308,7 +356,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
         <section className="conversation-list">
           <div className="list-heading">
             <div><h2>Conversas</h2><span className="conversation-count">{allConversations.length}</span></div>
-            <button className="new-conversation" aria-label="Iniciar atendimento" title="Iniciar atendimento" onClick={() => { setContactSearch(''); setContactPickerOpen(true) }}><Icon name="plus" size={17} /></button>
+            <button className="new-conversation" aria-label="Abrir conversa" title="Abrir conversa" onClick={() => { setContactSearch(''); setContactPickerOpen(true) }}><Icon name="plus" size={17} /></button>
           </div>
           <label className="search-field"><Icon name="search" size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar conversa..." /></label>
           <div className="filter-row">
@@ -323,7 +371,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
           </div>
           <div className="conversation-items">
             {filtered.map((conversation) => (
-              <button key={conversation.id} className={`conversation-item ${selected?.id === conversation.id ? 'selected' : ''}`} onClick={() => { setSelectedId(conversation.id); setMobileChatOpen(true) }}>
+              <button key={conversation.id} className={`conversation-item ${selected?.id === conversation.id ? 'selected' : ''}`} onClick={() => { setPreviewOnly(false); setStandaloneContact(null); setSelectedId(conversation.id); setMobileChatOpen(true) }}>
                 <Avatar name={conversation.name} initials={conversation.initials} color={conversation.color} online={conversation.online} />
                 <span className="conversation-copy">
                   <span className="conversation-line"><strong>{conversation.name}</strong><time>{conversation.time}</time></span>
@@ -353,7 +401,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
                 <button className="icon-button" title="Ligar"><Icon name="phone" size={18} /></button>
                 <button className="icon-button" title="Ver dados do contato" onClick={() => setShowDetails((value) => !value)}><Icon name="users" size={18} /></button>
                 <button className="icon-button" aria-label="Mais opções"><Icon name="more" size={19} /></button>
-                {isWaiting && <button className="icon-button start-service-button" title="Iniciar atendimento" aria-label="Iniciar atendimento" onClick={() => setConfirmStartOpen(true)}><Icon name="play" size={18} /></button>}
+                {selected.status !== 'Em atendimento' && <button className="icon-button start-service-button" title="Iniciar atendimento" aria-label="Iniciar atendimento" onClick={requestStartConversation}><Icon name="play" size={18} /></button>}
                 {canReply && <><span className="chat-action-divider" aria-hidden="true" /><button className="icon-button end-service-button" title="Encerrar atendimento" aria-label="Encerrar atendimento" onClick={() => setConfirmEndOpen(true)}><Icon name="check" size={18} /></button></>}
               </div>
             </div>
@@ -384,15 +432,24 @@ export default function Inbox({ conversations, contacts, companies = [], departm
             <div className="composer-toolbar">
               <button type="button" className="toolbar-button" title="Anexar arquivo"><Icon name="paperclip" size={18} /></button>
               <button type="button" className="toolbar-button" title="Mensagens rápidas" onClick={() => onNavigate('quickReplies')}><Icon name="sparkle" size={18} /></button>
+              {canReply && contact && <button type="button" className="toolbar-button" title="Enviar template" aria-label="Enviar template" onClick={() => setStartChatContact(contact)}><Icon name="file" size={18} /></button>}
               <span className="reply-mode" title={connectionError || 'Mensagens de teste ficam em memória enquanto o servidor estiver ativo.'}>
                 <span />{connectionError ? 'Servidor desconectado' : ['sandbox', 'production'].includes(testInbox.mode) ? `Gupshup ${testInbox.mode === 'production' ? 'produção' : 'sandbox'}` : 'Simulação local'}
               </span>
               <button type="button" className="toolbar-button more-compose" aria-label="Mais opções"><Icon name="more" size={18} /></button>
             </div>
-            <div className="composer-input">
-              <textarea value={message} onChange={(event) => { setMessage(event.target.value); setSendError(''); setSendFeedback('') }} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendMessage(event) } }} placeholder={!selected ? 'Aguardando uma conversa' : canReply ? 'Digite sua mensagem...' : isWaiting ? 'Inicie o atendimento para responder' : 'Atendimento encerrado'} rows="1" disabled={!selected || !canReply || sending} />
+            {previewOnly ? <div className="composer-input">
+              <textarea value="" placeholder="Inicie o atendimento para responder" rows="1" disabled />
+            </div> : selected && !canReply && !customerWindowOpen ? <div className="composer-input">
+              {startRequestedFor === selected.id
+                ? <button type="button" className="primary-button" onClick={() => contact && setStartChatContact(contact)}>Enviar template</button>
+                : <button type="button" className="primary-button" onClick={requestStartConversation}>Iniciar atendimento</button>}
+            </div> : selected && !canReply && customerWindowOpen ? <div className="composer-input">
+              <button type="button" className="primary-button" onClick={requestStartConversation}>Iniciar atendimento</button>
+            </div> : <div className="composer-input">
+              <textarea value={message} onChange={(event) => { setMessage(event.target.value); setSendError(''); setSendFeedback('') }} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendMessage(event) } }} placeholder={!selected ? 'Aguardando uma conversa' : canReply ? 'Digite sua mensagem...' : 'Atendimento encerrado'} rows="1" disabled={!selected || !canReply || sending} />
               <button className="send-button" type="submit" disabled={!message.trim() || !selectedPhone || !canReply || sending} aria-label="Enviar mensagem"><Icon name="send" size={17} /></button>
-            </div>
+            </div>}
             <div className={`composer-hint ${sendError || connectionError ? 'error' : sendFeedback ? 'success' : ''}`} role={sendError || connectionError ? 'alert' : 'status'}>
               {sendError || connectionError || sendFeedback || <>Pressione <kbd>Enter</kbd> para enviar · <kbd>Shift + Enter</kbd> para nova linha</>}
             </div>
@@ -460,7 +517,22 @@ export default function Inbox({ conversations, contacts, companies = [], departm
               <label className="form-field"><span>Buscar contato</span><input autoFocus value={contactSearch} onChange={(event) => setContactSearch(event.target.value)} placeholder="Nome ou telefone" /></label>
               <div className="inbox-contact-options">
                 {availableContacts.map((item) => (
-                  <button type="button" key={item.id ?? item.phone} onClick={() => { setContactPickerOpen(false); setStartChatContact(item) }}>
+                  <button type="button" key={item.id ?? item.phone} onClick={() => {
+                    setStartRequestedFor(null)
+                    const conversation = allConversations.find((entry) => normalizePhone(entry.phone) === normalizePhone(item.phone))
+                    if (conversation) {
+                      setStandaloneContact(item)
+                      setPreviewOnly(true)
+                      setSelectedId(conversation.id)
+                      setMobileChatOpen(true)
+                      setFilter(conversation.status === 'Aguardando' ? 'Fila de espera' : 'Em andamento')
+                    } else {
+                      setStandaloneContact(item)
+                      setPreviewOnly(true)
+                      setStartChatContact(null)
+                    }
+                    setContactPickerOpen(false)
+                  }}>
                     <Avatar name={item.name} initials={item.initials} color={item.color} />
                     <span><strong>{item.name}</strong><small>{item.phone || 'Sem telefone cadastrado'}</small></span>
                     <Icon name="chevron" size={16} />
@@ -484,7 +556,10 @@ export default function Inbox({ conversations, contacts, companies = [], departm
             setStartChatContact(null)
             setFilter('Fila de espera')
             setSendFeedback('Template enviado. O chat será liberado quando o contato responder.')
-            try { setTestInbox(await fetchTestInbox()) } catch (error) { setConnectionError(error.message) }
+            try {
+              setTestInbox(await fetchTestInbox())
+
+            } catch (error) { setConnectionError(error.message) }
           }}
         />
       )}

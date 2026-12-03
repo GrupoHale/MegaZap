@@ -19,21 +19,42 @@ const navigation = [
   },
 ]
 
-export default function Sidebar({ activePage, onNavigate }) {
+const crmNavigation = [
+  { section: 'CRM', items: [
+    { id: 'crm:Visão geral', label: 'Visão geral', icon: 'grid' },
+    { id: 'crm:Negócios', label: 'Negócios', icon: 'layers' },
+    { id: 'crm:Contatos', label: 'Contatos', icon: 'users' },
+    { id: 'crm:Empresas', label: 'Empresas', icon: 'building' },
+    { id: 'crm:Atividades', label: 'Atividades', icon: 'clock' },
+  ] },
+]
+
+const agendaNavigation = [
+  { section: 'OPERAÇÃO DE CAMPO', items: [
+    { id: 'agenda:Calendário', label: 'Calendário', icon: 'grid' },
+    { id: 'agenda:Serviços', label: 'Serviços', icon: 'layers' },
+    { id: 'agenda:Equipe', label: 'Equipe', icon: 'users' },
+    { id: 'agenda:Clientes', label: 'Clientes', icon: 'building' },
+  ] },
+]
+
+export default function Sidebar({ activePage, onNavigate, workspace = 'service' }) {
+  const currentNavigation = workspace === 'crm' ? crmNavigation : workspace === 'agenda' ? agendaNavigation : navigation
+  const currentId = workspace === 'crm' ? `crm:${activePage === 'crm' ? 'Negócios' : activePage}` : workspace === 'agenda' ? `agenda:${activePage}` : activePage
   return (
     <aside className="sidebar">
-      <a className="brand" href="#" onClick={(event) => { event.preventDefault(); onNavigate('inbox') }}>
+      <a className="brand" href="#" onClick={(event) => { event.preventDefault(); onNavigate(workspace === 'crm' ? 'crm:Visão geral' : workspace === 'agenda' ? 'agenda:Calendário' : 'inbox') }}>
         <img src="favicon.png" alt="" />
         <span>Mega<span className="brand-light">Zap</span></span>
       </a>
 
       <nav className="side-nav">
-        {navigation.map((group) => (
+        {currentNavigation.map((group) => (
           <div className="nav-group" key={group.section}>
             <p className="nav-heading">{group.section}</p>
             {group.items.map((item) => (
               <button
-                className={`nav-item ${activePage === item.id ? 'active' : ''}`}
+                className={`nav-item ${currentId === item.id ? 'active' : ''}`}
                 key={item.id}
                 title={item.label}
                 aria-label={item.label}
@@ -49,6 +70,7 @@ export default function Sidebar({ activePage, onNavigate }) {
       </nav>
 
       <div className="sidebar-bottom">
+        {workspace !== 'service' ? <div className="crm-sidebar-summary"><span className="crm-sidebar-avatar">JV</span><span><strong>João Vitor</strong><small>{workspace === 'crm' ? 'Workspace CRM' : 'Agenda de serviços'}</small></span></div> : <>
         <button className={`nav-item settings-link ${activePage === 'settings' ? 'active' : ''}`} title="Configurações" aria-label="Configurações" onClick={() => onNavigate('settings')}>
           <Icon name="settings" size={18} /><span>Configurações</span>
         </button>
@@ -57,6 +79,7 @@ export default function Sidebar({ activePage, onNavigate }) {
           <span className="profile-copy"><strong>João Vitor</strong></span>
           <Icon name="more" size={18} />
         </div>
+        </>}
       </div>
     </aside>
   )
