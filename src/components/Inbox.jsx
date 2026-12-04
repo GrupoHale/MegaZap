@@ -8,7 +8,7 @@ import StartChatModal from './StartChatModal.jsx'
 import TransferModal from './TransferModal.jsx'
 import AppointmentForm from './AppointmentForm.jsx'
 import ScheduleNextContactModal from './ScheduleNextContactModal.jsx'
-import { fetchTestInbox, sendTestMessage, setChatAiStatus } from '../services/gupshupTest.js'
+import { fetchTestInbox, sendTestMessage } from '../services/gupshupTest.js'
 import { defaultServices, defaultTechnicians, readAgendaData, saveAgendaData } from '../services/agendaStore.js'
 
 const statusClass = { Aguardando: 'waiting', 'Em atendimento': 'in-progress', Resolvido: 'resolved' }
@@ -320,24 +320,6 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     }
   }
 
-  async function toggleChatAi() {
-    if (!selected) return
-    const enabled = selected.aiEnabled === false
-    try {
-      const result = await setChatAiStatus({
-        destination: selectedPhone,
-        enabled,
-      })
-      setTestInbox((current) => ({
-        ...current,
-        conversations: result.conversations || current.conversations,
-      }))
-      setSendFeedback(enabled ? 'Assistente IA ativado para este contato.' : 'Assistente IA pausado para este contato.')
-    } catch (error) {
-      setSendError(error.message)
-    }
-  }
-
   function scheduleNextContact(schedule) {
     const storageKey = 'megazap-routine-cards'
     let cards
@@ -495,7 +477,6 @@ export default function Inbox({ conversations, contacts, companies = [], departm
               </div>
               <div className="chat-actions">
                 <span className={`status-pill ${statusClass[selected.status]}`}>{selected.status}</span>
-                <button className={`icon-button ${selected.aiEnabled !== false ? 'ai-enabled' : ''}`} title={selected.aiEnabled !== false ? 'Pausar assistente IA' : 'Ativar assistente IA'} aria-label={selected.aiEnabled !== false ? 'Pausar assistente IA' : 'Ativar assistente IA'} onClick={toggleChatAi}><Icon name="sparkle" size={18} /></button>
                 <button className="icon-button" title="Histórico de conversa" aria-label="Histórico de conversa" onClick={() => setHistoryOpen(true)}><Icon name="clock" size={18} /></button>
                 <button className="icon-button" title="Transferir atendimento" aria-label="Transferir atendimento" onClick={() => setTransferOpen(true)} disabled={!canTransfer}><Icon name="transfer" size={18} /></button>
                 <button className="icon-button" title="Agendar próximo contato na rotina" aria-label="Agendar próximo contato na rotina" onClick={() => setNextContactOpen(true)}><Icon name="clock" size={18} /></button>
