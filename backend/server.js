@@ -10,6 +10,8 @@ const port = Number(process.env.PORT || 3001)
 const host = process.env.HOST || '127.0.0.1'
 const maxBodySize = 1024 * 1024
 const gupshupMode = process.env.GUPSHUP_MODE || 'simulation'
+const geminiApiKey = process.env.GEMINI_API_KEY?.trim()
+const geminiModel = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite'
 const contacts = new Map()
 const conversations = new Map()
 const messagesByPhone = new Map()
@@ -110,11 +112,19 @@ function getOrCreateConversation(phone, name, direction) {
     }
 
     if (direction === 'customer') {
-      existing.queue = 'Suporte'
-      existing.departmentId = '2'
-      existing.departmentName = 'Suporte'
-      existing.status = 'Aguardando'
-      existing.assignedOperator = null
+      if (existing.status !== 'Em atendimento') {
+        if (existing.aiHandoff) {
+          existing.queue = 'Vendas'
+          existing.departmentId = '1'
+          existing.departmentName = 'Comercial'
+        } else {
+          existing.queue = 'Suporte'
+          existing.departmentId = '2'
+          existing.departmentName = 'Suporte'
+        }
+        existing.status = 'Aguardando'
+        existing.assignedOperator = null
+      }
     }
 
     return existing
@@ -144,6 +154,8 @@ function getOrCreateConversation(phone, name, direction) {
     status: direction === 'customer' ? 'Aguardando' : 'Em atendimento',
     online: true,
     assignedOperator: direction === 'customer' ? null : 'Ana Carolina',
+    aiEnabled: true,
+    aiHandoff: false,
   }
 
   contacts.set(phone, contact)
@@ -292,6 +304,101 @@ async function sendToGupshup(phone, text) {
   }
 }
 
+async function respondWithGemini(phone) {
+  if (!geminiApiKey) return null
+
+  const conversation = conversations.get(phone)
+  if (!conversation || conversation.status === 'Em atendimento' || conversation.aiEnabled === false || conversation.aiHandoff) return null
+
+  const systemPrompt = `Voce e o assistente virtual da MegaZap no WhatsApp.
+Responda somente em portugues brasileiro.
+Sobre a MegaZap:
+- Plataforma de atendimento pelo WhatsApp com caixa de entrada compartilhada.
+- CRM para contatos, empresas e oportunidades.
+- Agenda para serviços e equipe técnica.
+- Rotina para tarefas e próximos contatos.
+- Templates aprovados, filas, setores e transferência entre operadores.
+- Tem suporte a atendimento humano.
+
+Não invente preços, promoções, prazos ou integrações não confirmadas.
+Quando o cliente demonstrar interesse real em contratar, comprar ou solicitar proposta, encaminhe para o Comercial.
+Dúvidas simples não indicam interesse.
+Retorne somente JSON válido no formato {"reply":"texto da resposta","interested":true}.`
+
+  const history = (messagesByPhone.get(phone) || []).slice(-12).map((message) => (
+    `${message.from === 'customer' ? 'Cliente' : 'Assistente'}: ${message.text}`
+  ))
+  const input = [
+    systemPrompt,
+    '',
+    'Historico recente:',
+    ...history,
+  ].join('\n')
+
+  let response
+  try {
+    response = await fetch(
+      'https://generativelanguage.googleapis.com/v1beta/interactions',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': geminiApiKey,
+        },
+        body: JSON.stringify({
+          model: geminiModel,
+          input,
+        }),
+      },
+    )
+  } catch {
+    throw new RequestError(502, 'Não foi possível conectar à API Gemini.')
+  }
+
+  const body = await response.text()
+  if (!response.ok) throw new RequestError(502, `A API Gemini rejeitou a solicitação (HTTP ${response.status}).`)
+
+  let result
+  try {
+    result = JSON.parse(body)
+  } catch {
+    throw new RequestError(502, 'A API Gemini retornou uma resposta inválida.')
+  }
+
+  const rawReply = (
+    result.text
+    || result.output_text
+    || result.outputs?.filter((output) => typeof output.text === 'string').map((output) => output.text).join('\n')
+    || ''
+  ).trim()
+  if (!rawReply) throw new RequestError(502, 'A API Gemini não gerou uma resposta.')
+
+  let aiResult
+  try {
+    aiResult = JSON.parse(rawReply)
+  } catch {
+    aiResult = { reply: rawReply, interested: false }
+  }
+
+  const reply = typeof aiResult.reply === 'string' ? aiResult.reply.trim().slice(0, 4096) : rawReply.slice(0, 4096)
+  if (!reply) throw new RequestError(502, 'A API Gemini não gerou uma resposta.')
+
+  if (aiResult.interested === true) {
+    conversation.aiHandoff = true
+    conversation.queue = 'Vendas'
+    conversation.departmentId = '1'
+    conversation.departmentName = 'Comercial'
+    conversation.status = 'Aguardando'
+    conversation.assignedOperator = null
+  }
+
+  if (gupshupMode === 'sandbox' || gupshupMode === 'production') {
+    await sendToGupshup(phone, reply)
+  }
+  addMessage(phone, 'agent', reply)
+  return { reply, interested: aiResult.interested === true }
+}
+
 async function sendTemplateToGupshup(phone, templateId, params, postbackTexts = []) {
   const requiredVariables = ['GUPSHUP_API_KEY', 'GUPSHUP_SOURCE', 'GUPSHUP_APP_NAME']
   const missing = requiredVariables.filter((name) => !process.env[name]?.trim())
@@ -350,6 +457,11 @@ async function handleWebhook(request, response) {
 
   getOrCreateConversation(incoming.phone, incoming.name, 'customer')
   addMessage(incoming.phone, 'customer', incoming.text, incoming.providerId)
+  try {
+    await respondWithGemini(incoming.phone)
+  } catch (error) {
+    console.error('Falha no atendimento por IA:', error)
+  }
   if (deduplicationKey) processedWebhookIds.add(deduplicationKey)
   publishInboxUpdate()
 
@@ -407,6 +519,22 @@ async function handleOutgoingTemplate(request, response) {
   sendJson(response, 201, { ...getInboxSnapshot(), message, delivery: gupshupMode })
 }
 
+async function handleAiStatus(request, response) {
+  requireJsonContentType(request)
+  const payload = await readJsonBody(request)
+  const phone = normalizePhone(payload.destination ?? payload.phone)
+  if (!phone || typeof payload.enabled !== 'boolean') {
+    throw new RequestError(400, 'Informe o telefone e o status da IA.')
+  }
+
+  const conversation = conversations.get(phone)
+  if (!conversation) throw new RequestError(404, 'Conversa não encontrada.')
+  conversation.aiEnabled = payload.enabled
+  if (payload.enabled) conversation.aiHandoff = false
+  publishInboxUpdate()
+  sendJson(response, 200, getInboxSnapshot())
+}
+
 async function handleRequest(request, response) {
   const path = new URL(request.url, 'http://localhost').pathname
 
@@ -427,6 +555,11 @@ async function handleRequest(request, response) {
 
   if (request.method === 'POST' && path === '/api/template-messages') {
     await handleOutgoingTemplate(request, response)
+    return
+  }
+
+  if (request.method === 'POST' && path === '/api/ai/status') {
+    await handleAiStatus(request, response)
     return
   }
 

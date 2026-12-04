@@ -7,7 +7,8 @@ import Icon from './Icon.jsx'
 import StartChatModal from './StartChatModal.jsx'
 import TransferModal from './TransferModal.jsx'
 import AppointmentForm from './AppointmentForm.jsx'
-import { fetchTestInbox, sendTestMessage } from '../services/gupshupTest.js'
+import ScheduleNextContactModal from './ScheduleNextContactModal.jsx'
+import { fetchTestInbox, sendTestMessage, setChatAiStatus } from '../services/gupshupTest.js'
 import { defaultServices, defaultTechnicians, readAgendaData, saveAgendaData } from '../services/agendaStore.js'
 
 const statusClass = { Aguardando: 'waiting', 'Em atendimento': 'in-progress', Resolvido: 'resolved' }
@@ -56,6 +57,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const [sending, setSending] = useState(false)
   const [showDetails, setShowDetails] = useState(true)
   const [appointmentOpen, setAppointmentOpen] = useState(false)
+  const [nextContactOpen, setNextContactOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [transferOpen, setTransferOpen] = useState(false)
   const [confirmEndOpen, setConfirmEndOpen] = useState(false)
@@ -318,6 +320,63 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     }
   }
 
+  async function toggleChatAi() {
+    if (!selected) return
+    const enabled = selected.aiEnabled === false
+    try {
+      const result = await setChatAiStatus({
+        destination: selectedPhone,
+        enabled,
+      })
+      setTestInbox((current) => ({
+        ...current,
+        conversations: result.conversations || current.conversations,
+      }))
+      setSendFeedback(enabled ? 'Assistente IA ativado para este contato.' : 'Assistente IA pausado para este contato.')
+    } catch (error) {
+      setSendError(error.message)
+    }
+  }
+
+  function scheduleNextContact(schedule) {
+    const storageKey = 'megazap-routine-cards'
+    let cards
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(storageKey) || '[]')
+      cards = Array.isArray(saved) ? saved : []
+    } catch {
+      cards = []
+    }
+
+    const details = [
+      `Contato: ${schedule.contactName}`,
+      schedule.phone ? `Telefone: ${schedule.phone}` : null,
+      `Horário: ${schedule.time}`,
+      schedule.notes.trim() ? `Observações: ${schedule.notes.trim()}` : null,
+    ].filter(Boolean)
+
+    const nextCard = {
+      id: `${Date.now()}-${Math.random()}`,
+      title: `Próximo contato: ${schedule.contactName}`,
+      description: details.join('\n'),
+      date: schedule.date,
+      contactName: schedule.contactName,
+      phone: schedule.phone,
+      time: schedule.time,
+      source: 'chat',
+    }
+
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify([...cards, nextCard]))
+    } catch {
+      setSendError('Não foi possível salvar o próximo contato na rotina.')
+      return
+    }
+
+    setNextContactOpen(false)
+    setSendFeedback(`Próximo contato agendado na rotina para ${new Date(`${schedule.date}T12:00:00`).toLocaleDateString('pt-BR')} às ${schedule.time}.`)
+  }
+
   function transferCurrentConversation({ department, operator }) {
     if (!selected) return
     setConversationOverrides((current) => ({
@@ -436,8 +495,10 @@ export default function Inbox({ conversations, contacts, companies = [], departm
               </div>
               <div className="chat-actions">
                 <span className={`status-pill ${statusClass[selected.status]}`}>{selected.status}</span>
+                <button className={`icon-button ${selected.aiEnabled !== false ? 'ai-enabled' : ''}`} title={selected.aiEnabled !== false ? 'Pausar assistente IA' : 'Ativar assistente IA'} aria-label={selected.aiEnabled !== false ? 'Pausar assistente IA' : 'Ativar assistente IA'} onClick={toggleChatAi}><Icon name="sparkle" size={18} /></button>
                 <button className="icon-button" title="Histórico de conversa" aria-label="Histórico de conversa" onClick={() => setHistoryOpen(true)}><Icon name="clock" size={18} /></button>
                 <button className="icon-button" title="Transferir atendimento" aria-label="Transferir atendimento" onClick={() => setTransferOpen(true)} disabled={!canTransfer}><Icon name="transfer" size={18} /></button>
+                <button className="icon-button" title="Agendar próximo contato na rotina" aria-label="Agendar próximo contato na rotina" onClick={() => setNextContactOpen(true)}><Icon name="clock" size={18} /></button>
                 <button className="icon-button" title="Agendar serviço para este contato" aria-label="Agendar serviço para este contato" onClick={() => { setShowDetails(false); setAppointmentOpen(true) }}><Icon name="calendar" size={18} /></button>
                 <button className="icon-button" title="Ver dados do contato" onClick={() => setShowDetails((value) => !value)}><Icon name="users" size={18} /></button>
                 <button className="icon-button" aria-label="Mais opções"><Icon name="more" size={19} /></button>
@@ -531,6 +592,12 @@ export default function Inbox({ conversations, contacts, companies = [], departm
         initialPhone={contact?.phone || selected.phone || ''}
         onCancel={() => setAppointmentOpen(false)}
         onSubmit={confirmChatAppointment}
+      />}
+      {nextContactOpen && selected && <ScheduleNextContactModal
+        contactName={selected.name}
+        phone={contact?.phone || selected.phone || ''}
+        onCancel={() => setNextContactOpen(false)}
+        onSubmit={scheduleNextContact}
       />}
       {confirmEndOpen && selected && (
         <ConfirmEndModal

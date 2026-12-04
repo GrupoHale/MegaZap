@@ -39,3 +39,11 @@ export function sendTemplateMessage({ destination, name, templateId, params, pre
     body: JSON.stringify({ destination, name, templateId, params, previewText, postbackTexts }),
   })
 }
+
+export function setChatAiStatus({ destination, enabled }) {
+  return requestJson('/api/ai/status', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ destination, enabled }),
+  })
+}

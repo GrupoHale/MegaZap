@@ -17,6 +17,26 @@ npm run dev
 
 Sem credenciais completas, `GUPSHUP_MODE=simulation` registra mensagens localmente. Com `GUPSHUP_API_KEY`, `GUPSHUP_SOURCE` e `GUPSHUP_APP_NAME` configurados, o envio usa produção por padrão; `GUPSHUP_MODE=sandbox` seleciona explicitamente o sandbox.
 
+### Assistente IA com Gemini
+
+O webhook usa o Gemini para responder mensagens recebidas enquanto o atendimento estiver na IA. Configure `GEMINI_API_KEY` como secret no backend ou no Cloudflare e, opcionalmente, `GEMINI_MODEL` (padrão `gemini-3.5-flash-lite`). A requisição usa `POST https://generativelanguage.googleapis.com/v1beta/interactions` com `x-goog-api-key` e o corpo `{ "model": "...", "input": "..." }`.
+
+Localmente:
+
+```bash
+# .env
+GEMINI_API_KEY=sua_chave_do_google_ai_studio
+GEMINI_MODEL=gemini-3.5-flash-lite
+```
+
+No Cloudflare Workers:
+
+```bash
+npx wrangler secret put GEMINI_API_KEY
+```
+
+Ao detectar interesse real em contratar ou solicitar proposta, a IA muda a conversa para a fila **Vendas** do setor **Comercial**. A IA pode ser pausada ou reativada por contato no ícone de estrela no cabeçalho do chat. Uma conversa iniciada por um operador permanece sob controle humano e não recebe resposta automática da IA.
+
 ## Publicar no Cloudflare Pages
 
 Crie um projeto Pages conectado ao repositório e configure:

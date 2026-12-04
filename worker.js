@@ -1,6 +1,7 @@
 import { onRequestGet as getInbox } from './functions/api/inbox.js'
 import { onRequestPost as postMessage } from './functions/api/messages.js'
 import { onRequestPost as postTemplateMessage } from './functions/api/template-messages.js'
+import { onRequestPost as setAiStatus } from './functions/api/ai-status.js'
 import {
   onRequestGet as getWebhookStatus,
   onRequestPost as receiveWebhook,
@@ -95,6 +96,10 @@ export default {
 
     if (pathname === '/api/template-messages' && request.method === 'POST') {
       return postTemplateMessage(context)
+    }
+
+    if (pathname === '/api/ai/status' && request.method === 'POST') {
+      return setAiStatus(context)
     }
 
     return env.ASSETS.fetch(request)
