@@ -6,7 +6,9 @@ import ConversationHistoryModal from './ConversationHistoryModal.jsx'
 import Icon from './Icon.jsx'
 import StartChatModal from './StartChatModal.jsx'
 import TransferModal from './TransferModal.jsx'
+import AppointmentForm from './AppointmentForm.jsx'
 import { fetchTestInbox, sendTestMessage } from '../services/gupshupTest.js'
+import { defaultServices, defaultTechnicians, readAgendaData, saveAgendaData } from '../services/agendaStore.js'
 
 const statusClass = { Aguardando: 'waiting', 'Em atendimento': 'in-progress', Resolvido: 'resolved' }
 const conversationFilters = [
@@ -53,6 +55,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const [sendFeedback, setSendFeedback] = useState('')
   const [sending, setSending] = useState(false)
   const [showDetails, setShowDetails] = useState(true)
+  const [appointmentOpen, setAppointmentOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [transferOpen, setTransferOpen] = useState(false)
   const [confirmEndOpen, setConfirmEndOpen] = useState(false)
@@ -278,6 +281,43 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     }
   }
 
+  async function confirmChatAppointment(appointment) {
+    const data = readAgendaData() || { appointments: [], services: defaultServices, technicians: defaultTechnicians }
+    const savedAppointment = { ...appointment, id: Date.now() }
+    saveAgendaData({ ...data, appointments: [...(data.appointments || []), savedAppointment] })
+    setAppointmentOpen(false)
+    if (!selectedPhone) {
+      setSendError('Não foi possível enviar o agendamento: este contato não tem telefone cadastrado.')
+      return
+    }
+    const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'full' }).format(new Date(`${appointment.date}T12:00:00`))
+    const appointmentMessage = [
+      '*Agendamento de serviço*',
+      `Serviço: ${appointment.service}`,
+      `Cliente: ${appointment.client}`,
+      `Telefone: ${appointment.phone || selected.phone || contact?.phone || 'Não informado'}`,
+      `Veículo / identificação: ${appointment.vehicle}`,
+      `Endereço: ${appointment.address}`,
+      `Data: ${date}`,
+      `Horário: ${appointment.time}`,
+      `Técnico responsável: ${appointment.technician}`,
+    ].join('\n')
+    setSending(true)
+    setSendError('')
+    setSendFeedback('')
+    try {
+      const result = await sendTestMessage({ destination: selectedPhone, name: selected.name, text: appointmentMessage })
+      setTestInbox(result)
+      setSendFeedback(result.delivery === 'simulation'
+        ? 'Agendamento salvo. Mensagem registrada na simulação local; não enviada pelo WhatsApp.'
+        : 'Agendamento salvo e mensagem aceita pela Gupshup para processamento.')
+    } catch (error) {
+      setSendError(`Agendamento salvo, mas não foi possível enviar a mensagem: ${error.message}`)
+    } finally {
+      setSending(false)
+    }
+  }
+
   function transferCurrentConversation({ department, operator }) {
     if (!selected) return
     setConversationOverrides((current) => ({
@@ -398,7 +438,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
                 <span className={`status-pill ${statusClass[selected.status]}`}>{selected.status}</span>
                 <button className="icon-button" title="Histórico de conversa" aria-label="Histórico de conversa" onClick={() => setHistoryOpen(true)}><Icon name="clock" size={18} /></button>
                 <button className="icon-button" title="Transferir atendimento" aria-label="Transferir atendimento" onClick={() => setTransferOpen(true)} disabled={!canTransfer}><Icon name="transfer" size={18} /></button>
-                <button className="icon-button" title="Ligar"><Icon name="phone" size={18} /></button>
+                <button className="icon-button" title="Agendar serviço para este contato" aria-label="Agendar serviço para este contato" onClick={() => { setShowDetails(false); setAppointmentOpen(true) }}><Icon name="calendar" size={18} /></button>
                 <button className="icon-button" title="Ver dados do contato" onClick={() => setShowDetails((value) => !value)}><Icon name="users" size={18} /></button>
                 <button className="icon-button" aria-label="Mais opções"><Icon name="more" size={19} /></button>
                 {selected.status !== 'Em atendimento' && <button className="icon-button start-service-button" title="Iniciar atendimento" aria-label="Iniciar atendimento" onClick={requestStartConversation}><Icon name="play" size={18} /></button>}
@@ -482,6 +522,16 @@ export default function Inbox({ conversations, contacts, companies = [], departm
           onClose={() => setHistoryOpen(false)}
         />
       )}
+      {appointmentOpen && selected && <AppointmentForm
+        side
+        services={readAgendaData()?.services || defaultServices}
+        technicians={readAgendaData()?.technicians || defaultTechnicians}
+        appointments={readAgendaData()?.appointments || []}
+        initialClient={selected.name}
+        initialPhone={contact?.phone || selected.phone || ''}
+        onCancel={() => setAppointmentOpen(false)}
+        onSubmit={confirmChatAppointment}
+      />}
       {confirmEndOpen && selected && (
         <ConfirmEndModal
           contactName={selected.name}

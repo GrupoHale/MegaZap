@@ -10,6 +10,7 @@ import ConfirmDeleteDepartmentModal from './components/ConfirmDeleteDepartmentMo
 import ConversationHistoryModal from './components/ConversationHistoryModal.jsx'
 import CRM from './components/CRM.jsx'
 import Agenda from './components/Agenda.jsx'
+import Routine from './components/Routine.jsx'
 import { initialData } from './data/initialData.js'
 import { fetchTestInbox } from './services/gupshupTest.js'
 
@@ -17,6 +18,7 @@ import './App.css'
 import './clean-theme.css'
 import './crm.css'
 import './agenda.css'
+import './routine.css'
 
 const pageConfig = {
   contacts: { title: 'Contatos', subtitle: 'Gerencie os contatos da sua operação.', addLabel: 'Adicionar contato' },
@@ -229,10 +231,10 @@ function App() {
   return (
     <div className="app-shell" data-theme={theme}>
       <Sidebar activePage={activePage === 'crm' ? crmSection : activePage === 'agenda' ? agendaSection : activePage} workspace={workspace} onNavigate={(page) => { if (page.startsWith('crm:')) { setCrmSection(page.slice(4)); setActivePage('crm') } else if (page.startsWith('agenda:')) { setAgendaSection(page.slice(7)); setActivePage('agenda') } else { setActivePage(page) } }} />
-      <PageHeader theme={theme} onToggleTheme={toggleTheme} workspace={workspace} onWorkspaceChange={(next) => { setWorkspace(next); if (next === 'crm') { setActivePage('crm'); setCrmSection('Visão geral') } else if (next === 'agenda') { setActivePage('agenda'); setAgendaSection('Calendário') } else if (activePage === 'crm' || activePage === 'agenda') setActivePage('inbox') }} />
+      <PageHeader theme={theme} onToggleTheme={toggleTheme} workspace={workspace} onWorkspaceChange={(next) => { setWorkspace(next); if (next === 'crm') { setActivePage('crm'); setCrmSection('Visão geral') } else if (next === 'agenda') { setActivePage('agenda'); setAgendaSection('Calendário') } else if (next === 'routine') setActivePage('routine'); else if (activePage === 'crm' || activePage === 'agenda' || activePage === 'routine') setActivePage('inbox') }} />
       <main className="main-area">
         <div className="page-transition" key={activePage}>
-          {activePage === 'crm' ? <CRM section={crmSection} onSectionChange={setCrmSection} contacts={data.contacts} companies={data.companies} /> : activePage === 'agenda' ? <Agenda section={agendaSection} onSectionChange={setAgendaSection} /> : activePage === 'inbox' ? (
+          {activePage === 'crm' ? <CRM section={crmSection} onSectionChange={setCrmSection} contacts={data.contacts} companies={data.companies} /> : activePage === 'agenda' ? <Agenda section={agendaSection} onSectionChange={setAgendaSection} /> : activePage === 'routine' ? <Routine /> : activePage === 'inbox' ? (
             <Inbox
               contacts={data.contacts}
               companies={data.companies}

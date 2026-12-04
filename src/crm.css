@@ -539,6 +539,23 @@
     font-size: 14px
 }
 
+.crm-deal-need {
+    display: grid;
+    gap: 4px;
+    margin-top: 10px;
+    color: #536a74;
+    font-size: 11px;
+    line-height: 1.4
+}
+
+.crm-deal-need b {
+    color: #71868e;
+    font-size: 9px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .04em
+}
+
 .crm-deal-footer {
     display: flex;
     align-items: center;

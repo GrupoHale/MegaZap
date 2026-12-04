@@ -6,6 +6,7 @@ const platforms = [
   { id: 'service', label: 'Atendimentos', description: 'Caixa de entrada e equipe', icon: 'inbox' },
   { id: 'crm', label: 'CRM', description: 'Contatos e oportunidades', icon: 'layers' },
   { id: 'agenda', label: 'Agenda', description: 'Agendamentos e equipes de campo', icon: 'clock' },
+  { id: 'routine', label: 'Rotina', description: 'Tarefas organizadas por data', icon: 'grid' },
 ]
 
 export default function PageHeader({ theme, onToggleTheme, workspace, onWorkspaceChange }) {

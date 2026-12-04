@@ -34,12 +34,15 @@ const agendaNavigation = [
     { id: 'agenda:Calendário', label: 'Calendário', icon: 'grid' },
     { id: 'agenda:Serviços', label: 'Serviços', icon: 'layers' },
     { id: 'agenda:Equipe', label: 'Equipe', icon: 'users' },
-    { id: 'agenda:Clientes', label: 'Clientes', icon: 'building' },
   ] },
 ]
 
+const routineNavigation = [
+  { section: 'ORGANIZAÇÃO', items: [{ id: 'routine', label: 'Quadro da rotina', icon: 'grid' }] },
+]
+
 export default function Sidebar({ activePage, onNavigate, workspace = 'service' }) {
-  const currentNavigation = workspace === 'crm' ? crmNavigation : workspace === 'agenda' ? agendaNavigation : navigation
+  const currentNavigation = workspace === 'crm' ? crmNavigation : workspace === 'agenda' ? agendaNavigation : workspace === 'routine' ? routineNavigation : navigation
   const currentId = workspace === 'crm' ? `crm:${activePage === 'crm' ? 'Negócios' : activePage}` : workspace === 'agenda' ? `agenda:${activePage}` : activePage
   return (
     <aside className="sidebar">
