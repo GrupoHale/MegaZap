@@ -67,7 +67,6 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const [startChatContact, setStartChatContact] = useState(null)
   const [standaloneContact, setStandaloneContact] = useState(null)
   const [previewOnly, setPreviewOnly] = useState(false)
-  const [startRequestedFor, setStartRequestedFor] = useState(null)
   const messagesAreaRef = useRef(null)
   const lastInboxSnapshotRef = useRef(null)
 
@@ -75,9 +74,8 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     if (!initialContact) return
     const phone = normalizePhone(initialContact.phone)
     const conversation = conversations.find((item) => normalizePhone(item.phone) === phone)
-    setStartRequestedFor(null)
     setStandaloneContact(initialContact)
-    setPreviewOnly(true)
+    setPreviewOnly(!conversation)
     if (conversation) setSelectedId(conversation.id)
     setMobileChatOpen(true)
     onInitialContactHandled?.()
@@ -133,10 +131,10 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const contactCompany = companies.find((company) => String(company.id) === String(contact?.companyId))?.name || contact?.company || ''
   const selectedPhone = normalizePhone(selected?.phone || contact?.phone)
   const chatMessages = selected ? (testInbox.messagesByPhone[normalizePhone(selected.phone)] || []) : []
-  const isWaiting = selected?.status === 'Aguardando'
-  const canReply = selected?.status === 'Em atendimento' && !previewOnly
-  const canTransfer = selected?.status !== 'Resolvido'
   const customerWindowOpen = isWithinCustomerWindow(chatMessages)
+  const canReply = selected?.status !== 'Resolvido' && !previewOnly && customerWindowOpen
+  const canTransfer = selected?.status !== 'Resolvido'
+  const hasOperatorSent = chatMessages.some((item) => item.from === 'agent')
   const filtered = useMemo(() => allConversations.filter((conversation) => {
     const matchesSearch = `${conversation.name} ${conversation.preview}`.toLowerCase().includes(search.toLowerCase())
     const activeFilter = conversationFilters.find((item) => item.label === filter)
@@ -271,7 +269,14 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     setSendFeedback('')
     try {
       const result = await sendTestMessage({ destination: selectedPhone, name: selected.name, text })
-      setTestInbox(result)
+      const snapshot = selected.status === 'Em atendimento'
+        ? result
+        : await updateConversationStatus({
+          destination: selected.phone,
+          status: 'Em atendimento',
+          assignedOperator: currentOperator?.name || 'João Vitor',
+        })
+      setTestInbox(snapshot)
       setMessage('')
       setSendFeedback(result.delivery === 'simulation'
         ? 'Mensagem registrada na simulação local; não enviada pelo WhatsApp.'
@@ -412,10 +417,6 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   function startCurrentConversation() {
     if (!selected) return
     setConfirmStartOpen(false)
-    if (!customerWindowOpen) {
-      setStartRequestedFor(selected.id)
-      return
-    }
     setConversationOverrides((current) => ({
       ...current,
       [selected.id]: {
@@ -425,7 +426,6 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       },
     }))
     setPreviewOnly(false)
-    setStartRequestedFor(null)
     onStartConversation(selected.id, currentOperator)
     updateConversationStatus({
       destination: selected.phone,
@@ -438,7 +438,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   function requestStartConversation() {
     if (!selected) return
     if (customerWindowOpen) setConfirmStartOpen(true)
-    else setStartRequestedFor(selected.id)
+    else if (contact) setStartChatContact(contact)
   }
 
   return (
@@ -493,8 +493,8 @@ export default function Inbox({ conversations, contacts, companies = [], departm
                 <button className="icon-button" title="Agendar serviço para este contato" aria-label="Agendar serviço para este contato" onClick={() => { setShowDetails(false); setAppointmentOpen(true) }}><Icon name="calendar" size={18} /></button>
                 <button className="icon-button" title="Ver dados do contato" onClick={() => setShowDetails((value) => !value)}><Icon name="users" size={18} /></button>
                 <button className="icon-button" aria-label="Mais opções"><Icon name="more" size={19} /></button>
-                {selected.status !== 'Em atendimento' && <button className="icon-button start-service-button" title="Iniciar atendimento" aria-label="Iniciar atendimento" onClick={requestStartConversation}><Icon name="play" size={18} /></button>}
-                {canReply && <><span className="chat-action-divider" aria-hidden="true" /><button className="icon-button end-service-button" title="Encerrar atendimento" aria-label="Encerrar atendimento" onClick={() => setConfirmEndOpen(true)}><Icon name="check" size={18} /></button></>}
+                {selected.status !== 'Em atendimento' && !hasOperatorSent && <button className="icon-button start-service-button" title="Iniciar atendimento" aria-label="Iniciar atendimento" onClick={requestStartConversation}><Icon name="play" size={18} /></button>}
+                {canReply && selected.status === 'Em atendimento' && <><span className="chat-action-divider" aria-hidden="true" /><button className="icon-button end-service-button" title="Encerrar atendimento" aria-label="Encerrar atendimento" onClick={() => setConfirmEndOpen(true)}><Icon name="check" size={18} /></button></>}
               </div>
             </div>
             <div className="chat-context"><span className="context-icon"><Icon name="layers" size={15} /></span><span>Setor: <strong>{selected.departmentName || selected.queue}</strong></span><span className="context-divider" /><span>Fila: <strong>{selected.queue}</strong></span><span className="context-divider" /><span>Responsável: <strong>{selected.assignedOperator === null ? 'Nenhum operador' : selected.assignedOperator || 'João Vitor'}</strong></span></div>
@@ -524,24 +524,16 @@ export default function Inbox({ conversations, contacts, companies = [], departm
             <div className="composer-toolbar">
               <button type="button" className="toolbar-button" title="Anexar arquivo"><Icon name="paperclip" size={18} /></button>
               <button type="button" className="toolbar-button" title="Mensagens rápidas" onClick={() => onNavigate('quickReplies')}><Icon name="sparkle" size={18} /></button>
-              {canReply && contact && <button type="button" className="toolbar-button" title="Enviar template" aria-label="Enviar template" onClick={() => setStartChatContact(contact)}><Icon name="file" size={18} /></button>}
+              {selected?.status === 'Em atendimento' && !hasOperatorSent && contact && <button type="button" className="toolbar-button" title="Enviar template" aria-label="Enviar template" onClick={() => setStartChatContact(contact)}><Icon name="file" size={18} /></button>}
               <span className="reply-mode" title={connectionError || 'Mensagens de teste ficam em memória enquanto o servidor estiver ativo.'}>
                 <span />{connectionError ? 'Servidor desconectado' : ['sandbox', 'production'].includes(testInbox.mode) ? `Gupshup ${testInbox.mode === 'production' ? 'produção' : 'sandbox'}` : 'Simulação local'}
               </span>
               <button type="button" className="toolbar-button more-compose" aria-label="Mais opções"><Icon name="more" size={18} /></button>
             </div>
-            {previewOnly ? <div className="composer-input">
-              <textarea value="" placeholder="Inicie o atendimento para responder" rows="1" disabled />
-            </div> : selected && !canReply && !customerWindowOpen ? <div className="composer-input">
-              {startRequestedFor === selected.id
-                ? <button type="button" className="primary-button" onClick={() => contact && setStartChatContact(contact)}>Enviar template</button>
-                : <button type="button" className="primary-button" onClick={requestStartConversation}>Iniciar atendimento</button>}
-            </div> : selected && !canReply && customerWindowOpen ? <div className="composer-input">
-              <button type="button" className="primary-button" onClick={requestStartConversation}>Iniciar atendimento</button>
-            </div> : <div className="composer-input">
-              <textarea value={message} onChange={(event) => { setMessage(event.target.value); setSendError(''); setSendFeedback('') }} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendMessage(event) } }} placeholder={!selected ? 'Aguardando uma conversa' : canReply ? 'Digite sua mensagem...' : 'Atendimento encerrado'} rows="1" disabled={!selected || !canReply || sending} />
+            <div className="composer-input">
+              <textarea value={message} onChange={(event) => { setMessage(event.target.value); setSendError(''); setSendFeedback('') }} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendMessage(event) } }} placeholder={!selected ? 'Aguardando uma conversa' : previewOnly ? 'Visualização do contato' : canReply ? 'Digite sua mensagem...' : selected?.status === 'Resolvido' ? 'Atendimento encerrado' : 'Aguardando resposta do contato para liberar o chat'} rows="1" disabled={!selected || !canReply || sending} />
               <button className="send-button" type="submit" disabled={!message.trim() || !selectedPhone || !canReply || sending} aria-label="Enviar mensagem"><Icon name="send" size={17} /></button>
-            </div>}
+            </div>
             <div className={`composer-hint ${sendError || connectionError ? 'error' : sendFeedback ? 'success' : ''}`} role={sendError || connectionError ? 'alert' : 'status'}>
               {sendError || connectionError || sendFeedback || <>Pressione <kbd>Enter</kbd> para enviar · <kbd>Shift + Enter</kbd> para nova linha</>}
             </div>
@@ -626,11 +618,10 @@ export default function Inbox({ conversations, contacts, companies = [], departm
               <div className="inbox-contact-options">
                 {availableContacts.map((item) => (
                   <button type="button" key={item.id ?? item.phone} onClick={() => {
-                    setStartRequestedFor(null)
                     const conversation = allConversations.find((entry) => normalizePhone(entry.phone) === normalizePhone(item.phone))
                     if (conversation) {
                       setStandaloneContact(item)
-                      setPreviewOnly(true)
+                      setPreviewOnly(false)
                       setSelectedId(conversation.id)
                       setMobileChatOpen(true)
                       setFilter(conversation.status === 'Aguardando' ? 'Fila de espera' : 'Em andamento')

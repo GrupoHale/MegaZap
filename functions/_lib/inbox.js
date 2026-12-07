@@ -272,6 +272,7 @@ function normalizeGupshupTemplate(template, index) {
     || template.message
     || template.body
     || template.content
+    || template.data
     || ''
   const rawStatus = String(template.status || template.templateStatus || '').toUpperCase()
   const rawLanguage = String(template.languageCode || template.language || '').replace('_', '-')

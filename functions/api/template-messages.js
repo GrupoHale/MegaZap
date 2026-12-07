@@ -16,6 +16,7 @@ export async function onRequestPost({ request, env }) {
     if (!phone || !templateId || templateId.length > 200) {
       throw new RequestError(400, 'Informe um telefone válido e o ID do template aprovado na Gupshup.')
     }
+    if (!previewText) throw new RequestError(400, 'O conteúdo do template não foi carregado. Atualize os templates da Gupshup e tente novamente.')
     if (!Array.isArray(params) || params.length > 20 || params.some((value) => typeof value !== 'string' || value.length > 1024)) {
       throw new RequestError(400, 'Os parâmetros do template devem ser uma lista de até 20 textos.')
     }
@@ -34,10 +35,10 @@ export async function onRequestPost({ request, env }) {
 
     const state = await getState(env)
     const conversation = getOrCreateConversation(state, phone, name, 'agent')
-    conversation.status = 'Em atendimento'
-    conversation.assignedOperator = conversation.assignedOperator || 'Ana Carolina'
+    conversation.status = 'Aguardando'
+    conversation.assignedOperator = null
     conversation.online = true
-    const message = addMessage(state, phone, 'agent', previewText || `Template enviado: ${templateId}`)
+    const message = addMessage(state, phone, 'agent', previewText)
     await saveState(env, state)
 
     return json({

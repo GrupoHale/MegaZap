@@ -342,6 +342,7 @@ function normalizeGupshupTemplate(template, index) {
     || template.message
     || template.body
     || template.content
+    || template.data
     || ''
   const rawStatus = String(template.status || template.templateStatus || '').toUpperCase()
   const rawLanguage = String(template.languageCode || template.language || '').replace('_', '-')
@@ -457,6 +458,7 @@ async function handleOutgoingTemplate(request, response) {
   if (!phone || !templateId || templateId.length > 200) {
     throw new RequestError(400, 'Informe um telefone vÃ¡lido e o ID do template aprovado na Gupshup.')
   }
+  if (!previewText) throw new RequestError(400, 'O conteÃºdo do template nÃ£o foi carregado. Atualize os templates da Gupshup e tente novamente.')
   if (!Array.isArray(params) || params.length > 20 || params.some((value) => typeof value !== 'string' || value.length > 1024)) {
     throw new RequestError(400, 'Os parÃ¢metros do template devem ser uma lista de atÃ© 20 textos.')
   }
@@ -471,9 +473,9 @@ async function handleOutgoingTemplate(request, response) {
   }
 
   const conversation = getOrCreateConversation(phone, name, 'agent')
-  conversation.status = 'Em atendimento'
-  conversation.assignedOperator = conversation.assignedOperator || 'Ana Carolina'
-  const message = addMessage(phone, 'agent', previewText || `Template enviado: ${templateId}`)
+  conversation.status = 'Aguardando'
+  conversation.assignedOperator = null
+  const message = addMessage(phone, 'agent', previewText)
   sendJson(response, 201, { ...getInboxSnapshot(), message, delivery: gupshupMode })
 }
 
