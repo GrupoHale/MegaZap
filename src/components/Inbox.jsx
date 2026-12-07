@@ -157,13 +157,19 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const latestIncomingMessageId = [...chatMessages].reverse().find((item) => item.from === 'customer')?.id
   const awaitingTemplateReply = templateReplyCheckpoint?.phone === selectedPhone
     && (templateReplyCheckpoint.messageId ?? null) === (latestIncomingMessageId ?? null)
+  const hasOperatorSent = chatMessages.some((item) => item.from === 'agent')
+  const requiresInitialTemplate = selected?.status === 'Em atendimento'
+    && !previewOnly
+    && !customerWindowOpen
+    && !awaitingTemplateReply
+    && !hasOperatorSent
   const canReply = selected?.status !== 'Resolvido'
     && !previewOnly
     && !selected?.requiresOperatorStart
     && !awaitingTemplateReply
+    && !requiresInitialTemplate
     && (customerWindowOpen || selected?.status === 'Em atendimento')
   const canTransfer = selected?.status !== 'Resolvido'
-  const hasOperatorSent = chatMessages.some((item) => item.from === 'agent')
   const filtered = useMemo(() => allConversations.filter((conversation) => {
     const matchesSearch = `${conversation.name} ${conversation.preview}`.toLowerCase().includes(search.toLowerCase())
     const activeFilter = conversationFilters.find((item) => item.label === filter)
@@ -675,24 +681,36 @@ export default function Inbox({ conversations, contacts, companies = [], departm
             {!allConversations.length && <button type="button" className="empty-chat-cta" onClick={() => onNavigate('contacts')}><Icon name="users" size={15} />Ir para contatos</button>}
             {connectionError && <span role="alert">Falha ao carregar a caixa de entrada: {connectionError}</span>}
           </div>}
-          <form className="composer" onSubmit={sendMessage}>
-            <div className="composer-toolbar">
-              <button type="button" className="toolbar-button" title="Anexar arquivo"><Icon name="paperclip" size={18} /></button>
-              <button type="button" className="toolbar-button" title="Mensagens rápidas" onClick={() => onNavigate('quickReplies')}><Icon name="sparkle" size={18} /></button>
-              {!previewOnly && selected?.status === 'Em atendimento' && !hasOperatorSent && contact && <button type="button" className="toolbar-button" title="Enviar template" aria-label="Enviar template" onClick={() => setStartChatContact(contact)}><Icon name="file" size={18} /></button>}
-              <span className="reply-mode" title={connectionError || 'Mensagens de teste ficam em memória enquanto o servidor estiver ativo.'}>
-                <span />{connectionError ? 'Servidor desconectado' : ['sandbox', 'production'].includes(testInbox.mode) ? `Gupshup ${testInbox.mode === 'production' ? 'produção' : 'sandbox'}` : 'Simulação local'}
-              </span>
-              <button type="button" className="toolbar-button more-compose" aria-label="Mais opções"><Icon name="more" size={18} /></button>
+          {requiresInitialTemplate ? (
+            <div className="composer template-required-composer">
+              <p>Envie um template aprovado para iniciar a conversa com este contato.</p>
+              <button
+                type="button"
+                className="primary-button"
+                onClick={() => setStartChatContact(contact || selected)}
+              >
+                <Icon name="file" size={16} />Enviar template
+              </button>
             </div>
-            <div className="composer-input">
-              <textarea value={message} onChange={(event) => { setMessage(event.target.value); setSendError(''); setSendFeedback('') }} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendMessage(event) } }} placeholder={!selected ? 'Aguardando uma conversa' : previewOnly || awaitingTemplateReply ? 'Aguardando início ou resposta do contato' : canReply ? 'Digite sua mensagem...' : selected?.status === 'Resolvido' ? 'Atendimento encerrado' : 'Aguardando resposta do contato para liberar o chat'} rows="1" disabled={!selected || !canReply || sending} />
-              <button className="send-button" type="submit" disabled={!message.trim() || !selectedPhone || !canReply || sending} aria-label="Enviar mensagem"><Icon name="send" size={17} /></button>
-            </div>
-            <div className={`composer-hint ${sendError || connectionError ? 'error' : sendFeedback ? 'success' : ''}`} role={sendError || connectionError ? 'alert' : 'status'}>
-              {sendError || connectionError || sendFeedback || <>Pressione <kbd>Enter</kbd> para enviar · <kbd>Shift + Enter</kbd> para nova linha</>}
-            </div>
-          </form>
+          ) : (
+            <form className="composer" onSubmit={sendMessage}>
+              <div className="composer-toolbar">
+                <button type="button" className="toolbar-button" title="Anexar arquivo"><Icon name="paperclip" size={18} /></button>
+                <button type="button" className="toolbar-button" title="Mensagens rápidas" onClick={() => onNavigate('quickReplies')}><Icon name="sparkle" size={18} /></button>
+                <span className="reply-mode" title={connectionError || 'Mensagens de teste ficam em memória enquanto o servidor estiver ativo.'}>
+                  <span />{connectionError ? 'Servidor desconectado' : ['sandbox', 'production'].includes(testInbox.mode) ? `Gupshup ${testInbox.mode === 'production' ? 'produção' : 'sandbox'}` : 'Simulação local'}
+                </span>
+                <button type="button" className="toolbar-button more-compose" aria-label="Mais opções"><Icon name="more" size={18} /></button>
+              </div>
+              <div className="composer-input">
+                <textarea value={message} onChange={(event) => { setMessage(event.target.value); setSendError(''); setSendFeedback('') }} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendMessage(event) } }} placeholder={!selected ? 'Aguardando uma conversa' : previewOnly || awaitingTemplateReply ? 'Aguardando início ou resposta do contato' : canReply ? 'Digite sua mensagem...' : selected?.status === 'Resolvido' ? 'Atendimento encerrado' : 'Aguardando resposta do contato para liberar o chat'} rows="1" disabled={!selected || !canReply || sending} />
+                <button className="send-button" type="submit" disabled={!message.trim() || !selectedPhone || !canReply || sending} aria-label="Enviar mensagem"><Icon name="send" size={17} /></button>
+              </div>
+              <div className={`composer-hint ${sendError || connectionError ? 'error' : sendFeedback ? 'success' : ''}`} role={sendError || connectionError ? 'alert' : 'status'}>
+                {sendError || connectionError || sendFeedback || <>Pressione <kbd>Enter</kbd> para enviar · <kbd>Shift + Enter</kbd> para nova linha</>}
+              </div>
+            </form>
+          )}
         </section>
 
         {showDetails && <aside className="contact-panel">
