@@ -15,9 +15,20 @@ const conversationFilters = [
   { label: 'Em andamento', status: 'Em atendimento' },
   { label: 'Fila de espera', status: 'Aguardando' },
 ]
+const operatorDisplayName = 'João Vitor'
 
 function normalizePhone(phone) {
   return String(phone || '').replace(/\D/g, '')
+}
+
+function getMessagePresentation(message) {
+  const text = message.text || ''
+  const isGreeting = message.from === 'agent' && text.startsWith('Olá! Meu nome é ')
+  const operatorPrefix = `${operatorDisplayName}:\n`
+  return {
+    operatorName: message.from === 'agent' && !isGreeting ? operatorDisplayName : null,
+    text: text.startsWith(operatorPrefix) ? text.slice(operatorPrefix.length) : text,
+  }
 }
 
 function getMessageTimestamp(message) {
@@ -158,43 +169,66 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   }), [allConversations, filter, search])
 
   function playIncomingMessageTone() {
-    const audioContext = messageAudioContextRef.current
-    if (!audioContext || audioContext.state !== 'running') return
+    try {
+      const audioContext = messageAudioContextRef.current
+        || (window.AudioContext ? new window.AudioContext() : null)
+      if (!audioContext) return
+      messageAudioContextRef.current = audioContext
 
-    const startAt = audioContext.currentTime
-    ;[880, 1174].forEach((frequency, index) => {
-      const toneStart = startAt + index * 0.17
-      const oscillator = audioContext.createOscillator()
-      const volume = audioContext.createGain()
-      oscillator.type = 'sine'
-      oscillator.frequency.value = frequency
-      volume.gain.setValueAtTime(0.0001, toneStart)
-      volume.gain.exponentialRampToValueAtTime(0.16, toneStart + 0.015)
-      volume.gain.exponentialRampToValueAtTime(0.0001, toneStart + 0.14)
-      oscillator.connect(volume)
-      volume.connect(audioContext.destination)
-      oscillator.start(toneStart)
-      oscillator.stop(toneStart + 0.15)
-    })
+      const playTones = () => {
+        if (audioContext.state !== 'running') return
+        const startAt = audioContext.currentTime
+        ;[880, 1174].forEach((frequency, index) => {
+          const toneStart = startAt + index * 0.17
+          const oscillator = audioContext.createOscillator()
+          const volume = audioContext.createGain()
+          oscillator.type = 'sine'
+          oscillator.frequency.value = frequency
+          volume.gain.setValueAtTime(0.0001, toneStart)
+          volume.gain.exponentialRampToValueAtTime(0.16, toneStart + 0.015)
+          volume.gain.exponentialRampToValueAtTime(0.0001, toneStart + 0.14)
+          oscillator.connect(volume)
+          volume.connect(audioContext.destination)
+          oscillator.start(toneStart)
+          oscillator.stop(toneStart + 0.15)
+        })
+      }
+
+      if (audioContext.state === 'running') playTones()
+      else if (audioContext.state === 'suspended') {
+        audioContext.resume().then(playTones).catch((error) => {
+          console.error('Não foi possível reproduzir o aviso sonoro de novas mensagens.', error)
+        })
+      }
+    } catch (error) {
+      console.error('Não foi possível reproduzir o aviso sonoro de novas mensagens.', error)
+    }
   }
 
   useEffect(() => {
     if (!window.AudioContext) return undefined
 
     const unlockAudio = () => {
-      if (messageAudioContextRef.current) return
-      const audioContext = new window.AudioContext()
-      messageAudioContextRef.current = audioContext
-      audioContext.resume().catch((error) => {
+      try {
+        const audioContext = messageAudioContextRef.current || new window.AudioContext()
+        messageAudioContextRef.current = audioContext
+        if (audioContext.state !== 'running') {
+          audioContext.resume().catch((error) => {
+            console.error('Não foi possível habilitar o aviso sonoro de novas mensagens.', error)
+          })
+        }
+      } catch (error) {
         console.error('Não foi possível habilitar o aviso sonoro de novas mensagens.', error)
-      })
+      }
     }
 
-    window.addEventListener('pointerdown', unlockAudio, { once: true })
-    window.addEventListener('keydown', unlockAudio, { once: true })
+    window.addEventListener('pointerdown', unlockAudio)
+    window.addEventListener('keydown', unlockAudio)
+    window.addEventListener('click', unlockAudio)
     return () => {
       window.removeEventListener('pointerdown', unlockAudio)
       window.removeEventListener('keydown', unlockAudio)
+      window.removeEventListener('click', unlockAudio)
       const audioContext = messageAudioContextRef.current
       if (audioContext && audioContext.state !== 'closed') {
         audioContext.close().catch((error) => {
@@ -291,10 +325,17 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       socket.onerror = () => socket?.close()
     }
 
+    const refreshInterval = window.setInterval(refreshTestInbox, 3000)
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') refreshTestInbox()
+    }
+    document.addEventListener('visibilitychange', refreshWhenVisible)
     refreshTestInbox()
     connectToInboxEvents()
     return () => {
       active = false
+      window.clearInterval(refreshInterval)
+      document.removeEventListener('visibilitychange', refreshWhenVisible)
       if (reconnectTimer) window.clearTimeout(reconnectTimer)
       socket?.close()
     }
@@ -342,12 +383,18 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     event.preventDefault()
     const text = message.trim()
     if (!text || !selected || !selectedPhone || !canReply || sending) return
+    const operatorPrefix = `${operatorDisplayName}:\n`
+    const messageForContact = text.startsWith(operatorPrefix) ? text : `${operatorPrefix}${text}`
+    if (messageForContact.length > 4096) {
+      setSendError('A mensagem com o nome do operador não pode ultrapassar 4096 caracteres.')
+      return
+    }
 
     setSending(true)
     setSendError('')
     setSendFeedback('')
     try {
-      const result = await sendTestMessage({ destination: selectedPhone, name: selected.name, text })
+      const result = await sendTestMessage({ destination: selectedPhone, name: selected.name, text: messageForContact })
       const snapshot = selected.status === 'Em atendimento'
         ? result
         : await updateConversationStatus({
@@ -486,7 +533,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       setSendError('Este contato não possui um telefone válido para iniciar o atendimento.')
       return
     }
-    const operatorName = currentOperator?.name || 'João Vitor'
+    const operatorName = operatorDisplayName
     const greeting = `Olá! Meu nome é ${operatorName}.\nA partir de agora, estou responsável pelo seu atendimento. 👩🏻‍💻`
     setSending(true)
     setSendError('')
@@ -588,16 +635,19 @@ export default function Inbox({ conversations, contacts, companies = [], departm
             <div className="chat-context"><span className="context-icon"><Icon name="layers" size={15} /></span><span>Setor: <strong>{selected.departmentName || selected.queue}</strong></span><span className="context-divider" /><span>Fila: <strong>{selected.queue}</strong></span><span className="context-divider" /><span>Responsável: <strong>{selected.assignedOperator === null ? 'Nenhum operador' : selected.assignedOperator || 'João Vitor'}</strong></span></div>
             <div className="chat-date"><span>Hoje, 25 de novembro</span></div>
             <div className="messages-area" ref={messagesAreaRef}>
-              {chatMessages.map((item, index) => (
-                <div key={`${selected.id}-${index}`} className={`message-row ${item.from === 'agent' ? 'outgoing' : 'incoming'}`}>
-                  {item.from === 'customer' && <Avatar initials={selected.initials} color={selected.color} size="tiny" />}
-                  <div className="message-bubble">
-                    {item.from === 'agent' && <strong className="message-operator">João Vitor:</strong>}
-                    <p>{item.text}</p>
-                    <span>{item.time} {item.from === 'agent' && <Icon name="check" size={13} />}</span>
+              {chatMessages.map((item, index) => {
+                const presentation = getMessagePresentation(item)
+                return (
+                  <div key={`${selected.id}-${index}`} className={`message-row ${item.from === 'agent' ? 'outgoing' : 'incoming'}`}>
+                    {item.from === 'customer' && <Avatar initials={selected.initials} color={selected.color} size="tiny" />}
+                    <div className="message-bubble">
+                      {presentation.operatorName && <strong className="message-operator">{presentation.operatorName}:</strong>}
+                      <p>{presentation.text}</p>
+                      <span>{item.time} {item.from === 'agent' && <Icon name="check" size={13} />}</span>
+                    </div>
                   </div>
-                </div>
-              ))}
+                )
+              })}
             </div>
           </> : <div className="empty-chat-state">
             <div className="empty-chat-art" aria-hidden="true">
