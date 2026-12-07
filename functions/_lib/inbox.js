@@ -144,15 +144,12 @@ export function getOrCreateConversation(state, phone, name, direction) {
     if (direction === 'customer' && conversation.status === 'Resolvido') {
       conversation.status = 'Aguardando'
       conversation.assignedOperator = null
+      conversation.requiresOperatorStart = true
     }
     if (direction === 'customer') {
       conversation.queue = 'Suporte'
       conversation.departmentId = '2'
       conversation.departmentName = 'Suporte'
-      if (conversation.status === 'Resolvido') {
-        conversation.status = 'Aguardando'
-        conversation.assignedOperator = null
-      }
     }
     return conversation
   }
@@ -169,6 +166,7 @@ export function getOrCreateConversation(state, phone, name, direction) {
     departmentName: direction === 'customer' ? 'Suporte' : '',
     status: direction === 'customer' ? 'Aguardando' : 'Em atendimento',
     online: true, assignedOperator: direction === 'customer' ? null : 'Ana Carolina',
+    requiresOperatorStart: false,
   }
   state.contacts.push(contact)
   state.conversations.push(conversation)

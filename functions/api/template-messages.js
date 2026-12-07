@@ -37,6 +37,7 @@ export async function onRequestPost({ request, env }) {
     const conversation = getOrCreateConversation(state, phone, name, 'agent')
     conversation.status = 'Em atendimento'
     conversation.assignedOperator = conversation.assignedOperator || 'Ana Carolina'
+    conversation.requiresOperatorStart = false
     conversation.online = true
     const message = addMessage(state, phone, 'agent', previewText)
     await saveState(env, state)

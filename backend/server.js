@@ -107,16 +107,13 @@ function getOrCreateConversation(phone, name, direction) {
     if (direction === 'customer' && existing.status === 'Resolvido') {
       existing.status = 'Aguardando'
       existing.assignedOperator = null
+      existing.requiresOperatorStart = true
     }
 
     if (direction === 'customer') {
       existing.queue = 'Suporte'
       existing.departmentId = '2'
       existing.departmentName = 'Suporte'
-      if (existing.status === 'Resolvido') {
-        existing.status = 'Aguardando'
-        existing.assignedOperator = null
-      }
     }
 
     return existing
@@ -146,6 +143,7 @@ function getOrCreateConversation(phone, name, direction) {
     status: direction === 'customer' ? 'Aguardando' : 'Em atendimento',
     online: true,
     assignedOperator: direction === 'customer' ? null : 'Ana Carolina',
+    requiresOperatorStart: false,
   }
 
   contacts.set(phone, contact)
@@ -498,6 +496,9 @@ async function handleConversationStatus(request, response) {
       ? payload.assignedOperator.trim()
       : 'Ana Carolina')
     : null
+  conversation.requiresOperatorStart = status === 'Aguardando'
+    ? conversation.requiresOperatorStart === true
+    : false
   publishInboxUpdate()
   sendJson(response, 200, getInboxSnapshot())
 }

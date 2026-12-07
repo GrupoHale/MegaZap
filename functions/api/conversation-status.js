@@ -21,6 +21,9 @@ export async function onRequestPost({ request, env }) {
         ? payload.assignedOperator.trim()
         : 'Ana Carolina')
       : null
+    conversation.requiresOperatorStart = status === 'Aguardando'
+      ? conversation.requiresOperatorStart === true
+      : false
     await saveState(env, state)
     await notifyInboxSubscribers(env)
     return json({
