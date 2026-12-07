@@ -67,7 +67,7 @@ export default function StartChatModal({ contact, templates, departments = [], o
 
     setSending(true)
     try {
-      await sendTemplateMessage({
+      const snapshot = await sendTemplateMessage({
         destination,
         name: contact.name,
         templateId: template.gupshupId.trim(),
@@ -75,7 +75,7 @@ export default function StartChatModal({ contact, templates, departments = [], o
         previewText,
         postbackTexts,
       })
-      onSent()
+      onSent(snapshot)
     } catch (sendError) {
       setError(sendError.message)
     } finally {

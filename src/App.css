@@ -1126,6 +1126,11 @@
   border-radius: 8px;
 }
 
+.composer-input.template-composer-input {
+  align-items: center;
+  justify-content: center;
+}
+
 .composer-input:focus-within {
   border-color: #9bb9e7;
   box-shadow: 0 0 0 2px #edf4ff;
