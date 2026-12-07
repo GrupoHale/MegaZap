@@ -41,7 +41,7 @@ function isWithinCustomerWindow(messages) {
 
 export default function Inbox({ conversations, contacts, companies = [], departments, operators, currentOperator, templates = [], initialContact, onInitialContactHandled, onNavigate, onTransfer, onEndConversation, onStartConversation }) {
   const [selectedId, setSelectedId] = useState(() => (
-    conversations.find((conversation) => conversation.status === 'Em atendimento')?.id ?? conversations[0]?.id
+    conversations.find((conversation) => conversation.status === 'Em atendimento')?.id
   ))
   const [mobileChatOpen, setMobileChatOpen] = useState(false)
   const [filter, setFilter] = useState('Em andamento')
@@ -67,6 +67,8 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const [previewOnly, setPreviewOnly] = useState(false)
   const [templateReplyCheckpoint, setTemplateReplyCheckpoint] = useState(null)
   const messagesAreaRef = useRef(null)
+  const messageAudioContextRef = useRef(null)
+  const seenIncomingMessagesRef = useRef(null)
 
   useEffect(() => {
     if (!initialContact) return
@@ -123,11 +125,14 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const standaloneConversation = standaloneContact
     ? { ...standaloneContact, id: `contact-${standaloneContact.id || normalizePhone(standaloneContact.phone)}`, status: 'Resolvido', queue: '', preview: '' }
     : null
+  const selectedConversation = allConversations.find((conversation) => (
+    conversation.id === selectedId && conversation.status !== 'Resolvido'
+  ))
   const selected = selectedId === null
     ? standaloneConversation
-    : allConversations.find((conversation) => conversation.id === selectedId)
+    : selectedConversation
       || standaloneConversation
-      || allConversations[0]
+      || allConversations.find((conversation) => conversation.status === 'Em atendimento')
   const contact = allContacts.find((item) => (
     normalizePhone(item.phone) === normalizePhone(selected?.phone)
   )) || allContacts.find((item) => item.name === selected?.name)
@@ -151,6 +156,53 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     return matchesSearch && conversation.status === activeFilter?.status
   }), [allConversations, filter, search])
 
+  function playIncomingMessageTone() {
+    const audioContext = messageAudioContextRef.current
+    if (!audioContext || audioContext.state !== 'running') return
+
+    const startAt = audioContext.currentTime
+    ;[880, 1174].forEach((frequency, index) => {
+      const toneStart = startAt + index * 0.17
+      const oscillator = audioContext.createOscillator()
+      const volume = audioContext.createGain()
+      oscillator.type = 'sine'
+      oscillator.frequency.value = frequency
+      volume.gain.setValueAtTime(0.0001, toneStart)
+      volume.gain.exponentialRampToValueAtTime(0.16, toneStart + 0.015)
+      volume.gain.exponentialRampToValueAtTime(0.0001, toneStart + 0.14)
+      oscillator.connect(volume)
+      volume.connect(audioContext.destination)
+      oscillator.start(toneStart)
+      oscillator.stop(toneStart + 0.15)
+    })
+  }
+
+  useEffect(() => {
+    if (!window.AudioContext) return undefined
+
+    const unlockAudio = () => {
+      if (messageAudioContextRef.current) return
+      const audioContext = new window.AudioContext()
+      messageAudioContextRef.current = audioContext
+      audioContext.resume().catch((error) => {
+        console.error('Não foi possível habilitar o aviso sonoro de novas mensagens.', error)
+      })
+    }
+
+    window.addEventListener('pointerdown', unlockAudio, { once: true })
+    window.addEventListener('keydown', unlockAudio, { once: true })
+    return () => {
+      window.removeEventListener('pointerdown', unlockAudio)
+      window.removeEventListener('keydown', unlockAudio)
+      const audioContext = messageAudioContextRef.current
+      if (audioContext && audioContext.state !== 'closed') {
+        audioContext.close().catch((error) => {
+          console.error('Não foi possível encerrar o áudio de notificações.', error)
+        })
+      }
+    }
+  }, [])
+
   useEffect(() => {
     let active = true
     let pending = false
@@ -169,6 +221,22 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       try {
         const snapshot = await fetchTestInbox()
         if (active) {
+          const incomingMessageKeys = Object.entries(snapshot.messagesByPhone || {}).flatMap(([phone, messages]) => (
+            messages.flatMap((item, index) => item.from === 'customer'
+              ? [`${phone}:${item.id ?? `${item.date || ''}-${item.time || ''}-${item.text || ''}-${index}`}`]
+              : [])
+          ))
+          const seenMessages = seenIncomingMessagesRef.current
+          const hasNewIncomingMessage = seenMessages !== null
+            && incomingMessageKeys.some((key) => !seenMessages.has(key))
+          if (hasNewIncomingMessage) playIncomingMessageTone()
+
+          const nextSeenMessages = seenMessages || new Set()
+          incomingMessageKeys.forEach((key) => nextSeenMessages.add(key))
+          while (nextSeenMessages.size > 5000) {
+            nextSeenMessages.delete(nextSeenMessages.values().next().value)
+          }
+          seenIncomingMessagesRef.current = nextSeenMessages
           setTestInbox(snapshot)
           setConnectionError('')
         }
