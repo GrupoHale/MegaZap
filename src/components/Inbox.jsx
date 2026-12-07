@@ -168,7 +168,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     return matchesSearch && conversation.status === activeFilter?.status
   }), [allConversations, filter, search])
 
-  function playIncomingMessageTone() {
+  function playTonePattern({ repetitions, interval, duration, volume: volumeLevel }) {
     try {
       const audioContext = messageAudioContextRef.current
         || (window.AudioContext ? new window.AudioContext() : null)
@@ -178,31 +178,39 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       const playTones = () => {
         if (audioContext.state !== 'running') return
         const startAt = audioContext.currentTime
-        ;[880, 1174].forEach((frequency, index) => {
-          const toneStart = startAt + index * 0.17
+        for (let index = 0; index < repetitions; index += 1) {
+          const toneStart = startAt + index * interval
           const oscillator = audioContext.createOscillator()
-          const volume = audioContext.createGain()
+          const gain = audioContext.createGain()
           oscillator.type = 'sine'
-          oscillator.frequency.value = frequency
-          volume.gain.setValueAtTime(0.0001, toneStart)
-          volume.gain.exponentialRampToValueAtTime(0.16, toneStart + 0.015)
-          volume.gain.exponentialRampToValueAtTime(0.0001, toneStart + 0.14)
-          oscillator.connect(volume)
-          volume.connect(audioContext.destination)
+          oscillator.frequency.value = index % 2 === 0 ? 880 : 1174
+          gain.gain.setValueAtTime(0.0001, toneStart)
+          gain.gain.exponentialRampToValueAtTime(volumeLevel, toneStart + 0.015)
+          gain.gain.exponentialRampToValueAtTime(0.0001, toneStart + duration)
+          oscillator.connect(gain)
+          gain.connect(audioContext.destination)
           oscillator.start(toneStart)
-          oscillator.stop(toneStart + 0.15)
-        })
+          oscillator.stop(toneStart + duration + 0.01)
+        }
       }
 
       if (audioContext.state === 'running') playTones()
       else if (audioContext.state === 'suspended') {
         audioContext.resume().then(playTones).catch((error) => {
-          console.error('Não foi possível reproduzir o aviso sonoro de novas mensagens.', error)
+          console.error('Não foi possível reproduzir o aviso sonoro.', error)
         })
       }
     } catch (error) {
-      console.error('Não foi possível reproduzir o aviso sonoro de novas mensagens.', error)
+      console.error('Não foi possível reproduzir o aviso sonoro.', error)
     }
+  }
+
+  function playIncomingMessageTone() {
+    playTonePattern({ repetitions: 2, interval: 0.17, duration: 0.14, volume: 0.16 })
+  }
+
+  function playWaitingQueueAlert() {
+    playTonePattern({ repetitions: 9, interval: 0.35, duration: 0.2, volume: 0.45 })
   }
 
   useEffect(() => {
@@ -281,7 +289,8 @@ export default function Inbox({ conversations, contacts, companies = [], departm
           const hasNewActiveMessage = newIncomingMessages.some(({ phone }) => (
             currentConversationStatuses.get(phone) === 'Em atendimento'
           ))
-          if (hasNewWaitingConversation || hasNewActiveMessage) playIncomingMessageTone()
+          if (hasNewWaitingConversation) playWaitingQueueAlert()
+          else if (hasNewActiveMessage) playIncomingMessageTone()
 
           const nextSeenMessages = seenMessages || new Set()
           incomingMessages.forEach(({ key }) => nextSeenMessages.add(key))
