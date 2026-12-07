@@ -67,7 +67,6 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const [previewOnly, setPreviewOnly] = useState(false)
   const [templateReplyCheckpoint, setTemplateReplyCheckpoint] = useState(null)
   const messagesAreaRef = useRef(null)
-  const lastInboxSnapshotRef = useRef(null)
 
   useEffect(() => {
     if (!initialContact) return
@@ -121,9 +120,14 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       .map((department) => String(department.id))).map(String))
     return mergedConversations.filter((conversation) => allowedDepartmentIds.has(String(conversation.departmentId)))
   }, [currentOperator, departments, mergedConversations])
-  const selected = allConversations.find((conversation) => conversation.id === selectedId)
-    || (standaloneContact ? { ...standaloneContact, id: `contact-${standaloneContact.id || normalizePhone(standaloneContact.phone)}`, status: 'Resolvido', queue: '', preview: '' } : null)
-    || allConversations[0]
+  const standaloneConversation = standaloneContact
+    ? { ...standaloneContact, id: `contact-${standaloneContact.id || normalizePhone(standaloneContact.phone)}`, status: 'Resolvido', queue: '', preview: '' }
+    : null
+  const selected = selectedId === null
+    ? standaloneConversation
+    : allConversations.find((conversation) => conversation.id === selectedId)
+      || standaloneConversation
+      || allConversations[0]
   const contact = allContacts.find((item) => (
     normalizePhone(item.phone) === normalizePhone(selected?.phone)
   )) || allContacts.find((item) => item.name === selected?.name)
@@ -165,22 +169,6 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       try {
         const snapshot = await fetchTestInbox()
         if (active) {
-          const previousSnapshot = lastInboxSnapshotRef.current
-          const previousMessageIds = new Set(
-            Object.values(previousSnapshot?.messagesByPhone || {}).flat().map((item) => item.id),
-          )
-          const incomingConversation = [...(snapshot.conversations || [])].reverse().find((conversation) => {
-            if (!previousSnapshot || conversation.status !== 'Aguardando') return false
-            const phone = normalizePhone(conversation.phone)
-            return (snapshot.messagesByPhone?.[phone] || []).some((item) => (
-              item.from === 'customer' && !previousMessageIds.has(item.id)
-            ))
-          })
-          if (incomingConversation) {
-            setFilter('Fila de espera')
-            setSelectedId(incomingConversation.id)
-          }
-          lastInboxSnapshotRef.current = snapshot
           setTestInbox(snapshot)
           setConnectionError('')
         }
@@ -400,22 +388,9 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       assignedOperator: null,
     }).then((snapshot) => setTestInbox(snapshot)).catch((error) => setSendError(error.message))
     setSearch('')
-    const nextInProgress = allConversations.find((conversation) => (
-      conversation.id !== selected.id && conversation.status === 'Em atendimento'
-    ))
-    if (nextInProgress) {
-      setFilter('Em andamento')
-      setSelectedId(nextInProgress.id)
-      return
-    }
-
-    const nextWaiting = allConversations.find((conversation) => (
-      conversation.id !== selected.id && conversation.status === 'Aguardando'
-    ))
-    if (nextWaiting) {
-      setFilter('Fila de espera')
-      setSelectedId(nextWaiting.id)
-    }
+    setSelectedId(null)
+    setStandaloneContact(null)
+    setMobileChatOpen(false)
   }
 
   async function startCurrentConversation() {
