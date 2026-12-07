@@ -1,5 +1,5 @@
 import {
-  addMessage, errorResponse, getGupshupMode, getOrCreateConversation, getState, json,
+  addMessage, errorResponse, getGupshupMode, getOrCreateConversation, getState, json, notifyInboxSubscribers,
   normalizePhone, readPayload, RequestError, saveState, sendTemplateToGupshup,
 } from '../_lib/inbox.js'
 
@@ -35,11 +35,12 @@ export async function onRequestPost({ request, env }) {
 
     const state = await getState(env)
     const conversation = getOrCreateConversation(state, phone, name, 'agent')
-    conversation.status = 'Aguardando'
-    conversation.assignedOperator = null
+    conversation.status = 'Em atendimento'
+    conversation.assignedOperator = conversation.assignedOperator || 'Ana Carolina'
     conversation.online = true
     const message = addMessage(state, phone, 'agent', previewText)
     await saveState(env, state)
+    await notifyInboxSubscribers(env)
 
     return json({
       mode,

@@ -133,14 +133,13 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const customerWindowOpen = isWithinCustomerWindow(chatMessages)
   const latestIncomingMessageId = [...chatMessages].reverse().find((item) => item.from === 'customer')?.id
   const awaitingTemplateReply = templateReplyCheckpoint?.phone === selectedPhone
-    && templateReplyCheckpoint.messageId === latestIncomingMessageId
+    && (templateReplyCheckpoint.messageId ?? null) === (latestIncomingMessageId ?? null)
   const canReply = selected?.status !== 'Resolvido'
     && !previewOnly
     && !awaitingTemplateReply
     && (customerWindowOpen || selected?.status === 'Em atendimento')
   const canTransfer = selected?.status !== 'Resolvido'
   const hasOperatorSent = chatMessages.some((item) => item.from === 'agent')
-  const showTemplateStart = previewOnly && !awaitingTemplateReply && Boolean(contact)
   const filtered = useMemo(() => allConversations.filter((conversation) => {
     const matchesSearch = `${conversation.name} ${conversation.preview}`.toLowerCase().includes(search.toLowerCase())
     const activeFilter = conversationFilters.find((item) => item.label === filter)
@@ -170,10 +169,10 @@ export default function Inbox({ conversations, contacts, companies = [], departm
             Object.values(previousSnapshot?.messagesByPhone || {}).flat().map((item) => item.id),
           )
           const incomingConversation = [...(snapshot.conversations || [])].reverse().find((conversation) => {
-            if (conversation.status !== 'Aguardando') return false
+            if (!previousSnapshot || conversation.status !== 'Aguardando') return false
             const phone = normalizePhone(conversation.phone)
             return (snapshot.messagesByPhone?.[phone] || []).some((item) => (
-              item.from === 'customer' && (!previousSnapshot || !previousMessageIds.has(item.id))
+              item.from === 'customer' && !previousMessageIds.has(item.id)
             ))
           })
           if (incomingConversation) {
@@ -419,7 +418,11 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   }
 
   async function startCurrentConversation() {
-    if (!selected || !selectedPhone || sending) return
+    if (!selected || sending) return
+    if (!selectedPhone) {
+      setSendError('Este contato não possui um telefone válido para iniciar o atendimento.')
+      return
+    }
     const operatorName = currentOperator?.name || 'João Vitor'
     const greeting = `Olá! Meu nome é ${operatorName}.\nA partir de agora, estou responsável pelo seu atendimento. 👩🏻‍💻`
     setSending(true)
@@ -432,16 +435,19 @@ export default function Inbox({ conversations, contacts, companies = [], departm
         status: 'Em atendimento',
         assignedOperator: operatorName,
       })
+      const conversation = snapshot.conversations.find((item) => normalizePhone(item.phone) === selectedPhone)
       setConversationOverrides((current) => ({
         ...current,
-        [selected.id]: {
-          ...current[selected.id],
+        [conversation?.id || selected.id]: {
+          ...current[conversation?.id || selected.id],
           status: 'Em atendimento',
           assignedOperator: operatorName,
         },
       }))
       onStartConversation(selected.id, currentOperator)
       setPreviewOnly(false)
+      setStandaloneContact(null)
+      if (conversation) setSelectedId(conversation.id)
       setTestInbox(snapshot)
       setSendFeedback('Atendimento iniciado e mensagem de apresentação enviada.')
       setFilter('Em andamento')
@@ -453,7 +459,6 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   }
 
   function requestStartConversation() {
-    if (previewOnly) return
     startCurrentConversation()
   }
 
@@ -509,7 +514,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
                 <button className="icon-button" title="Agendar serviço para este contato" aria-label="Agendar serviço para este contato" onClick={() => { setShowDetails(false); setAppointmentOpen(true) }}><Icon name="calendar" size={18} /></button>
                 <button className="icon-button" title="Ver dados do contato" onClick={() => setShowDetails((value) => !value)}><Icon name="users" size={18} /></button>
                 <button className="icon-button" aria-label="Mais opções"><Icon name="more" size={19} /></button>
-                {selected.status !== 'Em atendimento' && !hasOperatorSent && !previewOnly && <button className="icon-button start-service-button" title="Iniciar atendimento" aria-label="Iniciar atendimento" onClick={requestStartConversation} disabled={sending}><Icon name="play" size={18} /></button>}
+                {(previewOnly || (selected.status !== 'Em atendimento' && !hasOperatorSent)) && <button className="icon-button start-service-button" title="Iniciar atendimento" aria-label="Iniciar atendimento" onClick={requestStartConversation} disabled={sending}><Icon name="play" size={18} /></button>}
                 {canReply && selected.status === 'Em atendimento' && <><span className="chat-action-divider" aria-hidden="true" /><button className="icon-button end-service-button" title="Encerrar atendimento" aria-label="Encerrar atendimento" onClick={() => setConfirmEndOpen(true)}><Icon name="check" size={18} /></button></>}
               </div>
             </div>
@@ -540,17 +545,15 @@ export default function Inbox({ conversations, contacts, companies = [], departm
             <div className="composer-toolbar">
               <button type="button" className="toolbar-button" title="Anexar arquivo"><Icon name="paperclip" size={18} /></button>
               <button type="button" className="toolbar-button" title="Mensagens rápidas" onClick={() => onNavigate('quickReplies')}><Icon name="sparkle" size={18} /></button>
-              {selected?.status === 'Em atendimento' && !hasOperatorSent && contact && <button type="button" className="toolbar-button" title="Enviar template" aria-label="Enviar template" onClick={() => setStartChatContact(contact)}><Icon name="file" size={18} /></button>}
+              {!previewOnly && selected?.status === 'Em atendimento' && !hasOperatorSent && contact && <button type="button" className="toolbar-button" title="Enviar template" aria-label="Enviar template" onClick={() => setStartChatContact(contact)}><Icon name="file" size={18} /></button>}
               <span className="reply-mode" title={connectionError || 'Mensagens de teste ficam em memória enquanto o servidor estiver ativo.'}>
                 <span />{connectionError ? 'Servidor desconectado' : ['sandbox', 'production'].includes(testInbox.mode) ? `Gupshup ${testInbox.mode === 'production' ? 'produção' : 'sandbox'}` : 'Simulação local'}
               </span>
               <button type="button" className="toolbar-button more-compose" aria-label="Mais opções"><Icon name="more" size={18} /></button>
             </div>
-            <div className={`composer-input ${showTemplateStart ? 'template-composer-input' : ''}`}>
-              {showTemplateStart ? <button type="button" className="primary-button" onClick={() => setStartChatContact(contact)}>Enviar template</button> : <>
-                <textarea value={message} onChange={(event) => { setMessage(event.target.value); setSendError(''); setSendFeedback('') }} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendMessage(event) } }} placeholder={!selected ? 'Aguardando uma conversa' : previewOnly || awaitingTemplateReply ? 'Aguardando resposta do contato para liberar o chat' : canReply ? 'Digite sua mensagem...' : selected?.status === 'Resolvido' ? 'Atendimento encerrado' : 'Aguardando resposta do contato para liberar o chat'} rows="1" disabled={!selected || !canReply || sending} />
-                <button className="send-button" type="submit" disabled={!message.trim() || !selectedPhone || !canReply || sending} aria-label="Enviar mensagem"><Icon name="send" size={17} /></button>
-              </>}
+            <div className="composer-input">
+              <textarea value={message} onChange={(event) => { setMessage(event.target.value); setSendError(''); setSendFeedback('') }} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendMessage(event) } }} placeholder={!selected ? 'Aguardando uma conversa' : previewOnly || awaitingTemplateReply ? 'Aguardando início ou resposta do contato' : canReply ? 'Digite sua mensagem...' : selected?.status === 'Resolvido' ? 'Atendimento encerrado' : 'Aguardando resposta do contato para liberar o chat'} rows="1" disabled={!selected || !canReply || sending} />
+              <button className="send-button" type="submit" disabled={!message.trim() || !selectedPhone || !canReply || sending} aria-label="Enviar mensagem"><Icon name="send" size={17} /></button>
             </div>
             <div className={`composer-hint ${sendError || connectionError ? 'error' : sendFeedback ? 'success' : ''}`} role={sendError || connectionError ? 'alert' : 'status'}>
               {sendError || connectionError || sendFeedback || <>Pressione <kbd>Enter</kbd> para enviar · <kbd>Shift + Enter</kbd> para nova linha</>}
@@ -640,6 +643,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
                       setStandaloneContact(item)
                       setPreviewOnly(true)
                       setSelectedId(null)
+                      setMobileChatOpen(true)
                       setStartChatContact(null)
                     }
                     setContactPickerOpen(false)
@@ -670,7 +674,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
               .find((item) => item.from === 'customer')
             const conversation = snapshot.conversations.find((item) => normalizePhone(item.phone) === phone)
             setStartChatContact(null)
-            setFilter('Fila de espera')
+            setFilter('Em andamento')
             setSendFeedback('Template enviado. O chat será liberado quando o contato responder.')
             setTestInbox(snapshot)
             setTemplateReplyCheckpoint({ phone, messageId: latestIncoming?.id ?? null })

@@ -473,9 +473,10 @@ async function handleOutgoingTemplate(request, response) {
   }
 
   const conversation = getOrCreateConversation(phone, name, 'agent')
-  conversation.status = 'Aguardando'
-  conversation.assignedOperator = null
+  conversation.status = 'Em atendimento'
+  conversation.assignedOperator = conversation.assignedOperator || 'Ana Carolina'
   const message = addMessage(phone, 'agent', previewText)
+  publishInboxUpdate()
   sendJson(response, 201, { ...getInboxSnapshot(), message, delivery: gupshupMode })
 }
 
