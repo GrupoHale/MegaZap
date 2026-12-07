@@ -429,7 +429,9 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     setSendError('')
     setSendFeedback('')
     try {
-      await sendTestMessage({ destination: selectedPhone, name: selected.name, text: greeting })
+      if (!previewOnly) {
+        await sendTestMessage({ destination: selectedPhone, name: selected.name, text: greeting })
+      }
       const snapshot = await updateConversationStatus({
         destination: selected.phone,
         status: 'Em atendimento',
@@ -449,7 +451,9 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       setStandaloneContact(null)
       if (conversation) setSelectedId(conversation.id)
       setTestInbox(snapshot)
-      setSendFeedback('Atendimento iniciado e mensagem de apresentação enviada.')
+      setSendFeedback(previewOnly
+        ? 'Atendimento iniciado.'
+        : 'Atendimento iniciado e mensagem de apresentação enviada.')
       setFilter('Em andamento')
     } catch (error) {
       setSendError(`Não foi possível iniciar o atendimento: ${error.message}`)
