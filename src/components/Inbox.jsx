@@ -143,8 +143,8 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const selected = selectedId === null
     ? standaloneConversation
     : selectedConversation
-      || standaloneConversation
-      || allConversations.find((conversation) => conversation.status === 'Em atendimento')
+    || standaloneConversation
+    || allConversations.find((conversation) => conversation.status === 'Em atendimento')
   const contact = allContacts.find((item) => (
     normalizePhone(item.phone) === normalizePhone(selected?.phone)
   )) || allContacts.find((item) => item.name === selected?.name)
@@ -557,18 +557,20 @@ export default function Inbox({ conversations, contacts, companies = [], departm
         assignedOperator: operatorName,
       })
       const conversation = snapshot.conversations.find((item) => normalizePhone(item.phone) === selectedPhone)
+      const currentConversation = allConversations.find((item) => normalizePhone(item.phone) === selectedPhone)
+      const conversationId = currentConversation?.id || conversation?.id || selected.id
       setConversationOverrides((current) => ({
         ...current,
-        [conversation?.id || selected.id]: {
-          ...current[conversation?.id || selected.id],
+        [conversationId]: {
+          ...current[conversationId],
           status: 'Em atendimento',
           assignedOperator: operatorName,
         },
       }))
-      onStartConversation(selected.id, currentOperator)
+      onStartConversation(conversationId, currentOperator)
       setPreviewOnly(false)
       setStandaloneContact(null)
-      if (conversation) setSelectedId(conversation.id)
+      setSelectedId(conversationId)
       setTestInbox(snapshot)
       setSendFeedback(previewOnly
         ? 'Atendimento iniciado.'
@@ -641,7 +643,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
                 {canReply && selected.status === 'Em atendimento' && <><span className="chat-action-divider" aria-hidden="true" /><button className="icon-button end-service-button" title="Encerrar atendimento" aria-label="Encerrar atendimento" onClick={() => setConfirmEndOpen(true)}><Icon name="check" size={18} /></button></>}
               </div>
             </div>
-            <div className="chat-context"><span className="context-icon"><Icon name="layers" size={15} /></span><span>Setor: <strong>{selected.departmentName || selected.queue}</strong></span><span className="context-divider" /><span>Fila: <strong>{selected.queue}</strong></span><span className="context-divider" /><span>Responsável: <strong>{selected.assignedOperator === null ? 'Nenhum operador' : selected.assignedOperator || 'João Vitor'}</strong></span></div>
+            <div className="chat-context"><span className="context-icon"><Icon name="layers" size={15} /></span><span>Setor: <strong>{selected.departmentName || selected.queue}</strong></span><span className="context-divider" /><span>Responsável: <strong>{selected.assignedOperator === null ? 'Nenhum operador' : selected.assignedOperator || 'João Vitor'}</strong></span></div>
             <div className="chat-date"><span>Hoje, 25 de novembro</span></div>
             <div className="messages-area" ref={messagesAreaRef}>
               {chatMessages.map((item, index) => {
