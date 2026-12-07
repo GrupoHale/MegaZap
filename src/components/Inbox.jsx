@@ -384,7 +384,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     if (nextConversation) setSelectedId(nextConversation.id)
   }
 
-  const availableContacts = allContacts.filter((item) => (
+  const availableContacts = contacts.filter((item) => (
     `${item.name} ${item.phone || ''}`.toLowerCase().includes(contactSearch.toLowerCase())
   ))
 
