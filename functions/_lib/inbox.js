@@ -45,6 +45,18 @@ export function normalizePhone(value) {
   return digits.length >= 8 && digits.length <= 15 ? digits : null
 }
 
+function phoneMatchKey(value) {
+  const digits = String(value || '').replace(/\D/g, '')
+  return digits.startsWith('55') && (digits.length === 12 || digits.length === 13)
+    ? digits.slice(2)
+    : digits
+}
+
+function samePhone(first, second) {
+  const firstKey = phoneMatchKey(first)
+  return Boolean(firstKey) && firstKey === phoneMatchKey(second)
+}
+
 export function getGupshupMode(env) {
   const configuredMode = String(env.GUPSHUP_MODE || '').trim().toLowerCase()
   if (configuredMode === 'sandbox' || configuredMode === 'production') return configuredMode
@@ -121,9 +133,10 @@ export function addMessage(state, phone, direction, text, providerId = null) {
     date: now.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }),
     time: now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }),
   }
-  state.messagesByPhone[phone] ||= []
-  state.messagesByPhone[phone].push(message)
-  const conversation = state.conversations.find((item) => item.phone === `+${phone}`)
+  const conversation = state.conversations.find((item) => samePhone(item.phone, phone))
+  const messagePhone = normalizePhone(conversation?.phone) || phone
+  state.messagesByPhone[messagePhone] ||= []
+  state.messagesByPhone[messagePhone].push(message)
   conversation.preview = text
   conversation.time = message.time
   conversation.online = true
@@ -133,12 +146,12 @@ export function addMessage(state, phone, direction, text, providerId = null) {
 
 export function getOrCreateConversation(state, phone, name, direction) {
   const contactName = String(name || '').trim().slice(0, 100) || `+${phone}`
-  let conversation = state.conversations.find((item) => item.phone === `+${phone}`)
+  let conversation = state.conversations.find((item) => samePhone(item.phone, phone))
   if (conversation) {
     if (contactName !== `+${phone}`) {
       conversation.name = contactName
       conversation.initials = initials(contactName)
-      const contact = state.contacts.find((item) => item.phone === `+${phone}`)
+      const contact = state.contacts.find((item) => samePhone(item.phone, conversation.phone))
       if (contact) Object.assign(contact, { name: contactName, initials: conversation.initials })
     }
     if (direction === 'customer' && conversation.status === 'Resolvido') {

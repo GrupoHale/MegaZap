@@ -21,6 +21,24 @@ function normalizePhone(phone) {
   return String(phone || '').replace(/\D/g, '')
 }
 
+function phoneMatchKey(phone) {
+  const digits = normalizePhone(phone)
+  return digits.startsWith('55') && (digits.length === 12 || digits.length === 13)
+    ? digits.slice(2)
+    : digits
+}
+
+function samePhone(first, second) {
+  const firstKey = phoneMatchKey(first)
+  return Boolean(firstKey) && firstKey === phoneMatchKey(second)
+}
+
+function getMessagesForPhone(messagesByPhone, phone) {
+  return Object.entries(messagesByPhone || {})
+    .filter(([entryPhone]) => samePhone(entryPhone, phone))
+    .flatMap(([, messages]) => (Array.isArray(messages) ? messages : []))
+}
+
 function getMessagePresentation(message) {
   const text = message.text || ''
   const isGreeting = message.from === 'agent' && text.startsWith('Olá! Meu nome é ')
@@ -84,8 +102,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
 
   useEffect(() => {
     if (!initialContact) return
-    const phone = normalizePhone(initialContact.phone)
-    const conversation = conversations.find((item) => normalizePhone(item.phone) === phone)
+    const conversation = conversations.find((item) => samePhone(item.phone, initialContact.phone))
     setStandaloneContact(initialContact)
     setPreviewOnly(true)
     if (conversation) setSelectedId(conversation.id)
@@ -97,7 +114,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     const merged = [...contacts]
     for (const testContact of testInbox.contacts) {
       const index = merged.findIndex((contactItem) => (
-        normalizePhone(contactItem.phone) === normalizePhone(testContact.phone)
+        samePhone(contactItem.phone, testContact.phone)
       ))
       if (index === -1) merged.unshift(testContact)
       else merged[index] = { ...merged[index], ...testContact, id: merged[index].id }
@@ -106,14 +123,20 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   }, [contacts, testInbox.contacts])
   const mergedConversations = useMemo(() => {
     const contactsByName = new Map(contacts.map((item) => [item.name, item]))
-    const merged = conversations.map((conversation) => ({
-      ...conversation,
-      phone: conversation.phone || contactsByName.get(conversation.name)?.phone,
-    }))
+    const merged = []
+
+    for (const conversation of conversations) {
+      const phone = conversation.phone || contactsByName.get(conversation.name)?.phone
+      const index = phone
+        ? merged.findIndex((item) => samePhone(item.phone, phone))
+        : -1
+      if (index === -1) merged.push({ ...conversation, phone })
+      else merged[index] = { ...merged[index], ...conversation, id: merged[index].id, phone: merged[index].phone || phone }
+    }
 
     for (const testConversation of testInbox.conversations) {
       const index = merged.findIndex((conversation) => (
-        normalizePhone(conversation.phone) === normalizePhone(testConversation.phone)
+        samePhone(conversation.phone, testConversation.phone)
       ))
       if (index === -1) merged.unshift(testConversation)
       else merged[index] = { ...merged[index], ...testConversation, id: merged[index].id }
@@ -148,21 +171,26 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     : selectedConversation
     || standaloneConversation
   const contact = allContacts.find((item) => (
-    normalizePhone(item.phone) === normalizePhone(selected?.phone)
+    samePhone(item.phone, selected?.phone)
   )) || allContacts.find((item) => item.name === selected?.name)
   const contactCompany = companies.find((company) => String(company.id) === String(contact?.companyId))?.name || contact?.company || ''
   const selectedPhone = normalizePhone(selected?.phone || contact?.phone)
-  const chatMessages = selected ? (testInbox.messagesByPhone[normalizePhone(selected.phone)] || []) : []
+  const chatMessages = selected ? getMessagesForPhone(testInbox.messagesByPhone, selected.phone) : []
   const customerWindowOpen = isWithinCustomerWindow(chatMessages)
-  const latestIncomingMessageId = [...chatMessages].reverse().find((item) => item.from === 'customer')?.id
-  const awaitingTemplateReply = templateReplyCheckpoint?.phone === selectedPhone
-    && (templateReplyCheckpoint.messageId ?? null) === (latestIncomingMessageId ?? null)
+  const customerMessages = chatMessages.filter((item) => item.from === 'customer')
+  const latestIncomingMessageId = customerMessages[customerMessages.length - 1]?.id
+  const awaitingTemplateReply = samePhone(templateReplyCheckpoint?.phone, selectedPhone)
+    && (templateReplyCheckpoint.messageCount !== undefined
+      ? templateReplyCheckpoint.messageCount === customerMessages.length
+      : (templateReplyCheckpoint.messageId ?? null) === (latestIncomingMessageId ?? null))
   const hasOperatorSent = chatMessages.some((item) => item.from === 'agent')
   const requiresInitialTemplate = selected?.status === 'Em atendimento'
     && !previewOnly
     && !customerWindowOpen
     && !awaitingTemplateReply
     && !hasOperatorSent
+  const showTemplateAction = requiresInitialTemplate
+    || (awaitingTemplateReply && selected?.status === 'Em atendimento' && !previewOnly)
   const canReply = selected?.status !== 'Resolvido'
     && !previewOnly
     && !selected?.requiresOperatorStart
@@ -564,8 +592,8 @@ export default function Inbox({ conversations, contacts, companies = [], departm
         status: 'Em atendimento',
         assignedOperator: operatorName,
       })
-      const conversation = snapshot.conversations.find((item) => normalizePhone(item.phone) === selectedPhone)
-      const currentConversation = mergedConversations.find((item) => normalizePhone(item.phone) === selectedPhone)
+      const conversation = snapshot.conversations.find((item) => samePhone(item.phone, selectedPhone))
+      const currentConversation = mergedConversations.find((item) => samePhone(item.phone, selectedPhone))
       const conversationId = currentConversation?.id || conversation?.id || selected.id
       setConversationOverrides((current) => ({
         ...current,
@@ -681,9 +709,11 @@ export default function Inbox({ conversations, contacts, companies = [], departm
             {!allConversations.length && <button type="button" className="empty-chat-cta" onClick={() => onNavigate('contacts')}><Icon name="users" size={15} />Ir para contatos</button>}
             {connectionError && <span role="alert">Falha ao carregar a caixa de entrada: {connectionError}</span>}
           </div>}
-          {requiresInitialTemplate ? (
+          {showTemplateAction ? (
             <div className="composer template-required-composer">
-              <p>Envie um template aprovado para iniciar a conversa com este contato.</p>
+              <p>{awaitingTemplateReply
+                ? 'Aguardando a resposta do contato para liberar o chat.'
+                : 'Envie um template aprovado para iniciar a conversa com este contato.'}</p>
               <button
                 type="button"
                 className="primary-button"
@@ -784,7 +814,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
               <div className="inbox-contact-options">
                 {availableContacts.map((item) => (
                   <button type="button" key={item.id ?? item.phone} onClick={() => {
-                    const conversation = allConversations.find((entry) => normalizePhone(entry.phone) === normalizePhone(item.phone))
+                    const conversation = allConversations.find((entry) => samePhone(entry.phone, item.phone))
                     if (conversation) {
                       setStandaloneContact(item)
                       setPreviewOnly(true)
@@ -821,15 +851,19 @@ export default function Inbox({ conversations, contacts, companies = [], departm
           onManageTemplates={() => { setStartChatContact(null); onNavigate('templates') }}
           onSent={(snapshot) => {
             const phone = normalizePhone(startChatContact?.phone)
-            const latestIncoming = [...(snapshot.messagesByPhone?.[phone] || [])]
-              .reverse()
-              .find((item) => item.from === 'customer')
-            const conversation = snapshot.conversations.find((item) => normalizePhone(item.phone) === phone)
+            const customerMessages = getMessagesForPhone(snapshot.messagesByPhone, phone)
+              .filter((item) => item.from === 'customer')
+            const latestIncoming = customerMessages[customerMessages.length - 1]
+            const conversation = snapshot.conversations.find((item) => samePhone(item.phone, phone))
             setStartChatContact(null)
             setFilter('Em andamento')
             setSendFeedback('Template enviado. O chat será liberado quando o contato responder.')
             setTestInbox(snapshot)
-            setTemplateReplyCheckpoint({ phone, messageId: latestIncoming?.id ?? null })
+            setTemplateReplyCheckpoint({
+              phone,
+              messageId: latestIncoming?.id ?? null,
+              messageCount: customerMessages.length,
+            })
             setPreviewOnly(false)
             setStandaloneContact(null)
             if (conversation) setSelectedId(conversation.id)

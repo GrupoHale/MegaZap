@@ -69,6 +69,18 @@ function normalizePhone(value) {
   return digits.length >= 8 && digits.length <= 15 ? digits : null
 }
 
+function phoneMatchKey(value) {
+  const digits = String(value || '').replace(/\D/g, '')
+  return digits.startsWith('55') && (digits.length === 12 || digits.length === 13)
+    ? digits.slice(2)
+    : digits
+}
+
+function samePhone(first, second) {
+  const firstKey = phoneMatchKey(first)
+  return Boolean(firstKey) && firstKey === phoneMatchKey(second)
+}
+
 function initialsFor(name) {
   return name
     .split(/\s+/)
@@ -93,15 +105,20 @@ function getLocalDateTime() {
 }
 
 function getOrCreateConversation(phone, name, direction) {
-  const existing = conversations.get(phone)
+  const existingKey = Array.from(conversations.keys()).find((key) => samePhone(key, phone))
+  const conversationKey = existingKey || phone
+  const existing = conversations.get(conversationKey)
   const contactName = String(name || '').trim().slice(0, 100) || `+${phone}`
 
   if (existing) {
     if (contactName !== `+${phone}`) {
       existing.name = contactName
       existing.initials = initialsFor(contactName)
-      contacts.get(phone).name = contactName
-      contacts.get(phone).initials = existing.initials
+      const contact = contacts.get(conversationKey)
+      if (contact) {
+        contact.name = contactName
+        contact.initials = existing.initials
+      }
     }
 
     if (direction === 'customer' && existing.status === 'Resolvido') {
@@ -161,12 +178,13 @@ function addMessage(phone, direction, text, providerId = null) {
     date,
     time,
   }
-  const messages = messagesByPhone.get(phone) || []
+  const conversationKey = Array.from(conversations.keys()).find((key) => samePhone(key, phone)) || phone
+  const messages = messagesByPhone.get(conversationKey) || []
 
   messages.push(message)
-  messagesByPhone.set(phone, messages)
+  messagesByPhone.set(conversationKey, messages)
 
-  const conversation = conversations.get(phone)
+  const conversation = conversations.get(conversationKey)
   conversation.preview = text
   conversation.time = time
   conversation.online = true
