@@ -69,6 +69,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const messagesAreaRef = useRef(null)
   const messageAudioContextRef = useRef(null)
   const seenIncomingMessagesRef = useRef(null)
+  const previousConversationStatusesRef = useRef(null)
 
   useEffect(() => {
     if (!initialContact) return
@@ -221,22 +222,40 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       try {
         const snapshot = await fetchTestInbox()
         if (active) {
-          const incomingMessageKeys = Object.entries(snapshot.messagesByPhone || {}).flatMap(([phone, messages]) => (
-            messages.flatMap((item, index) => item.from === 'customer'
-              ? [`${phone}:${item.id ?? `${item.date || ''}-${item.time || ''}-${item.text || ''}-${index}`}`]
+          const currentConversationStatuses = new Map((snapshot.conversations || []).map((conversation) => [
+            normalizePhone(conversation.phone) || String(conversation.id),
+            conversation.status,
+          ]))
+          const previousConversationStatuses = previousConversationStatusesRef.current
+          const hasNewWaitingConversation = previousConversationStatuses !== null
+            && (snapshot.conversations || []).some((conversation) => (
+              conversation.status === 'Aguardando'
+              && previousConversationStatuses.get(normalizePhone(conversation.phone) || String(conversation.id)) !== 'Aguardando'
+            ))
+          const incomingMessages = Object.entries(snapshot.messagesByPhone || {}).flatMap(([phone, messages]) => (
+            (Array.isArray(messages) ? messages : []).flatMap((item, index) => item.from === 'customer'
+              ? [{
+                phone: normalizePhone(phone),
+                key: `${phone}:${item.id ?? `${item.date || ''}-${item.time || ''}-${item.text || ''}-${index}`}`,
+              }]
               : [])
           ))
           const seenMessages = seenIncomingMessagesRef.current
-          const hasNewIncomingMessage = seenMessages !== null
-            && incomingMessageKeys.some((key) => !seenMessages.has(key))
-          if (hasNewIncomingMessage) playIncomingMessageTone()
+          const newIncomingMessages = seenMessages === null
+            ? []
+            : incomingMessages.filter(({ key }) => !seenMessages.has(key))
+          const hasNewActiveMessage = newIncomingMessages.some(({ phone }) => (
+            currentConversationStatuses.get(phone) === 'Em atendimento'
+          ))
+          if (hasNewWaitingConversation || hasNewActiveMessage) playIncomingMessageTone()
 
           const nextSeenMessages = seenMessages || new Set()
-          incomingMessageKeys.forEach((key) => nextSeenMessages.add(key))
+          incomingMessages.forEach(({ key }) => nextSeenMessages.add(key))
           while (nextSeenMessages.size > 5000) {
             nextSeenMessages.delete(nextSeenMessages.values().next().value)
           }
           seenIncomingMessagesRef.current = nextSeenMessages
+          previousConversationStatusesRef.current = currentConversationStatuses
           setTestInbox(snapshot)
           setConnectionError('')
         }
@@ -572,7 +591,11 @@ export default function Inbox({ conversations, contacts, companies = [], departm
               {chatMessages.map((item, index) => (
                 <div key={`${selected.id}-${index}`} className={`message-row ${item.from === 'agent' ? 'outgoing' : 'incoming'}`}>
                   {item.from === 'customer' && <Avatar initials={selected.initials} color={selected.color} size="tiny" />}
-                  <div className="message-bubble"><p>{item.text}</p><span>{item.time} {item.from === 'agent' && <Icon name="check" size={13} />}</span></div>
+                  <div className="message-bubble">
+                    {item.from === 'agent' && <strong className="message-operator">João Vitor:</strong>}
+                    <p>{item.text}</p>
+                    <span>{item.time} {item.from === 'agent' && <Icon name="check" size={13} />}</span>
+                  </div>
                 </div>
               ))}
             </div>
