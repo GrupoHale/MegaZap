@@ -1,6 +1,8 @@
 import { onRequestGet as getInbox } from './functions/api/inbox.js'
 import { onRequestPost as postMessage } from './functions/api/messages.js'
 import { onRequestPost as postTemplateMessage } from './functions/api/template-messages.js'
+import { onRequestPost as postConversationStatus } from './functions/api/conversation-status.js'
+import { onRequestGet as getTemplates } from './functions/api/templates.js'
 import {
   onRequestGet as getWebhookStatus,
   onRequestPost as receiveWebhook,
@@ -95,6 +97,14 @@ export default {
 
     if (pathname === '/api/template-messages' && request.method === 'POST') {
       return postTemplateMessage(context)
+    }
+
+    if (pathname === '/api/templates' && request.method === 'GET') {
+      return getTemplates(context)
+    }
+
+    if (pathname === '/api/conversation/status' && request.method === 'POST') {
+      return postConversationStatus(context)
     }
 
     return env.ASSETS.fetch(request)

@@ -8,7 +8,7 @@ import StartChatModal from './StartChatModal.jsx'
 import TransferModal from './TransferModal.jsx'
 import AppointmentForm from './AppointmentForm.jsx'
 import ScheduleNextContactModal from './ScheduleNextContactModal.jsx'
-import { fetchTestInbox, sendTestMessage } from '../services/gupshupTest.js'
+import { fetchTestInbox, sendTestMessage, updateConversationStatus } from '../services/gupshupTest.js'
 import { defaultServices, defaultTechnicians, readAgendaData, saveAgendaData } from '../services/agendaStore.js'
 
 const statusClass = { Aguardando: 'waiting', 'Em atendimento': 'in-progress', Resolvido: 'resolved' }
@@ -385,6 +385,11 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       [selected.id]: { ...current[selected.id], status: 'Resolvido' },
     }))
     onEndConversation(selected.id)
+    updateConversationStatus({
+      destination: selected.phone,
+      status: 'Resolvido',
+      assignedOperator: null,
+    }).then((snapshot) => setTestInbox(snapshot)).catch((error) => setSendError(error.message))
     setSearch('')
     const nextInProgress = allConversations.find((conversation) => (
       conversation.id !== selected.id && conversation.status === 'Em atendimento'
@@ -422,6 +427,11 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     setPreviewOnly(false)
     setStartRequestedFor(null)
     onStartConversation(selected.id, currentOperator)
+    updateConversationStatus({
+      destination: selected.phone,
+      status: 'Em atendimento',
+      assignedOperator: currentOperator?.name || 'João Vitor',
+    }).then((snapshot) => setTestInbox(snapshot)).catch((error) => setSendError(error.message))
     setFilter('Em andamento')
   }
 

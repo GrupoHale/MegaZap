@@ -113,8 +113,10 @@ function getOrCreateConversation(phone, name, direction) {
       existing.queue = 'Suporte'
       existing.departmentId = '2'
       existing.departmentName = 'Suporte'
-      existing.status = 'Aguardando'
-      existing.assignedOperator = null
+      if (existing.status === 'Resolvido') {
+        existing.status = 'Aguardando'
+        existing.assignedOperator = null
+      }
     }
 
     return existing
@@ -332,6 +334,69 @@ async function sendTemplateToGupshup(phone, templateId, params, postbackTexts = 
   }
 }
 
+function normalizeGupshupTemplate(template, index) {
+  const components = Array.isArray(template.components) ? template.components : []
+  const bodyComponent = components.find((component) => String(component.type || '').toUpperCase() === 'BODY')
+  const message = bodyComponent?.text
+    || template.text
+    || template.message
+    || template.body
+    || template.content
+    || ''
+  const rawStatus = String(template.status || template.templateStatus || '').toUpperCase()
+  const rawLanguage = String(template.languageCode || template.language || '').replace('_', '-')
+  const name = template.elementName || template.templateName || template.name || `Template ${index + 1}`
+  const gupshupId = template.id || template.templateId || template.elementName || name
+
+  return {
+    id: gupshupId || `gupshup-template-${index + 1}`,
+    name,
+    gupshupId,
+    category: String(template.category || 'UTILITY').toUpperCase(),
+    language: rawLanguage.toLowerCase() === 'pt-br'
+      ? 'Português (BR)'
+      : rawLanguage || 'Português (BR)',
+    status: ['APPROVED', 'APROVADO'].includes(rawStatus) ? 'Aprovado' : 'Rascunho',
+    message,
+  }
+}
+
+async function fetchGupshupTemplates() {
+  if (!process.env.GUPSHUP_API_KEY?.trim()) {
+    throw new RequestError(503, 'Configure GUPSHUP_API_KEY para consultar os templates da Gupshup.')
+  }
+
+  let response
+  try {
+    response = await fetch('https://api.gupshup.io/wa/app/bf00ce26-a6aa-4b5a-96d3-7c70be307dba/template', {
+      method: 'GET',
+      headers: {
+        apikey: process.env.GUPSHUP_API_KEY,
+        accept: 'application/json',
+      },
+    })
+  } catch {
+    throw new RequestError(502, 'Não foi possível consultar os templates na Gupshup.')
+  }
+
+  const responseBody = await response.text()
+  let result
+  try { result = JSON.parse(responseBody) } catch { result = null }
+  if (!response.ok) {
+    const detail = String(result?.message || result?.error || responseBody || '').trim().slice(0, 400)
+    throw new RequestError(response.status, `A Gupshup rejeitou a consulta${detail ? `: ${detail}` : '.'}`)
+  }
+
+  const rawTemplates = Array.isArray(result)
+    ? result
+    : result?.templates
+      || result?.data?.templates
+      || result?.data
+      || []
+  if (!Array.isArray(rawTemplates)) throw new RequestError(502, 'A Gupshup retornou uma lista de templates inválida.')
+  return rawTemplates.map(normalizeGupshupTemplate)
+}
+
 async function handleWebhook(request, response) {
   requireJsonContentType(request)
   const event = await readJsonBody(request)
@@ -412,6 +477,28 @@ async function handleOutgoingTemplate(request, response) {
   sendJson(response, 201, { ...getInboxSnapshot(), message, delivery: gupshupMode })
 }
 
+async function handleConversationStatus(request, response) {
+  requireJsonContentType(request)
+  const payload = await readJsonBody(request)
+  const phone = normalizePhone(payload.destination ?? payload.phone)
+  const status = typeof payload.status === 'string' ? payload.status.trim() : ''
+
+  if (!phone) throw new RequestError(400, 'Informe um telefone válido.')
+  if (!['Aguardando', 'Em atendimento', 'Resolvido'].includes(status)) {
+    throw new RequestError(400, 'Status de conversa inválido.')
+  }
+
+  const conversation = getOrCreateConversation(phone, payload.name, 'agent')
+  conversation.status = status
+  conversation.assignedOperator = status === 'Em atendimento'
+    ? (typeof payload.assignedOperator === 'string' && payload.assignedOperator.trim()
+      ? payload.assignedOperator.trim()
+      : 'Ana Carolina')
+    : null
+  publishInboxUpdate()
+  sendJson(response, 200, getInboxSnapshot())
+}
+
 async function handleRequest(request, response) {
   const path = new URL(request.url, 'http://localhost').pathname
 
@@ -425,6 +512,11 @@ async function handleRequest(request, response) {
     return
   }
 
+  if (request.method === 'GET' && path === '/api/templates') {
+    sendJson(response, 200, { templates: await fetchGupshupTemplates() })
+    return
+  }
+
   if (request.method === 'POST' && path === '/api/messages') {
     await handleOutgoingMessage(request, response)
     return
@@ -432,6 +524,11 @@ async function handleRequest(request, response) {
 
   if (request.method === 'POST' && path === '/api/template-messages') {
     await handleOutgoingTemplate(request, response)
+    return
+  }
+
+  if (request.method === 'POST' && path === '/api/conversation/status') {
+    await handleConversationStatus(request, response)
     return
   }
 

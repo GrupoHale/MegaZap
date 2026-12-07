@@ -40,6 +40,18 @@ export function sendTemplateMessage({ destination, name, templateId, params, pre
   })
 }
 
+export function updateConversationStatus({ destination, status, assignedOperator }) {
+  return requestJson('/api/conversation/status', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ destination, status, assignedOperator }),
+  })
+}
+
+export function fetchGupshupTemplates() {
+  return requestJson('/api/templates')
+}
+
 export function setChatAiStatus({ destination, enabled }) {
   return requestJson('/api/ai/status', {
     method: 'POST',

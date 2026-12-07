@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Sidebar from './components/Sidebar.jsx'
 import PageHeader from './components/PageHeader.jsx'
 import Inbox from './components/Inbox.jsx'
@@ -12,7 +12,7 @@ import CRM from './components/CRM.jsx'
 import Agenda from './components/Agenda.jsx'
 import Routine from './components/Routine.jsx'
 import { initialData } from './data/initialData.js'
-import { fetchTestInbox } from './services/gupshupTest.js'
+import { fetchGupshupTemplates, fetchTestInbox } from './services/gupshupTest.js'
 
 import './App.css'
 import './clean-theme.css'
@@ -59,6 +59,21 @@ function App() {
 
   const config = pageConfig[activePage]
   const currentOperator = data.operators.find((operator) => operator.name === 'João Vitor') || null
+
+  useEffect(() => {
+    let active = true
+    fetchGupshupTemplates()
+      .then((result) => {
+        if (active && Array.isArray(result.templates)) setData((current) => ({
+          ...current,
+          templates: result.templates,
+        }))
+      })
+      .catch(() => {
+        // Keep the locally configured templates when Gupshup is unavailable.
+      })
+    return () => { active = false }
+  }, [])
 
   function toggleTheme() {
     const next = theme === 'dark' ? 'light' : 'dark'

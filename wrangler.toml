@@ -5,8 +5,8 @@ keep_vars = true
 
 [vars]
 GUPSHUP_MODE = "production"
-GUPSHUP_SOURCE = "15558829501"
-GUPSHUP_APP_NAME = "suportemega"
+GUPSHUP_SOURCE = "558592130299"
+GUPSHUP_APP_NAME = "devmega"
 
 [[kv_namespaces]]
 binding = "MEGAZAP_STORE"
