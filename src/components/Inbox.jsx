@@ -132,19 +132,21 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     const allowedDepartmentIds = new Set((currentOperator.departmentIds || departments
       .filter((department) => department.operatorIds?.map(String).includes(String(currentOperator.id)))
       .map((department) => String(department.id))).map(String))
-    return mergedConversations.filter((conversation) => allowedDepartmentIds.has(String(conversation.departmentId)))
+    return mergedConversations.filter((conversation) => (
+      allowedDepartmentIds.has(String(conversation.departmentId))
+      || conversation.assignedOperator === currentOperator.name
+    ))
   }, [currentOperator, departments, mergedConversations])
   const standaloneConversation = standaloneContact
     ? { ...standaloneContact, id: `contact-${standaloneContact.id || normalizePhone(standaloneContact.phone)}`, status: 'Resolvido', queue: '', preview: '' }
     : null
-  const selectedConversation = allConversations.find((conversation) => (
-    conversation.id === selectedId && conversation.status !== 'Resolvido'
+  const selectedConversation = mergedConversations.find((conversation) => (
+    String(conversation.id) === String(selectedId) && conversation.status !== 'Resolvido'
   ))
-  const selected = selectedId === null
+  const selected = selectedId == null
     ? standaloneConversation
     : selectedConversation
     || standaloneConversation
-    || allConversations.find((conversation) => conversation.status === 'Em atendimento')
   const contact = allContacts.find((item) => (
     normalizePhone(item.phone) === normalizePhone(selected?.phone)
   )) || allContacts.find((item) => item.name === selected?.name)
@@ -557,7 +559,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
         assignedOperator: operatorName,
       })
       const conversation = snapshot.conversations.find((item) => normalizePhone(item.phone) === selectedPhone)
-      const currentConversation = allConversations.find((item) => normalizePhone(item.phone) === selectedPhone)
+      const currentConversation = mergedConversations.find((item) => normalizePhone(item.phone) === selectedPhone)
       const conversationId = currentConversation?.id || conversation?.id || selected.id
       setConversationOverrides((current) => ({
         ...current,
