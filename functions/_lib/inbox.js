@@ -166,15 +166,26 @@ const allowedMediaTypes = new Set([
   'application/pdf',
 ])
 
-export function validateMediaUpload(file) {
+const gupshupMediaTypes = new Set([
+  'image/jpeg',
+  'image/png',
+  'audio/aac',
+  'audio/amr',
+  'audio/mp4',
+  'audio/mpeg',
+  'audio/ogg',
+  'application/pdf',
+])
+
+export function validateMediaUpload(file, { outgoing = false } = {}) {
   const mimeType = String(file?.type || '').split(';')[0].trim().toLowerCase()
   const type = mimeType.startsWith('image/')
     ? 'image'
     : mimeType.startsWith('audio/')
       ? 'audio'
       : mimeType === 'application/pdf' ? 'file' : null
-  if (!type || !allowedMediaTypes.has(mimeType)) {
-    throw new RequestError(415, 'Formato não suportado. Envie uma imagem JPEG/PNG, um áudio compatível ou um documento PDF.')
+  if (!type || !allowedMediaTypes.has(mimeType) || (outgoing && !gupshupMediaTypes.has(mimeType))) {
+    throw new RequestError(415, 'Formato não suportado. Envie uma imagem JPEG/PNG, áudio OGG/Opus, MP3, AMR, MP4/AAC ou documento PDF.')
   }
   if (!file.size || file.size > mediaLimits[type]) {
     const maximum = Math.floor(mediaLimits[type] / (1024 * 1024))

@@ -353,9 +353,9 @@ async function saveLocalMedia(id, data, mimeType, fileName) {
   })
 }
 
-function validateLocalMedia(file) {
+function validateLocalMedia(file, options) {
   try {
-    return validateMediaUpload(file)
+    return validateMediaUpload(file, options)
   } catch (error) {
     if (error.status) throw new RequestError(error.status, error.message)
     throw error
@@ -631,10 +631,10 @@ async function handleOutgoingMedia(request, response) {
   if (!phone) throw new RequestError(400, 'Informe um telefone válido.')
   if (!file || typeof file.arrayBuffer !== 'function') throw new RequestError(400, 'Selecione um arquivo para enviar.')
 
-  const { type, mimeType } = validateLocalMedia(file)
+  const { type, mimeType } = validateLocalMedia(file, { outgoing: true })
   const fileName = ensureMediaFilename(file.name, mimeType)
   const data = Buffer.from(await file.arrayBuffer())
-  const validated = validateLocalMedia({ type: mimeType, size: data.length })
+  const validated = validateLocalMedia({ type: mimeType, size: data.length }, { outgoing: true })
   if (validated.type !== type) throw new RequestError(415, 'O tipo do arquivo enviado não corresponde ao conteúdo.')
   const id = randomUUID()
   await saveLocalMedia(id, data, mimeType, fileName)

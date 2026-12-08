@@ -12,6 +12,7 @@ import { fetchTestInbox, sendMediaMessage, sendTestMessage, updateConversationSt
 import { defaultServices, defaultTechnicians, readAgendaData, saveAgendaData } from '../services/agendaStore.js'
 import { normalizePhone as normalizeValidPhone, samePhone } from '../utils/phone.js'
 import { createRecordedAudioFile, MAX_AUDIO_RECORDING_SECONDS } from '../utils/audioRecording.js'
+import { getMessagesForPhone, getMessageTimestamp } from '../utils/messageHistory.js'
 
 const statusClass = { Aguardando: 'waiting', 'Em atendimento': 'in-progress', Resolvido: 'resolved' }
 const conversationFilters = [
@@ -24,12 +25,6 @@ function normalizePhone(phone) {
   return normalizeValidPhone(phone) || ''
 }
 
-function getMessagesForPhone(messagesByPhone, phone) {
-  return Object.entries(messagesByPhone || {})
-    .filter(([entryPhone]) => samePhone(entryPhone, phone))
-    .flatMap(([, messages]) => (Array.isArray(messages) ? messages : []))
-}
-
 function getMessagePresentation(message) {
   const text = message.text || ''
   const isGreeting = message.from === 'agent' && text.startsWith('Olá! Meu nome é ')
@@ -40,21 +35,10 @@ function getMessagePresentation(message) {
   }
 }
 
-function getMessageTimestamp(message) {
-  if (message?.timestamp) {
-    const timestamp = Number(message.timestamp)
-    return Number.isFinite(timestamp) ? timestamp * (timestamp < 1e12 ? 1000 : 1) : NaN
-  }
-  if (!message?.date || !message?.time) return NaN
-  const dateParts = String(message.date).split(/[/-]/).map(Number)
-  const [day, month, year] = dateParts[0] > 31 ? [dateParts[2], dateParts[1], dateParts[0]] : dateParts
-  const [hour, minute, second = 0] = String(message.time).split(':').map(Number)
-  if (![day, month, year, hour, minute].every(Number.isFinite)) return NaN
-  return new Date(year, month - 1, day, hour, minute, second).getTime()
-}
-
 function isWithinCustomerWindow(messages) {
-  const latestIncoming = [...messages].reverse().find((item) => item.from === 'customer')
+  const latestIncoming = [...messages].reverse().find((item) => (
+    item.from === 'customer' && Number.isFinite(getMessageTimestamp(item))
+  ))
   const timestamp = getMessageTimestamp(latestIncoming)
   return Number.isFinite(timestamp) && Date.now() - timestamp < 24 * 60 * 60 * 1000
 }
@@ -964,7 +948,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
                   ref={fileInputRef}
                   className="chat-media-input"
                   type="file"
-                  accept="image/jpeg,image/png,audio/aac,audio/amr,audio/mp4,audio/mpeg,audio/ogg,audio/wav,audio/3gpp,application/pdf"
+                  accept="image/jpeg,image/png,audio/aac,audio/amr,audio/mp4,audio/mpeg,audio/ogg,application/pdf"
                   onChange={(event) => {
                     const file = event.target.files?.[0]
                     event.target.value = ''

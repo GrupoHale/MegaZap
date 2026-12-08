@@ -1,16 +1,15 @@
+import { Mp3Encoder } from '@breezystack/lamejs'
+
 const directAudioExtensions = {
   'audio/aac': 'aac',
   'audio/amr': 'amr',
   'audio/mpeg': 'mp3',
   'audio/ogg': 'ogg',
-  'audio/wav': 'wav',
-  'audio/x-wav': 'wav',
-  'audio/3gpp': '3gp',
 }
 
 export const MAX_AUDIO_RECORDING_SECONDS = 8 * 60
 
-export function encodeAudioBufferToWav(audioBuffer, targetSampleRate = 16000) {
+export function encodeAudioBufferToMp3(audioBuffer, targetSampleRate = 16000) {
   const sourceSampleRate = audioBuffer.sampleRate
   const sourceLength = audioBuffer.length
   const channelCount = audioBuffer.numberOfChannels
@@ -19,31 +18,8 @@ export function encodeAudioBufferToWav(audioBuffer, targetSampleRate = 16000) {
   }
 
   const sampleCount = Math.ceil(sourceLength * targetSampleRate / sourceSampleRate)
-  const bytesPerSample = 2
-  const dataLength = sampleCount * bytesPerSample
-  const buffer = new ArrayBuffer(44 + dataLength)
-  const view = new DataView(buffer)
-  const writeText = (offset, text) => {
-    for (let index = 0; index < text.length; index += 1) {
-      view.setUint8(offset + index, text.charCodeAt(index))
-    }
-  }
-
-  writeText(0, 'RIFF')
-  view.setUint32(4, 36 + dataLength, true)
-  writeText(8, 'WAVE')
-  writeText(12, 'fmt ')
-  view.setUint32(16, 16, true)
-  view.setUint16(20, 1, true)
-  view.setUint16(22, 1, true)
-  view.setUint32(24, targetSampleRate, true)
-  view.setUint32(28, targetSampleRate * bytesPerSample, true)
-  view.setUint16(32, bytesPerSample, true)
-  view.setUint16(34, 16, true)
-  writeText(36, 'data')
-  view.setUint32(40, dataLength, true)
-
   const channels = Array.from({ length: channelCount }, (_, index) => audioBuffer.getChannelData(index))
+  const samples = new Int16Array(sampleCount)
   for (let index = 0; index < sampleCount; index += 1) {
     const sourcePosition = index * sourceSampleRate / targetSampleRate
     const lowerIndex = Math.floor(sourcePosition)
@@ -55,12 +31,21 @@ export function encodeAudioBufferToWav(audioBuffer, targetSampleRate = 16000) {
       sample += interpolated / channelCount
     }
     const boundedSample = Math.max(-1, Math.min(1, sample))
-    view.setInt16(44 + index * bytesPerSample, boundedSample < 0
+    samples[index] = boundedSample < 0
       ? boundedSample * 0x8000
-      : boundedSample * 0x7fff, true)
+      : boundedSample * 0x7fff
   }
 
-  return new Blob([buffer], { type: 'audio/wav' })
+  const encoder = new Mp3Encoder(1, targetSampleRate, 32)
+  const encodedChunks = []
+  for (let offset = 0; offset < samples.length; offset += 1152) {
+    const chunk = encoder.encodeBuffer(samples.subarray(offset, offset + 1152))
+    if (chunk.length) encodedChunks.push(chunk)
+  }
+  const finalChunk = encoder.flush()
+  if (finalChunk.length) encodedChunks.push(finalChunk)
+
+  return new Blob(encodedChunks, { type: 'audio/mpeg' })
 }
 
 export async function createRecordedAudioFile(recordedBlob) {
@@ -76,9 +61,9 @@ export async function createRecordedAudioFile(recordedBlob) {
     const audioContext = new AudioContextConstructor()
     try {
       const audioBuffer = await audioContext.decodeAudioData(await recordedBlob.arrayBuffer())
-      audioBlob = encodeAudioBufferToWav(audioBuffer)
-      mimeType = 'audio/wav'
-      extension = 'wav'
+      audioBlob = encodeAudioBufferToMp3(audioBuffer)
+      mimeType = 'audio/mpeg'
+      extension = 'mp3'
     } finally {
       await audioContext.close()
     }

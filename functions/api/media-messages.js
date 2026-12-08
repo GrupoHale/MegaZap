@@ -14,7 +14,7 @@ export async function onRequestPost({ request, env }) {
     if (!phone) throw new RequestError(400, 'Informe um telefone válido.')
     if (!file || typeof file.arrayBuffer !== 'function') throw new RequestError(400, 'Selecione um arquivo para enviar.')
 
-    const { type, mimeType } = validateMediaUpload(file)
+    const { type, mimeType } = validateMediaUpload(file, { outgoing: true })
     const fileName = ensureMediaFilename(file.name, mimeType)
     const data = await file.arrayBuffer()
     const mediaId = crypto.randomUUID()
