@@ -7,6 +7,7 @@
     "dev": "vite",
     "api": "node backend/server.js",
     "gupshup:test": "node scripts/send-gupshup-test.js",
+    "test": "node --test tests/phone.test.js",
     "build": "vite build",
     "deploy:cloudflare": "npm run build && npx wrangler deploy",
     "lint": "eslint .",

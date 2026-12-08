@@ -1,12 +1,13 @@
 import {
   addMessage, errorResponse, getGupshupMode, getOrCreateConversation, getState, json, notifyInboxSubscribers,
-  normalizePhone, readPayload, RequestError, saveState, sendTemplateToGupshup,
+  normalizePhone, readPayload, RequestError, saveState, sendTemplateToGupshup, toWhatsAppDestination,
 } from '../_lib/inbox.js'
 
 export async function onRequestPost({ request, env }) {
   try {
     const payload = await readPayload(request)
     const phone = normalizePhone(payload.destination)
+    const destination = toWhatsAppDestination(phone)
     const name = typeof payload.name === 'string' ? payload.name.trim().slice(0, 100) : ''
     const templateId = typeof payload.templateId === 'string' ? payload.templateId.trim() : ''
     const params = payload.params ?? []
@@ -31,15 +32,15 @@ export async function onRequestPost({ request, env }) {
       throw new RequestError(503, 'Configure GUPSHUP_API_KEY, GUPSHUP_SOURCE e GUPSHUP_APP_NAME para enviar templates.')
     }
 
-    await sendTemplateToGupshup(env, phone, templateId, params, postbackTexts)
+    await sendTemplateToGupshup(env, destination, templateId, params, postbackTexts)
 
     const state = await getState(env)
-    const conversation = getOrCreateConversation(state, phone, name, 'agent')
+    const conversation = getOrCreateConversation(state, destination, name, 'agent')
     conversation.status = 'Em atendimento'
     conversation.assignedOperator = conversation.assignedOperator || 'Ana Carolina'
     conversation.requiresOperatorStart = false
     conversation.online = true
-    const message = addMessage(state, phone, 'agent', previewText)
+    const message = addMessage(state, destination, 'agent', previewText)
     await saveState(env, state)
     await notifyInboxSubscribers(env)
 

@@ -3,7 +3,8 @@ import { createHash, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { Buffer } from 'node:buffer'
 import process from 'node:process'
-import { sanitizeMediaFilename, validateMediaUpload } from '../functions/_lib/inbox.js'
+import { ensureMediaFilename, validateMediaUpload } from '../functions/_lib/inbox.js'
+import { normalizePhone, samePhone, toWhatsAppDestination } from '../src/utils/phone.js'
 
 if (existsSync('.env')) process.loadEnvFile('.env')
 
@@ -75,23 +76,6 @@ function requireJsonContentType(request) {
   }
 }
 
-function normalizePhone(value) {
-  const digits = String(value || '').replace(/\D/g, '')
-  return digits.length >= 8 && digits.length <= 15 ? digits : null
-}
-
-function phoneMatchKey(value) {
-  const digits = String(value || '').replace(/\D/g, '')
-  return digits.startsWith('55') && (digits.length === 12 || digits.length === 13)
-    ? digits.slice(2)
-    : digits
-}
-
-function samePhone(first, second) {
-  const firstKey = phoneMatchKey(first)
-  return Boolean(firstKey) && firstKey === phoneMatchKey(second)
-}
-
 function initialsFor(name) {
   return name
     .split(/\s+/)
@@ -116,12 +100,35 @@ function getLocalDateTime() {
 }
 
 function getOrCreateConversation(phone, name, direction) {
-  const existingKey = Array.from(conversations.keys()).find((key) => samePhone(key, phone))
-  const conversationKey = existingKey || phone
-  const existing = conversations.get(conversationKey)
+  const matchingEntries = Array.from(conversations.entries()).filter(([, item]) => samePhone(item.phone, phone))
+  const preferredEntry = matchingEntries.find(([, item]) => item.status === 'Em atendimento')
+    || matchingEntries.find(([, item]) => item.status === 'Aguardando')
+    || matchingEntries[0]
+  const conversationKey = preferredEntry?.[0] || phone
+  const existing = preferredEntry?.[1]
   const contactName = String(name || '').trim().slice(0, 100) || `+${phone}`
 
   if (existing) {
+    if (matchingEntries.length > 1) {
+      const mergedMessages = [...(messagesByPhone.get(conversationKey) || [])]
+      const messageIds = new Set(mergedMessages.map((message) => message.id))
+      for (const [duplicateKey] of matchingEntries) {
+        if (duplicateKey === conversationKey) continue
+        const duplicateContact = contacts.get(duplicateKey)
+        if (!contacts.has(conversationKey) && duplicateContact) contacts.set(conversationKey, duplicateContact)
+        for (const message of messagesByPhone.get(duplicateKey) || []) {
+          if (!messageIds.has(message.id)) {
+            mergedMessages.push(message)
+            messageIds.add(message.id)
+          }
+        }
+        conversations.delete(duplicateKey)
+        contacts.delete(duplicateKey)
+        messagesByPhone.delete(duplicateKey)
+      }
+      messagesByPhone.set(conversationKey, mergedMessages)
+    }
+
     if (contactName !== `+${phone}`) {
       existing.name = contactName
       existing.initials = initialsFor(contactName)
@@ -299,7 +306,7 @@ async function sendToGupshup(phone, text) {
   const form = new URLSearchParams({
     channel: 'whatsapp',
     source: process.env.GUPSHUP_SOURCE,
-    destination: phone,
+    destination: toWhatsAppDestination(phone),
     message: JSON.stringify({ type: 'text', text, previewUrl: true }),
     'src.name': process.env.GUPSHUP_APP_NAME,
   })
@@ -395,7 +402,7 @@ async function downloadIncomingMedia(incoming) {
   const validated = validateLocalMedia({ type: mimeType, size: data.length })
   if (validated.type !== incoming.media.type) throw new RequestError(415, 'O tipo da mídia recebida não corresponde ao arquivo.')
   const id = randomUUID()
-  const fileName = sanitizeMediaFilename(incoming.media.fileName || `arquivo-${incoming.media.type}`)
+  const fileName = ensureMediaFilename(incoming.media.fileName, mimeType)
   await saveLocalMedia(id, data, mimeType, fileName)
   return { type: validated.type, url: `/api/media/${id}`, fileName, mimeType, caption: incoming.media.caption || '', size: data.length }
 }
@@ -417,7 +424,7 @@ async function sendMediaToGupshup(phone, media, publicUrl) {
   const form = new URLSearchParams({
     channel: 'whatsapp',
     source: process.env.GUPSHUP_SOURCE,
-    destination: phone,
+    destination: toWhatsAppDestination(phone),
     message: JSON.stringify(providerMessage),
     'src.name': process.env.GUPSHUP_APP_NAME,
   })
@@ -456,7 +463,7 @@ async function sendTemplateToGupshup(phone, templateId, params, postbackTexts = 
   const form = new URLSearchParams({
     channel: 'whatsapp',
     source: process.env.GUPSHUP_SOURCE,
-    destination: phone,
+    destination: toWhatsAppDestination(phone),
     'src.name': process.env.GUPSHUP_APP_NAME,
     template: JSON.stringify({ id: templateId, params }),
   })
@@ -624,7 +631,7 @@ async function handleOutgoingMedia(request, response) {
   if (!file || typeof file.arrayBuffer !== 'function') throw new RequestError(400, 'Selecione um arquivo para enviar.')
 
   const { type, mimeType } = validateLocalMedia(file)
-  const fileName = sanitizeMediaFilename(file.name)
+  const fileName = ensureMediaFilename(file.name, mimeType)
   const data = Buffer.from(await file.arrayBuffer())
   const validated = validateLocalMedia({ type: mimeType, size: data.length })
   if (validated.type !== type) throw new RequestError(415, 'O tipo do arquivo enviado não corresponde ao conteúdo.')
@@ -681,6 +688,7 @@ async function handleOutgoingTemplate(request, response) {
   requireJsonContentType(request)
   const payload = await readJsonBody(request)
   const phone = normalizePhone(payload.destination)
+  const destination = toWhatsAppDestination(phone)
   const name = typeof payload.name === 'string' ? payload.name.trim().slice(0, 100) : ''
   const templateId = typeof payload.templateId === 'string' ? payload.templateId.trim() : ''
   const params = payload.params ?? []
@@ -701,13 +709,13 @@ async function handleOutgoingTemplate(request, response) {
   }
 
   if (gupshupMode === 'sandbox' || gupshupMode === 'production') {
-    await sendTemplateToGupshup(phone, templateId, params, postbackTexts)
+    await sendTemplateToGupshup(destination, templateId, params, postbackTexts)
   }
 
-  const conversation = getOrCreateConversation(phone, name, 'agent')
+  const conversation = getOrCreateConversation(destination, name, 'agent')
   conversation.status = 'Em atendimento'
   conversation.assignedOperator = conversation.assignedOperator || 'Ana Carolina'
-  const message = addMessage(phone, 'agent', previewText)
+  const message = addMessage(destination, 'agent', previewText)
   publishInboxUpdate()
   sendJson(response, 201, { ...getInboxSnapshot(), message, delivery: gupshupMode })
 }

@@ -1,6 +1,6 @@
 import {
   addMessage, errorResponse, getGupshupMode, getOrCreateConversation, getState,
-  json, notifyInboxSubscribers, normalizePhone, RequestError, sanitizeMediaFilename,
+  ensureMediaFilename, json, notifyInboxSubscribers, normalizePhone, RequestError,
   saveState, sendMediaToGupshup, storeTemporaryMedia, validateMediaUpload,
 } from '../_lib/inbox.js'
 
@@ -15,7 +15,7 @@ export async function onRequestPost({ request, env }) {
     if (!file || typeof file.arrayBuffer !== 'function') throw new RequestError(400, 'Selecione um arquivo para enviar.')
 
     const { type, mimeType } = validateMediaUpload(file)
-    const fileName = sanitizeMediaFilename(file.name)
+    const fileName = ensureMediaFilename(file.name, mimeType)
     const data = await file.arrayBuffer()
     const mediaId = crypto.randomUUID()
     await storeTemporaryMedia(env, { id: mediaId, data, mimeType, fileName })

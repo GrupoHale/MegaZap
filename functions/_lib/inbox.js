@@ -1,4 +1,8 @@
+import { normalizePhone, samePhone, toWhatsAppDestination } from '../../src/utils/phone.js'
+
 const STORE_KEY = 'inbox-state'
+
+export { normalizePhone, toWhatsAppDestination }
 
 export function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -40,23 +44,6 @@ export async function readPayload(request) {
   return payload
 }
 
-export function normalizePhone(value) {
-  const digits = String(value || '').replace(/\D/g, '')
-  return digits.length >= 8 && digits.length <= 15 ? digits : null
-}
-
-function phoneMatchKey(value) {
-  const digits = String(value || '').replace(/\D/g, '')
-  return digits.startsWith('55') && (digits.length === 12 || digits.length === 13)
-    ? digits.slice(2)
-    : digits
-}
-
-function samePhone(first, second) {
-  const firstKey = phoneMatchKey(first)
-  return Boolean(firstKey) && firstKey === phoneMatchKey(second)
-}
-
 export function getGupshupMode(env) {
   const configuredMode = String(env.GUPSHUP_MODE || '').trim().toLowerCase()
   if (['simulation', 'sandbox', 'production'].includes(configuredMode)) return configuredMode
@@ -65,19 +52,61 @@ export function getGupshupMode(env) {
   return hasProductionCredentials ? 'production' : 'simulation'
 }
 
+function deduplicatePhoneRecords(records, preferActive = false) {
+  const merged = []
+  let changed = false
+  for (const record of records) {
+    const index = merged.findIndex((item) => samePhone(item.phone, record.phone))
+    if (index === -1) {
+      merged.push(record)
+      continue
+    }
+
+    changed = true
+    const existing = merged[index]
+    const active = preferActive
+      ? [existing, record].find((item) => item.status === 'Em atendimento')
+      : null
+    merged[index] = {
+      ...existing,
+      ...record,
+      id: existing.id,
+      phone: existing.phone || record.phone,
+      ...(active ? {
+        status: active.status,
+        assignedOperator: active.assignedOperator,
+        requiresOperatorStart: active.requiresOperatorStart,
+      } : {}),
+    }
+  }
+  return { records: changed ? merged : records, changed }
+}
+
+function deduplicateStatePhones(state) {
+  const conversations = deduplicatePhoneRecords(state.conversations, true)
+  const contacts = deduplicatePhoneRecords(state.contacts)
+  if (conversations.changed) state.conversations = conversations.records
+  if (contacts.changed) state.contacts = contacts.records
+  return conversations.changed || contacts.changed
+}
+
 export async function getState(env) {
   if (env.MEGAZAP_STATE) {
     const id = env.MEGAZAP_STATE.idFromName('megazap-inbox')
     const stub = env.MEGAZAP_STATE.get(id)
     const response = await stub.fetch('https://inbox/state')
     const state = await response.json()
-    if (state) return state
+    if (state) {
+      if (deduplicateStatePhones(state)) await saveState(env, state)
+      return state
+    }
 
     // Move the existing test inbox from KV the first time the Durable Object is used.
     const previousState = env.MEGAZAP_STORE
       ? await env.MEGAZAP_STORE.get(STORE_KEY, 'json')
       : null
     const initialState = previousState || createEmptyState()
+    deduplicateStatePhones(initialState)
     await stub.fetch('https://inbox/state', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -86,8 +115,9 @@ export async function getState(env) {
     return initialState
   }
 
-  const state = await env.MEGAZAP_STORE.get(STORE_KEY, 'json')
-  return state || createEmptyState()
+  const state = await env.MEGAZAP_STORE.get(STORE_KEY, 'json') || createEmptyState()
+  if (deduplicateStatePhones(state)) await env.MEGAZAP_STORE.put(STORE_KEY, JSON.stringify(state))
+  return state
 }
 
 export async function saveState(env, state) {
@@ -161,6 +191,32 @@ export function sanitizeMediaFilename(value) {
   return filename || 'arquivo'
 }
 
+export function ensureMediaFilename(value, mimeType) {
+  const extensions = {
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'audio/aac': 'aac',
+    'audio/amr': 'amr',
+    'audio/mp4': 'm4a',
+    'audio/mpeg': 'mp3',
+    'audio/ogg': 'ogg',
+    'audio/wav': 'wav',
+    'audio/x-wav': 'wav',
+    'audio/3gpp': '3gp',
+    'application/pdf': 'pdf',
+  }
+  const normalizedMimeType = String(mimeType || '').toLowerCase()
+  const extension = extensions[normalizedMimeType]
+  if (!extension) return sanitizeMediaFilename(value)
+
+  const defaultName = normalizedMimeType.startsWith('audio/') ? 'audio'
+    : normalizedMimeType.startsWith('image/') ? 'imagem' : 'documento'
+  const filename = sanitizeMediaFilename(value || defaultName)
+  if (filename.toLowerCase().endsWith(`.${extension}`)) return filename
+  const nameWithoutExtension = filename.replace(/\.[^.]*$/, '') || defaultName
+  return `${nameWithoutExtension}.${extension}`
+}
+
 function isAllowedIncomingMediaUrl(value, env) {
   let url
   try {
@@ -211,12 +267,12 @@ export async function storeIncomingMedia(env, incoming, origin) {
   const fallbackMimeType = incoming.media.type === 'image' ? 'image/jpeg'
     : incoming.media.type === 'audio' ? 'audio/ogg' : 'application/pdf'
   const effectiveMimeType = allowedMediaTypes.has(contentType) ? contentType : fallbackMimeType
-  const fileName = sanitizeMediaFilename(incoming.media.fileName || `arquivo-${incoming.media.type}`)
   const contentLength = Number(response.headers.get('content-length')) || 0
   if (contentLength > mediaLimits[incoming.media.type]) throw new RequestError(413, 'A mídia recebida excede o limite permitido.')
   const data = await response.arrayBuffer()
   const { type, mimeType } = validateMediaUpload({ type: effectiveMimeType, size: data.byteLength })
   if (type !== incoming.media.type) throw new RequestError(415, 'O tipo da mídia recebida não corresponde ao arquivo.')
+  const fileName = ensureMediaFilename(incoming.media.fileName, mimeType)
   const id = crypto.randomUUID()
   await storeTemporaryMedia(env, { id, data, mimeType, fileName })
   return {
@@ -242,7 +298,7 @@ export async function sendMediaToGupshup(env, phone, media, url) {
   const form = new URLSearchParams({
     channel: 'whatsapp',
     source: env.GUPSHUP_SOURCE,
-    destination: phone,
+    destination: toWhatsAppDestination(phone),
     message: JSON.stringify(message),
     'src.name': env.GUPSHUP_APP_NAME,
   })
@@ -280,13 +336,27 @@ export function addMessage(state, phone, direction, text, providerId = null, med
 
 export function getOrCreateConversation(state, phone, name, direction) {
   const contactName = String(name || '').trim().slice(0, 100) || `+${phone}`
-  let conversation = state.conversations.find((item) => samePhone(item.phone, phone))
+  const matchingConversations = state.conversations.filter((item) => samePhone(item.phone, phone))
+  let conversation = matchingConversations.find((item) => item.status === 'Em atendimento')
+    || matchingConversations.find((item) => item.status === 'Aguardando')
+    || matchingConversations[0]
   if (conversation) {
+    if (matchingConversations.length > 1) {
+      state.conversations = state.conversations.filter((item) => (
+        !samePhone(item.phone, phone) || item === conversation
+      ))
+    }
+    const matchingContacts = state.contacts.filter((item) => samePhone(item.phone, phone))
+    const contact = matchingContacts.find((item) => item.id === conversation.id) || matchingContacts[0]
     if (contactName !== `+${phone}`) {
       conversation.name = contactName
       conversation.initials = initials(contactName)
-      const contact = state.contacts.find((item) => samePhone(item.phone, conversation.phone))
       if (contact) Object.assign(contact, { name: contactName, initials: conversation.initials })
+    }
+    if (matchingContacts.length > 1) {
+      state.contacts = state.contacts.filter((item) => (
+        !samePhone(item.phone, phone) || item === contact
+      ))
     }
     if (direction === 'customer' && conversation.status === 'Resolvido') {
       conversation.status = 'Aguardando'
@@ -409,7 +479,7 @@ async function postGupshupForm(env, path, form) {
 
 export async function sendToGupshup(env, phone, text) {
   const form = new URLSearchParams({
-    channel: 'whatsapp', source: env.GUPSHUP_SOURCE, destination: phone,
+    channel: 'whatsapp', source: env.GUPSHUP_SOURCE, destination: toWhatsAppDestination(phone),
     message: JSON.stringify({ type: 'text', text, previewUrl: true }), 'src.name': env.GUPSHUP_APP_NAME,
   })
   return postGupshupForm(env, 'msg', form)
@@ -419,7 +489,7 @@ export async function sendTemplateToGupshup(env, phone, templateId, params, post
   const form = new URLSearchParams({
     channel: 'whatsapp',
     source: env.GUPSHUP_SOURCE,
-    destination: phone,
+    destination: toWhatsAppDestination(phone),
     'src.name': env.GUPSHUP_APP_NAME,
     template: JSON.stringify({ id: templateId, params }),
   })
