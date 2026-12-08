@@ -54,7 +54,7 @@ test('allows open-ended answers without a knowledge base in production test mode
   globalThis.fetch = async (_url, options) => {
     requestBody = JSON.parse(options.body)
     return new Response(JSON.stringify({
-      choices: [{ message: { content: JSON.stringify({ answer: 'A água ferve a 100 graus Celsius ao nível do mar.', handoff: false }) } }],
+      choices: [{ message: { content: JSON.stringify({ answer: 'A água ferve a 100 graus Celsius ao nível do mar.', handoff: true }) } }],
     }), { status: 200 })
   }
 
@@ -67,6 +67,25 @@ test('allows open-ended answers without a knowledge base in production test mode
 
     assert.equal(reply.handoff, false)
     assert.match(requestBody.messages[0].content, /conhecimento geral/)
+    assert.match(requestBody.messages[0].content, /Cumprimentos, perguntas gerais/)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('only hands off in open-knowledge mode when a customer explicitly asks for a human', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    choices: [{ message: { content: JSON.stringify({ answer: 'Entendi.', handoff: false }) } }],
+  }), { status: 200 })
+
+  try {
+    const reply = await generateGroqLeadReply({
+      GROQ_API_KEY: 'test-key',
+      AI_OPEN_KNOWLEDGE_TEST_MODE: 'true',
+    }, [{ from: 'customer', text: 'Quero falar com um atendente, por favor.' }])
+
+    assert.equal(reply.handoff, true)
   } finally {
     globalThis.fetch = originalFetch
   }
@@ -135,6 +154,7 @@ test('auto-replies while a conversation is waiting, including existing contacts'
     GROQ_API_KEY: 'test-key',
     GROQ_MODEL: 'openai/gpt-oss-120b',
     AI_AUTO_REPLY_ENABLED: 'true',
+    AI_OPEN_KNOWLEDGE_TEST_MODE: 'true',
     AI_KNOWLEDGE_BASE: 'A empresa atende de segunda a sexta.',
     GUPSHUP_MODE: 'simulation',
     MEGAZAP_STORE: {
@@ -146,7 +166,7 @@ test('auto-replies while a conversation is waiting, including existing contacts'
   globalThis.fetch = async () => {
     groqRequests += 1
     return new Response(JSON.stringify({
-      choices: [{ message: { content: JSON.stringify({ answer: 'Atendemos de segunda a sexta.', handoff: false }) } }],
+      choices: [{ message: { content: JSON.stringify({ answer: 'Atendemos de segunda a sexta.', handoff: true }) } }],
     }), { status: 200 })
   }
 
