@@ -374,6 +374,7 @@ export function getOrCreateConversation(state, phone, name, direction) {
       conversation.status = 'Aguardando'
       conversation.assignedOperator = null
       conversation.requiresOperatorStart = true
+      conversation.aiHandoff = false
     }
     if (direction === 'customer') {
       conversation.queue = 'Suporte'

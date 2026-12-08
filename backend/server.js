@@ -144,6 +144,7 @@ function getOrCreateConversation(phone, name, direction) {
       existing.status = 'Aguardando'
       existing.assignedOperator = null
       existing.requiresOperatorStart = true
+      existing.aiHandoff = false
     }
 
     if (direction === 'customer') {

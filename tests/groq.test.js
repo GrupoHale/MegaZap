@@ -183,6 +183,78 @@ test('auto-replies while a conversation is waiting, including existing contacts'
   }
 })
 
+test('resumes AI replies when a resolved conversation receives a new customer message', async () => {
+  const originalFetch = globalThis.fetch
+  const phone = '5585999993333'
+  let storedState = {
+    contacts: [{ id: 'contact', phone: `+${phone}` }],
+    conversations: [{
+      id: 'conversation',
+      phone: `+${phone}`,
+      status: 'Em atendimento',
+      assignedOperator: 'Teste',
+      aiHandoff: true,
+    }],
+    messagesByPhone: { [phone]: [] },
+    processedWebhookIds: [],
+  }
+  const env = {
+    GROQ_API_KEY: 'test-key',
+    AI_AUTO_REPLY_ENABLED: 'true',
+    AI_KNOWLEDGE_BASE: 'Atendimento comercial.',
+    GUPSHUP_MODE: 'simulation',
+    MEGAZAP_STORE: {
+      get: async () => structuredClone(storedState),
+      put: async (_key, value) => { storedState = JSON.parse(value) },
+    },
+  }
+  let groqRequests = 0
+  globalThis.fetch = async () => {
+    groqRequests += 1
+    return new Response(JSON.stringify({
+      choices: [{ message: { content: JSON.stringify({ answer: 'Olá novamente!', handoff: false }) } }],
+    }), { status: 200 })
+  }
+
+  async function setConversationStatus(status) {
+    const request = new Request('https://example.test/api/conversation/status', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ destination: phone, status, assignedOperator: 'Teste' }),
+    })
+    return updateConversationStatus({ request, env })
+  }
+
+  try {
+    const startResponse = await setConversationStatus('Em atendimento')
+    assert.equal(startResponse.status, 200)
+    const endResponse = await setConversationStatus('Resolvido')
+    assert.equal(endResponse.status, 200)
+    assert.equal(storedState.conversations[0].aiHandoff, true)
+
+    const tasks = []
+    const request = new Request('https://example.test/webhooks/gupshup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type: 'message',
+        id: 'new-message-after-resolution',
+        payload: { source: phone, text: 'Tenho outra dúvida.' },
+      }),
+    })
+    const response = await onRequestPost({ request, env, waitUntil: (task) => tasks.push(task) })
+    await Promise.all(tasks)
+
+    assert.equal(response.status, 200)
+    assert.equal(groqRequests, 1)
+    assert.equal(storedState.conversations[0].status, 'Aguardando')
+    assert.equal(storedState.conversations[0].aiHandoff, false)
+    assert.equal(storedState.messagesByPhone[phone].at(-1).text, 'Olá novamente!')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
 test('does not send an AI reply if an operator starts while Groq is generating', async () => {
   const originalFetch = globalThis.fetch
   const phone = '5585999992222'
