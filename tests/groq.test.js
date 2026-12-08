@@ -32,6 +32,7 @@ test('requests a grounded Groq reply using the configured model and key', async 
     const body = JSON.parse(requestOptions.body)
     assert.equal(body.model, 'openai/gpt-oss-120b')
     assert.match(body.messages[0].content, /Atendimento: segunda a sexta\./)
+    assert.match(body.messages[0].content, /não se apresente pelo nome do operador/)
     assert.equal(body.messages[1].role, 'user')
     assert.equal(body.response_format.type, 'json_schema')
     assert.equal(body.response_format.json_schema.strict, true)

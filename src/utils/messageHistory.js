@@ -13,6 +13,21 @@ export function getMessageTimestamp(message) {
   return new Date(year, month - 1, day, hour, minute, second).getTime()
 }
 
+export function getConversationOperatorName(conversation) {
+  if (conversation?.status !== 'Em atendimento') return null
+
+  const operatorName = conversation.assignedOperator
+  if (typeof operatorName !== 'string' || !operatorName.trim()) return null
+  return operatorName.trim()
+}
+
+export function getMessageOperatorName(message, conversation) {
+  if (message?.from !== 'agent' || ['ai', 'gemini'].includes(message.source)) return null
+  if ((message.text || '').startsWith('Olá! Meu nome é ')) return null
+
+  return getConversationOperatorName(conversation)
+}
+
 export function getMessagesForPhone(messagesByPhone, phone) {
   return Object.entries(messagesByPhone || {})
     .filter(([entryPhone]) => samePhone(entryPhone, phone))

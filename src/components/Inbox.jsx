@@ -12,7 +12,9 @@ import { fetchTestInbox, sendMediaMessage, sendTestMessage, updateConversationSt
 import { defaultServices, defaultTechnicians, readAgendaData, saveAgendaData } from '../services/agendaStore.js'
 import { normalizePhone as normalizeValidPhone, samePhone } from '../utils/phone.js'
 import { createRecordedAudioFile, MAX_AUDIO_RECORDING_SECONDS } from '../utils/audioRecording.js'
-import { getMessagesForPhone, getMessageTimestamp } from '../utils/messageHistory.js'
+import {
+  getConversationOperatorName, getMessageOperatorName, getMessagesForPhone, getMessageTimestamp,
+} from '../utils/messageHistory.js'
 
 const statusClass = { Aguardando: 'waiting', 'Em atendimento': 'in-progress', Resolvido: 'resolved' }
 const conversationFilters = [
@@ -26,13 +28,15 @@ function normalizePhone(phone) {
   return normalizeValidPhone(phone) || ''
 }
 
-function getMessagePresentation(message) {
+function getMessagePresentation(message, conversation) {
   const text = message.text || ''
-  const isGreeting = message.from === 'agent' && text.startsWith('Olá! Meu nome é ')
-  const operatorPrefix = `${operatorDisplayName}:\n`
+  const operatorPrefixes = [conversation?.assignedOperator, operatorDisplayName]
+    .filter((name) => typeof name === 'string' && name.trim())
+    .map((name) => `${name.trim()}:\n`)
+  const operatorPrefix = operatorPrefixes.find((prefix) => text.startsWith(prefix))
   return {
-    operatorName: message.from === 'agent' && !isGreeting ? operatorDisplayName : null,
-    text: text.startsWith(operatorPrefix) ? text.slice(operatorPrefix.length) : text,
+    operatorName: getMessageOperatorName(message, conversation),
+    text: operatorPrefix ? text.slice(operatorPrefix.length) : text,
   }
 }
 
@@ -485,10 +489,14 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     setComposerMenu('')
     const text = message.trim()
     if (!text || !selected || !selectedPhone || !canReply || sending) return
-    const operatorPrefix = `${operatorDisplayName}:\n`
-    const messageForContact = text.startsWith(operatorPrefix) ? text : `${operatorPrefix}${text}`
+    const operatorName = getConversationOperatorName(selected)
+      || (selected.status === 'Aguardando' ? currentOperator?.name || operatorDisplayName : null)
+    const operatorPrefix = operatorName ? `${operatorName}:\n` : ''
+    const messageForContact = operatorPrefix && !text.startsWith(operatorPrefix)
+      ? `${operatorPrefix}${text}`
+      : text
     if (messageForContact.length > 4096) {
-      setSendError('A mensagem com o nome do operador não pode ultrapassar 4096 caracteres.')
+      setSendError('A mensagem não pode ultrapassar 4096 caracteres.')
       return
     }
 
@@ -524,8 +532,12 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     try {
       const caption = message.trim()
       const supportsCaption = file.type === 'image/jpeg' || file.type === 'image/png'
-      const operatorPrefix = `${operatorDisplayName}:\n`
-      const captionForContact = supportsCaption && caption && !caption.startsWith(operatorPrefix) ? `${operatorPrefix}${caption}` : ''
+      const operatorName = getConversationOperatorName(selected)
+      const operatorPrefix = operatorName ? `${operatorName}:\n` : ''
+      const captionWithOperator = operatorPrefix && !caption.startsWith(operatorPrefix)
+        ? `${operatorPrefix}${caption}`
+        : caption
+      const captionForContact = supportsCaption && caption ? captionWithOperator : ''
       const snapshot = await sendMediaMessage({
         destination: selectedPhone,
         name: selected.name,
@@ -922,7 +934,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
             <div className="chat-date"><span>Hoje, 25 de novembro</span></div>
             <div className="messages-area" ref={messagesAreaRef}>
               {chatMessages.map((item, index) => {
-                const presentation = getMessagePresentation(item)
+                const presentation = getMessagePresentation(item, selected)
                 const media = item.media
                 const messageText = presentation.text
                 const visibleMediaText = media
