@@ -76,6 +76,39 @@ test('allows open-ended answers without a knowledge base in production test mode
   }
 })
 
+test('retries Gemini 503 responses and returns a later successful answer', async () => {
+  const originalFetch = globalThis.fetch
+  let requests = 0
+  globalThis.fetch = async () => {
+    requests += 1
+    if (requests === 1) {
+      return new Response('temporarily unavailable', {
+        status: 503,
+        headers: { 'Retry-After': '0' },
+      })
+    }
+    return new Response(JSON.stringify({
+      candidates: [{
+        content: {
+          parts: [{ text: JSON.stringify({ answer: 'Olá! Como posso ajudar?', handoff: false }) }],
+        },
+      }],
+    }), { status: 200 })
+  }
+
+  try {
+    const reply = await generateGeminiLeadReply({
+      GEMINI_API_KEY: 'test-key',
+      GEMINI_KNOWLEDGE_BASE: 'Atendimento comercial.',
+    }, [{ from: 'customer', text: 'Olá' }])
+
+    assert.deepEqual(reply, { answer: 'Olá! Como posso ajudar?', handoff: false })
+    assert.equal(requests, 2)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
 test('enables automatic replies only for an explicit true value', () => {
   assert.equal(isGeminiAutoReplyEnabled({ GEMINI_AUTO_REPLY_ENABLED: 'true' }), true)
   assert.equal(isGeminiAutoReplyEnabled({ GEMINI_AUTO_REPLY_ENABLED: 'false' }), false)

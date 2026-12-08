@@ -1,6 +1,21 @@
 const DEFAULT_MODEL = 'gemini-3.8-flash'
 const MAX_KNOWLEDGE_BASE_LENGTH = 100_000
 const MAX_HISTORY_MESSAGES = 12
+const MAX_GEMINI_ATTEMPTS = 3
+const RETRYABLE_GEMINI_STATUSES = new Set([429, 500, 502, 503, 504])
+
+function getRetryDelay(response, attempt) {
+  const retryAfter = response.headers.get('Retry-After')
+  if (retryAfter !== null) {
+    const seconds = Number(retryAfter)
+    if (Number.isFinite(seconds) && seconds >= 0) return Math.min(seconds * 1000, 2000)
+  }
+  return Math.min(500 * (2 ** attempt), 2000)
+}
+
+function wait(milliseconds) {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds))
+}
 
 export function isGeminiAutoReplyEnabled(env) {
   return String(env.GEMINI_AUTO_REPLY_ENABLED || '').toLowerCase() === 'true'
@@ -48,46 +63,65 @@ export async function generateGeminiLeadReply(env, history) {
 
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), 20_000)
-  let response
-  try {
-    response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey,
-        },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemInstruction }] },
-          contents,
-          generationConfig: {
-            responseMimeType: 'application/json',
-            responseSchema: {
-              type: 'OBJECT',
-              properties: {
-                answer: { type: 'STRING' },
-                handoff: { type: 'BOOLEAN' },
-              },
-              required: ['answer', 'handoff'],
-            },
-            temperature: 0.2,
-            maxOutputTokens: 300,
+  const requestUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`
+  const requestOptions = {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': apiKey,
+    },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: systemInstruction }] },
+      contents,
+      generationConfig: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: 'OBJECT',
+          properties: {
+            answer: { type: 'STRING' },
+            handoff: { type: 'BOOLEAN' },
           },
-        }),
-        signal: controller.signal,
+          required: ['answer', 'handoff'],
+        },
+        temperature: 0.2,
+        maxOutputTokens: 300,
       },
-    )
-  } catch (error) {
-    if (error.name === 'AbortError') {
-      throw new Error('A solicitação ao Gemini excedeu o tempo limite.', { cause: error })
+    }),
+    signal: controller.signal,
+  }
+  let response = null
+  try {
+    for (let attempt = 0; attempt < MAX_GEMINI_ATTEMPTS; attempt += 1) {
+      try {
+        response = await fetch(requestUrl, requestOptions)
+      } catch (error) {
+        if (error.name === 'AbortError') {
+          throw new Error('A solicitação ao Gemini excedeu o tempo limite.', { cause: error })
+        }
+        if (attempt === MAX_GEMINI_ATTEMPTS - 1) {
+          throw new Error('Não foi possível conectar à API do Gemini.', { cause: error })
+        }
+        console.warn('Gemini connection failed; retrying', { attempt: attempt + 1 })
+        await wait(Math.min(500 * (2 ** attempt), 2000))
+        continue
+      }
+
+      if (response.ok) break
+      if (!RETRYABLE_GEMINI_STATUSES.has(response.status) || attempt === MAX_GEMINI_ATTEMPTS - 1) {
+        throw new Error(`A API do Gemini rejeitou a solicitação (HTTP ${response.status}).`)
+      }
+      console.warn('Gemini returned a retryable status; retrying', {
+        status: response.status,
+        attempt: attempt + 1,
+      })
+      await response.body?.cancel()
+      await wait(getRetryDelay(response, attempt))
     }
-    throw new Error('Não foi possível conectar à API do Gemini.', { cause: error })
   } finally {
     clearTimeout(timeout)
   }
 
-  if (!response.ok) throw new Error(`A API do Gemini rejeitou a solicitação (HTTP ${response.status}).`)
+  if (!response?.ok) throw new Error('A API do Gemini não retornou uma resposta válida após as tentativas.')
 
   let result
   try {
