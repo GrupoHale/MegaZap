@@ -7,9 +7,9 @@ keep_vars = true
 GUPSHUP_MODE = "production"
 GUPSHUP_SOURCE = "558592130299"
 GUPSHUP_APP_NAME = "devmega"
-GEMINI_MODEL = "gemini-3.8-flash"
-GEMINI_AUTO_REPLY_ENABLED = "true"
-GEMINI_OPEN_KNOWLEDGE_TEST_MODE = "true"
+GROQ_MODEL = "openai/gpt-oss-120b"
+AI_AUTO_REPLY_ENABLED = "true"
+AI_OPEN_KNOWLEDGE_TEST_MODE = "true"
 
 [[kv_namespaces]]
 binding = "MEGAZAP_STORE"

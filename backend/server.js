@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs'
 import { Buffer } from 'node:buffer'
 import process from 'node:process'
 import { ensureMediaFilename, getIncomingMessageType, validateMediaUpload } from '../functions/_lib/inbox.js'
-import { generateGeminiLeadReply, isGeminiAutoReplyEnabled } from '../functions/_lib/gemini.js'
+import { generateGroqLeadReply, isAiAutoReplyEnabled } from '../functions/_lib/groq.js'
 import { normalizePhone, samePhone, toWhatsAppDestination } from '../src/utils/phone.js'
 
 if (existsSync('.env')) process.loadEnvFile('.env')
@@ -298,8 +298,8 @@ function publishInboxUpdate() {
   }
 }
 
-async function respondWithGemini(phone, incomingMessageId) {
-  if (!isGeminiAutoReplyEnabled(process.env)) return
+async function respondWithAi(phone, incomingMessageId) {
+  if (!isAiAutoReplyEnabled(process.env)) return
 
   const conversationKey = Array.from(conversations.keys()).find((key) => samePhone(key, phone)) || phone
   const conversation = conversations.get(conversationKey)
@@ -308,7 +308,7 @@ async function respondWithGemini(phone, incomingMessageId) {
   if (conversation?.status !== 'Aguardando' || conversation.aiHandoff) return
   if (latestCustomerMessage?.id !== incomingMessageId || history[history.length - 1]?.id !== incomingMessageId) return
 
-  const reply = await generateGeminiLeadReply(process.env, history)
+  const reply = await generateGroqLeadReply(process.env, history)
   const currentHistory = messagesByPhone.get(conversationKey) || []
   const currentLatestCustomerMessage = [...currentHistory].reverse().find((message) => message.from === 'customer')
   if (conversation.status !== 'Aguardando' || conversation.aiHandoff) return
@@ -321,7 +321,7 @@ async function respondWithGemini(phone, incomingMessageId) {
   if (gupshupMode !== 'simulation') await sendToGupshup(phone, answer)
 
   const message = addMessage(phone, 'agent', answer)
-  message.source = 'gemini'
+  message.source = 'ai'
   if (reply.handoff) conversation.aiHandoff = true
   publishInboxUpdate()
 }
@@ -609,8 +609,8 @@ async function handleWebhook(request, response) {
   const media = await downloadIncomingMedia(incoming)
   const incomingMessage = addMessage(incoming.phone, 'customer', incoming.text, incoming.providerId, media)
   try {
-    if (conversation.status === 'Aguardando' && !incoming.media && isGeminiAutoReplyEnabled(process.env)) {
-      await respondWithGemini(incoming.phone, incomingMessage.id)
+    if (conversation.status === 'Aguardando' && !incoming.media && isAiAutoReplyEnabled(process.env)) {
+      await respondWithAi(incoming.phone, incomingMessage.id)
     }
   } catch (error) {
     console.error('Falha no atendimento por IA:', error.message)

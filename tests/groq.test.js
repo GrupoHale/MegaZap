@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  generateGeminiLeadReply, isGeminiAutoReplyEnabled,
-} from '../functions/_lib/gemini.js'
+  generateGroqLeadReply, isAiAutoReplyEnabled,
+} from '../functions/_lib/groq.js'
 import { onRequestPost } from '../functions/webhooks/gupshup.js'
 import { onRequestPost as updateConversationStatus } from '../functions/api/conversation-status.js'
 
-test('requests a grounded Gemini reply using the configured model and key', async () => {
+test('requests a grounded Groq reply using the configured model and key', async () => {
   const originalFetch = globalThis.fetch
   let requestUrl
   let requestOptions
@@ -14,28 +14,27 @@ test('requests a grounded Gemini reply using the configured model and key', asyn
     requestUrl = url
     requestOptions = options
     return new Response(JSON.stringify({
-      candidates: [{
-        content: {
-          parts: [{ text: JSON.stringify({ answer: 'Atendemos de segunda a sexta.', handoff: false }) }],
-        },
-      }],
+      choices: [{ message: { content: JSON.stringify({ answer: 'Atendemos de segunda a sexta.', handoff: false }) } }],
     }), { status: 200 })
   }
 
   try {
-    const reply = await generateGeminiLeadReply({
-      GEMINI_API_KEY: 'test-key',
-      GEMINI_MODEL: 'gemini-3.8-flash',
-      GEMINI_KNOWLEDGE_BASE: 'Atendimento: segunda a sexta.',
+    const reply = await generateGroqLeadReply({
+      GROQ_API_KEY: 'test-key',
+      GROQ_MODEL: 'openai/gpt-oss-120b',
+      AI_KNOWLEDGE_BASE: 'Atendimento: segunda a sexta.',
     }, [{ from: 'customer', text: 'Qual o horário?' }])
 
     assert.deepEqual(reply, { answer: 'Atendemos de segunda a sexta.', handoff: false })
-    assert.equal(requestUrl, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent')
-    assert.equal(requestOptions.headers['x-goog-api-key'], 'test-key')
+    assert.equal(requestUrl, 'https://api.groq.com/openai/v1/chat/completions')
+    assert.equal(requestOptions.headers.Authorization, 'Bearer test-key')
     assert.equal(requestOptions.signal.aborted, false)
     const body = JSON.parse(requestOptions.body)
-    assert.match(body.systemInstruction.parts[0].text, /Atendimento: segunda a sexta\./)
-    assert.equal(body.contents[0].role, 'user')
+    assert.equal(body.model, 'openai/gpt-oss-120b')
+    assert.match(body.messages[0].content, /Atendimento: segunda a sexta\./)
+    assert.equal(body.messages[1].role, 'user')
+    assert.equal(body.response_format.type, 'json_schema')
+    assert.equal(body.response_format.json_schema.strict, true)
   } finally {
     globalThis.fetch = originalFetch
   }
@@ -43,8 +42,8 @@ test('requests a grounded Gemini reply using the configured model and key', asyn
 
 test('requires the knowledge base before generating an automatic reply', async () => {
   await assert.rejects(
-    generateGeminiLeadReply({ GEMINI_API_KEY: 'test-key' }, [{ from: 'customer', text: 'Olá' }]),
-    /GEMINI_KNOWLEDGE_BASE/,
+    generateGroqLeadReply({ GROQ_API_KEY: 'test-key' }, [{ from: 'customer', text: 'Olá' }]),
+    /AI_KNOWLEDGE_BASE/,
   )
 })
 
@@ -54,29 +53,25 @@ test('allows open-ended answers without a knowledge base in production test mode
   globalThis.fetch = async (_url, options) => {
     requestBody = JSON.parse(options.body)
     return new Response(JSON.stringify({
-      candidates: [{
-        content: {
-          parts: [{ text: JSON.stringify({ answer: 'A água ferve a 100 graus Celsius ao nível do mar.', handoff: false }) }],
-        },
-      }],
+      choices: [{ message: { content: JSON.stringify({ answer: 'A água ferve a 100 graus Celsius ao nível do mar.', handoff: false }) } }],
     }), { status: 200 })
   }
 
   try {
-    const reply = await generateGeminiLeadReply({
-      GEMINI_API_KEY: 'test-key',
-      GEMINI_OPEN_KNOWLEDGE_TEST_MODE: 'true',
+    const reply = await generateGroqLeadReply({
+      GROQ_API_KEY: 'test-key',
+      AI_OPEN_KNOWLEDGE_TEST_MODE: 'true',
       GUPSHUP_MODE: 'production',
     }, [{ from: 'customer', text: 'A que temperatura a água ferve?' }])
 
     assert.equal(reply.handoff, false)
-    assert.match(requestBody.systemInstruction.parts[0].text, /conhecimento geral/)
+    assert.match(requestBody.messages[0].content, /conhecimento geral/)
   } finally {
     globalThis.fetch = originalFetch
   }
 })
 
-test('retries Gemini 503 responses and returns a later successful answer', async () => {
+test('retries Groq 503 responses and returns a later successful answer', async () => {
   const originalFetch = globalThis.fetch
   let requests = 0
   globalThis.fetch = async () => {
@@ -88,18 +83,14 @@ test('retries Gemini 503 responses and returns a later successful answer', async
       })
     }
     return new Response(JSON.stringify({
-      candidates: [{
-        content: {
-          parts: [{ text: JSON.stringify({ answer: 'Olá! Como posso ajudar?', handoff: false }) }],
-        },
-      }],
+      choices: [{ message: { content: JSON.stringify({ answer: 'Olá! Como posso ajudar?', handoff: false }) } }],
     }), { status: 200 })
   }
 
   try {
-    const reply = await generateGeminiLeadReply({
-      GEMINI_API_KEY: 'test-key',
-      GEMINI_KNOWLEDGE_BASE: 'Atendimento comercial.',
+    const reply = await generateGroqLeadReply({
+      GROQ_API_KEY: 'test-key',
+      AI_KNOWLEDGE_BASE: 'Atendimento comercial.',
     }, [{ from: 'customer', text: 'Olá' }])
 
     assert.deepEqual(reply, { answer: 'Olá! Como posso ajudar?', handoff: false })
@@ -110,9 +101,14 @@ test('retries Gemini 503 responses and returns a later successful answer', async
 })
 
 test('enables automatic replies only for an explicit true value', () => {
-  assert.equal(isGeminiAutoReplyEnabled({ GEMINI_AUTO_REPLY_ENABLED: 'true' }), true)
-  assert.equal(isGeminiAutoReplyEnabled({ GEMINI_AUTO_REPLY_ENABLED: 'false' }), false)
-  assert.equal(isGeminiAutoReplyEnabled({}), false)
+  assert.equal(isAiAutoReplyEnabled({ AI_AUTO_REPLY_ENABLED: 'true' }), true)
+  assert.equal(isAiAutoReplyEnabled({ AI_AUTO_REPLY_ENABLED: 'false' }), false)
+  assert.equal(isAiAutoReplyEnabled({ GEMINI_AUTO_REPLY_ENABLED: 'true' }), true)
+  assert.equal(isAiAutoReplyEnabled({
+    AI_AUTO_REPLY_ENABLED: 'false',
+    GEMINI_AUTO_REPLY_ENABLED: 'true',
+  }), false)
+  assert.equal(isAiAutoReplyEnabled({}), false)
 })
 
 test('auto-replies while a conversation is waiting, including existing contacts', async () => {
@@ -135,25 +131,21 @@ test('auto-replies while a conversation is waiting, including existing contacts'
     processedWebhookIds: [],
   }
   const env = {
-    GEMINI_API_KEY: 'test-key',
-    GEMINI_MODEL: 'gemini-3.8-flash',
-    GEMINI_AUTO_REPLY_ENABLED: 'true',
-    GEMINI_KNOWLEDGE_BASE: 'A empresa atende de segunda a sexta.',
+    GROQ_API_KEY: 'test-key',
+    GROQ_MODEL: 'openai/gpt-oss-120b',
+    AI_AUTO_REPLY_ENABLED: 'true',
+    AI_KNOWLEDGE_BASE: 'A empresa atende de segunda a sexta.',
     GUPSHUP_MODE: 'simulation',
     MEGAZAP_STORE: {
       get: async () => structuredClone(storedState),
       put: async (_key, value) => { storedState = JSON.parse(value) },
     },
   }
-  let geminiRequests = 0
+  let groqRequests = 0
   globalThis.fetch = async () => {
-    geminiRequests += 1
+    groqRequests += 1
     return new Response(JSON.stringify({
-      candidates: [{
-        content: {
-          parts: [{ text: JSON.stringify({ answer: 'Atendemos de segunda a sexta.', handoff: false }) }],
-        },
-      }],
+      choices: [{ message: { content: JSON.stringify({ answer: 'Atendemos de segunda a sexta.', handoff: false }) } }],
     }), { status: 200 })
   }
 
@@ -176,21 +168,21 @@ test('auto-replies while a conversation is waiting, including existing contacts'
   try {
     const waitingResponse = await receiveMessage(waitingPhone, 'waiting-message')
     assert.equal(waitingResponse.status, 200)
-    assert.equal(geminiRequests, 1)
+    assert.equal(groqRequests, 1)
 
     const messages = storedState.messagesByPhone[waitingPhone]
-    assert.equal(messages.at(-1).source, 'gemini')
+    assert.equal(messages.at(-1).source, 'ai')
     assert.equal(messages.at(-1).text, 'Atendemos de segunda a sexta.')
 
     const activeResponse = await receiveMessage(activePhone, 'active-message')
     assert.equal(activeResponse.status, 200)
-    assert.equal(geminiRequests, 1)
+    assert.equal(groqRequests, 1)
   } finally {
     globalThis.fetch = originalFetch
   }
 })
 
-test('does not send an AI reply if an operator starts while Gemini is generating', async () => {
+test('does not send an AI reply if an operator starts while Groq is generating', async () => {
   const originalFetch = globalThis.fetch
   const phone = '5585999992222'
   let storedState = {
@@ -200,10 +192,10 @@ test('does not send an AI reply if an operator starts while Gemini is generating
     processedWebhookIds: [],
   }
   const env = {
-    GEMINI_API_KEY: 'test-key',
-    GEMINI_MODEL: 'gemini-3.8-flash',
-    GEMINI_AUTO_REPLY_ENABLED: 'true',
-    GEMINI_KNOWLEDGE_BASE: 'Atendimento comercial.',
+    GROQ_API_KEY: 'test-key',
+    GROQ_MODEL: 'openai/gpt-oss-120b',
+    AI_AUTO_REPLY_ENABLED: 'true',
+    AI_KNOWLEDGE_BASE: 'Atendimento comercial.',
     GUPSHUP_MODE: 'simulation',
     MEGAZAP_STORE: {
       get: async () => structuredClone(storedState),
@@ -212,10 +204,10 @@ test('does not send an AI reply if an operator starts while Gemini is generating
   }
   let signalRequestStarted
   const requestStarted = new Promise((resolve) => { signalRequestStarted = resolve })
-  let resolveGeminiResponse
+  let resolveGroqResponse
   globalThis.fetch = async () => {
     signalRequestStarted()
-    return new Promise((resolve) => { resolveGeminiResponse = resolve })
+    return new Promise((resolve) => { resolveGroqResponse = resolve })
   }
 
   try {
@@ -241,17 +233,13 @@ test('does not send an AI reply if an operator starts while Gemini is generating
     const statusResponse = await updateConversationStatus({ request: statusRequest, env })
     assert.equal(statusResponse.status, 200)
 
-    resolveGeminiResponse(new Response(JSON.stringify({
-      candidates: [{
-        content: {
-          parts: [{ text: JSON.stringify({ answer: 'Resposta da IA.', handoff: false }) }],
-        },
-      }],
+    resolveGroqResponse(new Response(JSON.stringify({
+      choices: [{ message: { content: JSON.stringify({ answer: 'Resposta da IA.', handoff: false }) } }],
     }), { status: 200 }))
     await Promise.all(tasks)
 
     assert.equal(storedState.conversations[0].status, 'Em atendimento')
-    assert.equal(storedState.messagesByPhone[phone].some((message) => message.source === 'gemini'), false)
+    assert.equal(storedState.messagesByPhone[phone].some((message) => message.source === 'ai'), false)
   } finally {
     globalThis.fetch = originalFetch
   }

@@ -3,15 +3,15 @@ import {
   getState, json, normalizePhone, notifyInboxSubscribers, readPayload, saveState,
   sendToGupshup, storeIncomingMedia,
 } from '../_lib/inbox.js'
-import { generateGeminiLeadReply, isGeminiAutoReplyEnabled } from '../_lib/gemini.js'
+import { generateGroqLeadReply, isAiAutoReplyEnabled } from '../_lib/groq.js'
 
 export function onRequestGet() {
   return json({ status: 'ok', endpoint: 'gupshup-webhook' })
 }
 
-async function respondWithGemini(env, phone, incomingMessageId) {
-  if (!isGeminiAutoReplyEnabled(env)) {
-    console.info('Gemini auto-reply skipped', { reason: 'disabled' })
+async function respondWithAi(env, phone, incomingMessageId) {
+  if (!isAiAutoReplyEnabled(env)) {
+    console.info('AI auto-reply skipped', { reason: 'disabled' })
     return
   }
 
@@ -21,41 +21,41 @@ async function respondWithGemini(env, phone, incomingMessageId) {
   const history = state.messagesByPhone[normalizedPhone] || []
   const latestCustomerMessage = [...history].reverse().find((message) => message.from === 'customer')
   if (!conversation) {
-    console.info('Gemini auto-reply skipped', { reason: 'conversation-not-found' })
+    console.info('AI auto-reply skipped', { reason: 'conversation-not-found' })
     return
   }
   if (conversation.status !== 'Aguardando') {
-    console.info('Gemini auto-reply skipped', { reason: 'operator-started', status: conversation.status })
+    console.info('AI auto-reply skipped', { reason: 'operator-started', status: conversation.status })
     return
   }
   if (conversation.aiHandoff) {
-    console.info('Gemini auto-reply skipped', { reason: 'handoff-to-operator' })
+    console.info('AI auto-reply skipped', { reason: 'handoff-to-operator' })
     return
   }
   if (latestCustomerMessage?.id !== incomingMessageId || history[history.length - 1]?.id !== incomingMessageId) {
-    console.info('Gemini auto-reply skipped', { reason: 'message-no-longer-latest' })
+    console.info('AI auto-reply skipped', { reason: 'message-no-longer-latest' })
     return
   }
 
-  console.info('Gemini reply generation started')
-  const reply = await generateGeminiLeadReply(env, history)
-  console.info('Gemini reply generated', { handoff: reply.handoff })
+  console.info('AI reply generation started', { provider: 'groq' })
+  const reply = await generateGroqLeadReply(env, history)
+  console.info('AI reply generated', { provider: 'groq', handoff: reply.handoff })
 
   const currentState = await getState(env)
   const currentConversation = currentState.conversations.find((item) => normalizePhone(item.phone) === normalizedPhone)
   const currentHistory = currentState.messagesByPhone[normalizedPhone] || []
   const currentLatestCustomerMessage = [...currentHistory].reverse().find((message) => message.from === 'customer')
   if (!currentConversation) {
-    console.info('Gemini reply discarded', { reason: 'conversation-not-found' })
+    console.info('AI reply discarded', { reason: 'conversation-not-found' })
     return
   }
   if (currentConversation.status !== 'Aguardando' || currentConversation.aiHandoff) {
-    console.info('Gemini reply discarded', { reason: currentConversation.aiHandoff ? 'handoff-to-operator' : 'operator-started' })
+    console.info('AI reply discarded', { reason: currentConversation.aiHandoff ? 'handoff-to-operator' : 'operator-started' })
     return
   }
   if (currentLatestCustomerMessage?.id !== incomingMessageId
     || currentHistory[currentHistory.length - 1]?.id !== incomingMessageId) {
-    console.info('Gemini reply discarded', { reason: 'message-no-longer-latest' })
+    console.info('AI reply discarded', { reason: 'message-no-longer-latest' })
     return
   }
 
@@ -67,18 +67,18 @@ async function respondWithGemini(env, phone, incomingMessageId) {
     await sendToGupshup(env, phone, answer)
     console.info('Gupshup accepted AI reply', { mode })
   } else {
-    console.info('Gemini reply recorded in simulation')
+    console.info('AI reply recorded in simulation')
   }
 
   const message = addMessage(currentState, phone, 'agent', answer)
-  message.source = 'gemini'
+  message.source = 'ai'
   if (reply.handoff) currentConversation.aiHandoff = true
   await saveState(env, currentState)
   await notifyInboxSubscribers(env)
-  console.info('Gemini reply saved to inbox')
+  console.info('AI reply saved to inbox')
 }
 
-function logGeminiFailure(error) {
+function logAiFailure(error) {
   console.error('Falha no atendimento por IA:', error.message)
 }
 
@@ -105,7 +105,7 @@ export async function onRequestPost(context) {
     if (key) state.processedWebhookIds.push(key)
     await saveState(env, state)
     await notifyInboxSubscribers(env)
-    const autoReplyEnabled = isGeminiAutoReplyEnabled(env)
+    const autoReplyEnabled = isAiAutoReplyEnabled(env)
     console.info('Gupshup inbound stored', {
       status: conversation.status,
       mode: getGupshupMode(env),
@@ -113,15 +113,15 @@ export async function onRequestPost(context) {
       hasMedia: Boolean(incoming.media),
     })
     if (!autoReplyEnabled) {
-      console.info('Gemini auto-reply skipped', { reason: 'disabled' })
+      console.info('AI auto-reply skipped', { reason: 'disabled' })
     } else if (incoming.media) {
-      console.info('Gemini auto-reply skipped', { reason: 'media-not-supported' })
+      console.info('AI auto-reply skipped', { reason: 'media-not-supported' })
     } else if (conversation.status !== 'Aguardando') {
-      console.info('Gemini auto-reply skipped', { reason: 'operator-started', status: conversation.status })
+      console.info('AI auto-reply skipped', { reason: 'operator-started', status: conversation.status })
     } else {
-      console.info('Gemini auto-reply scheduled')
-      const replyTask = respondWithGemini(env, incoming.phone, incomingMessage.id)
-        .catch(logGeminiFailure)
+      console.info('AI auto-reply scheduled')
+      const replyTask = respondWithAi(env, incoming.phone, incomingMessage.id)
+        .catch(logAiFailure)
       if (typeof context.waitUntil === 'function') context.waitUntil(replyTask)
       else await replyTask
     }
