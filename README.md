@@ -17,6 +17,14 @@ npm run dev
 
 Sem credenciais completas, `GUPSHUP_MODE=simulation` registra mensagens localmente. Com `GUPSHUP_API_KEY`, `GUPSHUP_SOURCE` e `GUPSHUP_APP_NAME` configurados, o envio usa produção por padrão; `GUPSHUP_MODE=sandbox` seleciona explicitamente o sandbox.
 
+### Respostas automáticas para novos leads com Gemini
+
+A integração usa a Gemini API pelo backend e reconhece o modelo `gemini-3.8-flash`. Para testar localmente sem uma base pronta, configure `GEMINI_API_KEY`, `GEMINI_AUTO_REPLY_ENABLED=true` e `GEMINI_OPEN_KNOWLEDGE_TEST_MODE=true` no `.env`, mantendo `GUPSHUP_MODE=simulation`; as respostas são registradas localmente, sem envio pelo WhatsApp. O modo aberto também está liberado na configuração de produção, mas `GEMINI_AUTO_REPLY_ENABLED` permanece `false` por padrão.
+
+O modo aberto permite respostas gerais do modelo, mas não é uma fonte confiável para informações comerciais. Em produção, habilite `GEMINI_AUTO_REPLY_ENABLED` somente para uma janela de teste controlada: quando ligado, respostas são enviadas pela Gupshup a novos leads detectados na caixa de entrada. Para respostas sobre a empresa, preencha e revise `GEMINI_KNOWLEDGE_BASE` e desligue `GEMINI_OPEN_KNOWLEDGE_TEST_MODE`. Nesta primeira etapa, a base aceita texto simples; bases maiores ou dados dinâmicos precisarão de uma fonte de consulta apropriada em vez de uma variável de ambiente. Se a IA não encontrar informação suficiente, ela encaminha a conversa para um atendente e deixa de responder automaticamente. Mensagens com mídia não são respondidas pela IA. Uma mensagem enviada por um atendente também interrompe a automação naquela conversa.
+
+No deploy Cloudflare, cadastre `GEMINI_API_KEY` como secret (por exemplo, `npx wrangler secret put GEMINI_API_KEY`) e configure `GEMINI_MODEL`, `GEMINI_KNOWLEDGE_BASE` e `GEMINI_AUTO_REPLY_ENABLED` em **Settings → Variables and Secrets**. Armazene a base como secret se ela contiver informação interna. Nunca coloque chaves no código ou em arquivos versionados. A chave de API compartilhada em conversa deve ser revogada e substituída antes de qualquer teste.
+
 ## Publicar no Cloudflare Pages
 
 Crie um projeto Pages conectado ao repositório e configure:

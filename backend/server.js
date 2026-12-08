@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs'
 import { Buffer } from 'node:buffer'
 import process from 'node:process'
 import { ensureMediaFilename, getIncomingMessageType, validateMediaUpload } from '../functions/_lib/inbox.js'
+import { generateGeminiLeadReply, isGeminiAutoReplyEnabled, isNewLead } from '../functions/_lib/gemini.js'
 import { normalizePhone, samePhone, toWhatsAppDestination } from '../src/utils/phone.js'
 
 if (existsSync('.env')) process.loadEnvFile('.env')
@@ -297,6 +298,33 @@ function publishInboxUpdate() {
   }
 }
 
+async function respondWithGemini(phone, incomingMessageId) {
+  if (!isGeminiAutoReplyEnabled(process.env)) return
+
+  const conversationKey = Array.from(conversations.keys()).find((key) => samePhone(key, phone)) || phone
+  const conversation = conversations.get(conversationKey)
+  const history = messagesByPhone.get(conversationKey) || []
+  const latestCustomerMessage = [...history].reverse().find((message) => message.from === 'customer')
+  if (!conversation?.aiEnabled || conversation.aiHandoff || latestCustomerMessage?.id !== incomingMessageId) return
+  if (history.some((message) => message.from === 'agent' && message.source !== 'gemini')) return
+
+  const reply = await generateGeminiLeadReply(process.env, history)
+  const currentHistory = messagesByPhone.get(conversationKey) || []
+  const currentLatestCustomerMessage = [...currentHistory].reverse().find((message) => message.from === 'customer')
+  if (conversation.aiHandoff || currentLatestCustomerMessage?.id !== incomingMessageId) return
+  if (currentHistory.some((message) => message.from === 'agent' && message.source !== 'gemini')) return
+
+  const answer = reply.handoff
+    ? 'Vou encaminhar sua dúvida para um atendente da equipe, tudo bem?'
+    : reply.answer
+  if (gupshupMode !== 'simulation') await sendToGupshup(phone, answer)
+
+  const message = addMessage(phone, 'agent', answer)
+  message.source = 'gemini'
+  if (reply.handoff) conversation.aiHandoff = true
+  publishInboxUpdate()
+}
+
 async function sendToGupshup(phone, text) {
   const requiredVariables = ['GUPSHUP_API_KEY', 'GUPSHUP_SOURCE', 'GUPSHUP_APP_NAME']
   const missing = requiredVariables.filter((name) => !process.env[name]?.trim())
@@ -576,13 +604,17 @@ async function handleWebhook(request, response) {
     return
   }
 
-  getOrCreateConversation(incoming.phone, incoming.name, 'customer')
+  const newLead = isNewLead(Array.from(contacts.values()), incoming.phone)
+  const conversation = getOrCreateConversation(incoming.phone, incoming.name, 'customer')
+  if (newLead) conversation.aiEnabled = true
   const media = await downloadIncomingMedia(incoming)
-  addMessage(incoming.phone, 'customer', incoming.text, incoming.providerId, media)
+  const incomingMessage = addMessage(incoming.phone, 'customer', incoming.text, incoming.providerId, media)
   try {
-    await respondWithGemini(incoming.phone, incoming.text)
+    if (conversation.aiEnabled && !incoming.media && isGeminiAutoReplyEnabled(process.env)) {
+      await respondWithGemini(incoming.phone, incomingMessage.id)
+    }
   } catch (error) {
-    console.error('Falha no atendimento por IA:', error)
+    console.error('Falha no atendimento por IA:', error.message)
   }
   if (deduplicationKey) processedWebhookIds.add(deduplicationKey)
   publishInboxUpdate()
