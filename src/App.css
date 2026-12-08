@@ -1098,10 +1098,13 @@
 }
 
 .composer-toolbar {
+  position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 5px;
-  height: 28px;
+  min-height: 28px;
+  padding-bottom: 4px;
 }
 
 .toolbar-button {
@@ -1118,6 +1121,112 @@
 .toolbar-button:hover {
   color: #356eb7;
   background: #f0f6ff;
+}
+
+.toolbar-button:disabled {
+  opacity: .45;
+  cursor: default;
+}
+
+.toolbar-format {
+  font-family: Georgia, serif;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.toolbar-format-italic {
+  font-style: italic;
+}
+
+.composer-menu-anchor {
+  display: contents;
+}
+
+.composer-popover {
+  position: absolute;
+  bottom: calc(100% + 7px);
+  left: 0;
+  z-index: 40;
+  width: min(320px, 100%);
+  max-height: 270px;
+  overflow: hidden;
+  padding: 9px;
+  border: 1px solid #dfe7e3;
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: 0 8px 26px #15251c24;
+}
+
+.composer-popover-title {
+  display: block;
+  margin: 1px 3px 7px;
+  color: #46564d;
+  font-size: 12px;
+}
+
+.composer-popover-list {
+  max-height: 225px;
+  overflow-y: auto;
+}
+
+.composer-popover-list > button {
+  width: 100%;
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+  border: 0;
+  border-radius: 6px;
+  color: #415149;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.composer-popover-list > button:hover,
+.composer-emoji-grid > button:hover {
+  background: #f0f6ff;
+}
+
+.composer-popover-list > button strong {
+  font-size: 11px;
+}
+
+.composer-popover-list > button span {
+  display: -webkit-box;
+  overflow: hidden;
+  color: #79877f;
+  font-size: 10px;
+  line-height: 1.4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.composer-popover-empty {
+  margin: 5px 3px;
+  color: #87958c;
+  font-size: 11px;
+}
+
+.composer-emoji-popover {
+  width: 230px;
+}
+
+.composer-emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 3px;
+}
+
+.composer-emoji-grid > button {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 19px;
+  cursor: pointer;
 }
 
 .reply-mode {
@@ -1273,6 +1382,17 @@
   line-height: 1.5;
 }
 
+.composer-mic-button {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+}
+
+.composer-mic-button:hover:not(:disabled) {
+  color: #356eb7;
+  background: #f0f6ff;
+}
+
 .composer-input textarea::placeholder {
   color: #a0aaa4;
 }
@@ -1313,7 +1433,33 @@
   color: #438653;
 }
 
+.app-shell[data-theme="dark"] .composer-popover {
+  border-color: #354850;
+  color: #dce8ec;
+  background: #14232b;
+  box-shadow: 0 8px 26px #0008;
+}
+
+.app-shell[data-theme="dark"] .composer-popover-title,
+.app-shell[data-theme="dark"] .composer-popover-list > button {
+  color: #d0dfe4;
+}
+
+.app-shell[data-theme="dark"] .composer-popover-list > button span,
+.app-shell[data-theme="dark"] .composer-popover-empty {
+  color: #9aadb5;
+}
+
+.app-shell[data-theme="dark"] .composer-popover-list > button:hover,
+.app-shell[data-theme="dark"] .composer-emoji-grid > button:hover {
+  background: #203944;
+}
+
 @media (max-width: 520px) {
+  .reply-mode {
+    display: none;
+  }
+
   .composer-audio-panel.is-recording {
     align-items: flex-start;
     flex-direction: column;

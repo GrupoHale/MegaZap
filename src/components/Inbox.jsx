@@ -20,6 +20,7 @@ const conversationFilters = [
   { label: 'Fila de espera', status: 'Aguardando' },
 ]
 const operatorDisplayName = 'João Vitor'
+const composerEmojis = ['😀', '😂', '😊', '😍', '🥰', '😉', '🙌', '👏', '👍', '🙏', '❤️', '🎉', '🤔', '😅', '😢', '🔥', '✅', '✨']
 
 function normalizePhone(phone) {
   return normalizeValidPhone(phone) || ''
@@ -52,7 +53,7 @@ function getCurrentTimestamp() {
   return Date.now()
 }
 
-export default function Inbox({ conversations, contacts, companies = [], departments, operators, currentOperator, templates = [], initialContact, onInitialContactHandled, onNavigate, onTransfer, onEndConversation, onStartConversation }) {
+export default function Inbox({ conversations, contacts, companies = [], departments, operators, currentOperator, quickReplies = [], templates = [], initialContact, onInitialContactHandled, onNavigate, onTransfer, onEndConversation, onStartConversation }) {
   const [selectedId, setSelectedId] = useState(() => (
     conversations.find((conversation) => conversation.status === 'Em atendimento')?.id
   ))
@@ -60,6 +61,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const [filter, setFilter] = useState('Em andamento')
   const [search, setSearch] = useState('')
   const [message, setMessage] = useState('')
+  const [composerMenu, setComposerMenu] = useState('')
   const [testInbox, setTestInbox] = useState({ mode: 'simulation', contacts: [], conversations: [], messagesByPhone: {} })
   const [conversationOverrides, setConversationOverrides] = useState({})
   const [readThrough, setReadThrough] = useState({})
@@ -85,6 +87,8 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const [audioRecordingFile, setAudioRecordingFile] = useState(null)
   const messagesAreaRef = useRef(null)
   const fileInputRef = useRef(null)
+  const composerToolbarRef = useRef(null)
+  const messageInputRef = useRef(null)
   const messageAudioContextRef = useRef(null)
   const audioRecorderRef = useRef(null)
   const audioStreamRef = useRef(null)
@@ -115,6 +119,15 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     if (audioTimerRef.current) window.clearInterval(audioTimerRef.current)
     if (audioPreviewUrlRef.current) URL.revokeObjectURL(audioPreviewUrlRef.current)
   }, [])
+
+  useEffect(() => {
+    if (!composerMenu) return undefined
+    function closeComposerMenu(event) {
+      if (!composerToolbarRef.current?.contains(event.target)) setComposerMenu('')
+    }
+    document.addEventListener('pointerdown', closeComposerMenu)
+    return () => document.removeEventListener('pointerdown', closeComposerMenu)
+  }, [composerMenu])
 
   const allContacts = useMemo(() => {
     const merged = [...contacts]
@@ -430,8 +443,46 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     return !latestIncomingId || readThrough[conversation.id] !== latestIncomingId
   }
 
+  function insertComposerText(text) {
+    const input = messageInputRef.current
+    const start = input?.selectionStart ?? message.length
+    const end = input?.selectionEnd ?? start
+    const nextMessage = `${message.slice(0, start)}${text}${message.slice(end)}`
+    const cursor = start + text.length
+    setMessage(nextMessage)
+    setSendError('')
+    setSendFeedback('')
+    setComposerMenu('')
+    window.requestAnimationFrame(() => {
+      input?.focus()
+      input?.setSelectionRange(cursor, cursor)
+    })
+  }
+
+  function wrapComposerSelection(marker) {
+    const input = messageInputRef.current
+    const start = input?.selectionStart ?? message.length
+    const end = input?.selectionEnd ?? start
+    const selectedText = message.slice(start, end)
+    const nextMessage = `${message.slice(0, start)}${marker}${selectedText}${marker}${message.slice(end)}`
+    const selectionStart = start + marker.length
+    setMessage(nextMessage)
+    setSendError('')
+    setSendFeedback('')
+    setComposerMenu('')
+    window.requestAnimationFrame(() => {
+      input?.focus()
+      input?.setSelectionRange(selectionStart, selectionStart + selectedText.length)
+    })
+  }
+
+  function toggleComposerMenu(menu) {
+    setComposerMenu((current) => current === menu ? '' : menu)
+  }
+
   async function sendMessage(event) {
     event.preventDefault()
+    setComposerMenu('')
     const text = message.trim()
     if (!text || !selected || !selectedPhone || !canReply || sending) return
     const operatorPrefix = `${operatorDisplayName}:\n`
@@ -943,7 +994,9 @@ export default function Inbox({ conversations, contacts, companies = [], departm
             </div>
           ) : (
             <form className="composer" onSubmit={sendMessage}>
-              <div className="composer-toolbar">
+              <div className="composer-toolbar" ref={composerToolbarRef} onKeyDown={(event) => {
+                if (event.key === 'Escape') setComposerMenu('')
+              }}>
                 <input
                   ref={fileInputRef}
                   className="chat-media-input"
@@ -955,17 +1008,49 @@ export default function Inbox({ conversations, contacts, companies = [], departm
                     if (file) sendMedia(file)
                   }}
                 />
-                <button type="button" className="toolbar-button" title="Anexar imagem, áudio ou PDF" aria-label="Anexar imagem, áudio ou PDF" onClick={() => fileInputRef.current?.click()} disabled={!canReply || sending || audioRecordingState !== 'idle'}><Icon name="paperclip" size={18} /></button>
-                {audioRecordingState === 'idle' && <button type="button" className="toolbar-button" title="Gravar áudio" aria-label="Gravar áudio" onClick={startAudioRecording} disabled={!canReply || sending}><Icon name="microphone" size={18} /></button>}
-                <button type="button" className="toolbar-button" title="Mensagens rápidas" onClick={() => onNavigate('quickReplies')}><Icon name="sparkle" size={18} /></button>
+                <button type="button" className="toolbar-button toolbar-format" title="Negrito" aria-label="Aplicar negrito" disabled={!canReply || sending} onMouseDown={(event) => event.preventDefault()} onClick={() => wrapComposerSelection('*')}>B</button>
+                <button type="button" className="toolbar-button toolbar-format toolbar-format-italic" title="Itálico" aria-label="Aplicar itálico" disabled={!canReply || sending} onMouseDown={(event) => event.preventDefault()} onClick={() => wrapComposerSelection('_')}>I</button>
+                <div className="composer-menu-anchor">
+                  <button type="button" className="toolbar-button" title="Inserir emoji" aria-label="Inserir emoji" aria-expanded={composerMenu === 'emoji'} disabled={!canReply || sending} onMouseDown={(event) => event.preventDefault()} onClick={() => toggleComposerMenu('emoji')}><Icon name="smile" size={18} /></button>
+                  {composerMenu === 'emoji' && <div className="composer-popover composer-emoji-popover" role="dialog" aria-label="Escolher emoji">
+                    <div className="composer-emoji-grid">
+                      {composerEmojis.map((emoji) => <button type="button" key={emoji} aria-label={`Inserir ${emoji}`} onMouseDown={(event) => event.preventDefault()} onClick={() => insertComposerText(emoji)}>{emoji}</button>)}
+                    </div>
+                  </div>}
+                </div>
+                <div className="composer-menu-anchor">
+                  <button type="button" className="toolbar-button" title="Mensagens rápidas" aria-label="Inserir mensagem rápida" aria-expanded={composerMenu === 'quickReplies'} disabled={!canReply || sending} onMouseDown={(event) => event.preventDefault()} onClick={() => toggleComposerMenu('quickReplies')}><Icon name="zap" size={18} /></button>
+                  {composerMenu === 'quickReplies' && <div className="composer-popover" role="dialog" aria-label="Mensagens rápidas">
+                    <strong className="composer-popover-title">Mensagens rápidas</strong>
+                    <div className="composer-popover-list">
+                      {quickReplies.filter((reply) => reply.message?.trim()).map((reply) => <button type="button" key={reply.id} onMouseDown={(event) => event.preventDefault()} onClick={() => insertComposerText(reply.message)}>
+                        <strong>{reply.title}</strong><span>{reply.message}</span>
+                      </button>)}
+                      {!quickReplies.some((reply) => reply.message?.trim()) && <p className="composer-popover-empty">Nenhuma mensagem rápida cadastrada.</p>}
+                    </div>
+                  </div>}
+                </div>
+                <div className="composer-menu-anchor">
+                  <button type="button" className="toolbar-button" title="Usar template como texto" aria-label="Inserir template como texto" aria-expanded={composerMenu === 'templates'} disabled={!canReply || sending} onMouseDown={(event) => event.preventDefault()} onClick={() => toggleComposerMenu('templates')}><Icon name="message" size={18} /></button>
+                  {composerMenu === 'templates' && <div className="composer-popover" role="dialog" aria-label="Templates como texto">
+                    <strong className="composer-popover-title">Templates como texto</strong>
+                    <div className="composer-popover-list">
+                      {templates.filter((template) => template.message?.trim()).map((template) => <button type="button" key={template.id} onMouseDown={(event) => event.preventDefault()} onClick={() => insertComposerText(template.message)}>
+                        <strong>{template.name}</strong><span>{template.message}</span>
+                      </button>)}
+                      {!templates.some((template) => template.message?.trim()) && <p className="composer-popover-empty">Nenhum template com conteúdo cadastrado.</p>}
+                    </div>
+                  </div>}
+                </div>
+                <button type="button" className="toolbar-button" title="Anexar imagem, áudio ou PDF" aria-label="Anexar imagem, áudio ou PDF" onClick={() => { setComposerMenu(''); fileInputRef.current?.click() }} disabled={!canReply || sending || audioRecordingState !== 'idle'}><Icon name="paperclip" size={18} /></button>
                 <span className="reply-mode" title={connectionError || 'Mensagens de teste ficam em memória enquanto o servidor estiver ativo.'}>
                   <span />{connectionError ? 'Servidor desconectado' : ['sandbox', 'production'].includes(testInbox.mode) ? `Gupshup ${testInbox.mode === 'production' ? 'produção' : 'sandbox'}` : 'Simulação local'}
                 </span>
-                <button type="button" className="toolbar-button more-compose" aria-label="Mais opções"><Icon name="more" size={18} /></button>
               </div>
               {audioRecordingState === 'idle' ? (
                 <div className="composer-input">
-                  <textarea value={message} onChange={(event) => { setMessage(event.target.value); setSendError(''); setSendFeedback('') }} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendMessage(event) } }} placeholder={!selected ? 'Aguardando uma conversa' : previewOnly || awaitingTemplateReply ? 'Aguardando início ou resposta do contato' : canReply ? 'Digite sua mensagem...' : selected?.status === 'Resolvido' ? 'Atendimento encerrado' : 'Aguardando resposta do contato para liberar o chat'} rows="1" disabled={!selected || !canReply || sending} />
+                  <textarea ref={messageInputRef} value={message} onChange={(event) => { setMessage(event.target.value); setSendError(''); setSendFeedback('') }} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendMessage(event) } }} placeholder={!selected ? 'Aguardando uma conversa' : previewOnly || awaitingTemplateReply ? 'Aguardando início ou resposta do contato' : canReply ? 'Digite sua mensagem...' : selected?.status === 'Resolvido' ? 'Atendimento encerrado' : 'Aguardando resposta do contato para liberar o chat'} rows="1" disabled={!selected || !canReply || sending} />
+                  {audioRecordingState === 'idle' && <button type="button" className="toolbar-button composer-mic-button" title="Gravar áudio" aria-label="Gravar áudio" onClick={startAudioRecording} disabled={!canReply || sending}><Icon name="microphone" size={18} /></button>}
                   <button className="send-button" type="submit" disabled={!message.trim() || !selectedPhone || !canReply || sending} aria-label="Enviar mensagem"><Icon name="send" size={17} /></button>
                 </div>
               ) : (

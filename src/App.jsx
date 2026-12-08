@@ -257,6 +257,7 @@ function App() {
               departments={data.departments}
               operators={data.operators}
               currentOperator={currentOperator}
+              quickReplies={data.quickReplies}
               templates={data.templates}
               initialContact={inboxContact}
               onInitialContactHandled={() => setInboxContact(null)}
