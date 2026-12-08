@@ -1,13 +1,6 @@
-import { normalizePhone } from './inbox.js'
-
 const DEFAULT_MODEL = 'gemini-3.8-flash'
 const MAX_KNOWLEDGE_BASE_LENGTH = 100_000
 const MAX_HISTORY_MESSAGES = 12
-
-export function isNewLead(contacts, phone) {
-  const normalizedPhone = normalizePhone(phone)
-  return !contacts.some((contact) => normalizePhone(contact.phone) === normalizedPhone)
-}
 
 export function isGeminiAutoReplyEnabled(env) {
   return String(env.GEMINI_AUTO_REPLY_ENABLED || '').toLowerCase() === 'true'

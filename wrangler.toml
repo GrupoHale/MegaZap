@@ -8,7 +8,7 @@ GUPSHUP_MODE = "production"
 GUPSHUP_SOURCE = "558592130299"
 GUPSHUP_APP_NAME = "devmega"
 GEMINI_MODEL = "gemini-3.8-flash"
-GEMINI_AUTO_REPLY_ENABLED = "false"
+GEMINI_AUTO_REPLY_ENABLED = "true"
 GEMINI_OPEN_KNOWLEDGE_TEST_MODE = "true"
 
 [[kv_namespaces]]

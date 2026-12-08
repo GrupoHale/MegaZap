@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  generateGeminiLeadReply, isGeminiAutoReplyEnabled, isNewLead,
+  generateGeminiLeadReply, isGeminiAutoReplyEnabled,
 } from '../functions/_lib/gemini.js'
 import { onRequestPost } from '../functions/webhooks/gupshup.js'
+import { onRequestPost as updateConversationStatus } from '../functions/api/conversation-status.js'
 
 test('requests a grounded Gemini reply using the configured model and key', async () => {
   const originalFetch = globalThis.fetch
@@ -81,19 +82,23 @@ test('enables automatic replies only for an explicit true value', () => {
   assert.equal(isGeminiAutoReplyEnabled({}), false)
 })
 
-test('only starts Gemini automation for a phone not already in the CRM contacts', () => {
-  assert.equal(isNewLead([{ phone: '+55 (85) 99999-0000' }], '5585999990000'), false)
-  assert.equal(isNewLead([{ phone: '+55 (85) 99999-0000' }], '5585999991111'), true)
-})
-
-test('auto-replies to new leads in simulation but not to existing contacts', async () => {
+test('auto-replies while a conversation is waiting, including existing contacts', async () => {
   const originalFetch = globalThis.fetch
-  const knownPhone = '5585999990000'
-  const newPhone = '5585999991111'
+  const waitingPhone = '5585999990000'
+  const activePhone = '5585999991111'
   let storedState = {
-    contacts: [{ id: 'existing', phone: `+${knownPhone}` }],
-    conversations: [],
-    messagesByPhone: {},
+    contacts: [
+      { id: 'waiting-contact', phone: `+${waitingPhone}` },
+      { id: 'active-contact', phone: `+${activePhone}` },
+    ],
+    conversations: [
+      { id: 'waiting-conversation', phone: `+${waitingPhone}`, status: 'Aguardando', aiHandoff: false },
+      { id: 'active-conversation', phone: `+${activePhone}`, status: 'Em atendimento', aiHandoff: false },
+    ],
+    messagesByPhone: {
+      [waitingPhone]: [{ id: 'old-human-reply', from: 'agent', text: 'Atendimento anterior.' }],
+      [activePhone]: [],
+    },
     processedWebhookIds: [],
   }
   const env = {
@@ -136,18 +141,84 @@ test('auto-replies to new leads in simulation but not to existing contacts', asy
   }
 
   try {
-    const existingResponse = await receiveMessage(knownPhone, 'existing-message')
-    assert.equal(existingResponse.status, 200)
-    assert.equal(geminiRequests, 0)
-
-    const newLeadResponse = await receiveMessage(newPhone, 'new-lead-message')
-    assert.equal(newLeadResponse.status, 200)
+    const waitingResponse = await receiveMessage(waitingPhone, 'waiting-message')
+    assert.equal(waitingResponse.status, 200)
     assert.equal(geminiRequests, 1)
 
-    const messages = storedState.messagesByPhone[newPhone]
+    const messages = storedState.messagesByPhone[waitingPhone]
     assert.equal(messages.at(-1).source, 'gemini')
     assert.equal(messages.at(-1).text, 'Atendemos de segunda a sexta.')
-    assert.equal(storedState.conversations.find((item) => item.phone === `+${newPhone}`).aiEnabled, true)
+
+    const activeResponse = await receiveMessage(activePhone, 'active-message')
+    assert.equal(activeResponse.status, 200)
+    assert.equal(geminiRequests, 1)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('does not send an AI reply if an operator starts while Gemini is generating', async () => {
+  const originalFetch = globalThis.fetch
+  const phone = '5585999992222'
+  let storedState = {
+    contacts: [{ id: 'contact', phone: `+${phone}` }],
+    conversations: [{ id: 'conversation', phone: `+${phone}`, status: 'Aguardando', aiHandoff: false }],
+    messagesByPhone: { [phone]: [] },
+    processedWebhookIds: [],
+  }
+  const env = {
+    GEMINI_API_KEY: 'test-key',
+    GEMINI_MODEL: 'gemini-3.8-flash',
+    GEMINI_AUTO_REPLY_ENABLED: 'true',
+    GEMINI_KNOWLEDGE_BASE: 'Atendimento comercial.',
+    GUPSHUP_MODE: 'simulation',
+    MEGAZAP_STORE: {
+      get: async () => structuredClone(storedState),
+      put: async (_key, value) => { storedState = JSON.parse(value) },
+    },
+  }
+  let signalRequestStarted
+  const requestStarted = new Promise((resolve) => { signalRequestStarted = resolve })
+  let resolveGeminiResponse
+  globalThis.fetch = async () => {
+    signalRequestStarted()
+    return new Promise((resolve) => { resolveGeminiResponse = resolve })
+  }
+
+  try {
+    const tasks = []
+    const request = new Request('https://example.test/webhooks/gupshup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type: 'message',
+        id: 'incoming-during-handoff',
+        payload: { source: phone, text: 'Olá' },
+      }),
+    })
+    const response = await onRequestPost({ request, env, waitUntil: (task) => tasks.push(task) })
+    assert.equal(response.status, 200)
+    await requestStarted
+
+    const statusRequest = new Request('https://example.test/api/conversation/status', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ destination: phone, status: 'Em atendimento', assignedOperator: 'Teste' }),
+    })
+    const statusResponse = await updateConversationStatus({ request: statusRequest, env })
+    assert.equal(statusResponse.status, 200)
+
+    resolveGeminiResponse(new Response(JSON.stringify({
+      candidates: [{
+        content: {
+          parts: [{ text: JSON.stringify({ answer: 'Resposta da IA.', handoff: false }) }],
+        },
+      }],
+    }), { status: 200 }))
+    await Promise.all(tasks)
+
+    assert.equal(storedState.conversations[0].status, 'Em atendimento')
+    assert.equal(storedState.messagesByPhone[phone].some((message) => message.source === 'gemini'), false)
   } finally {
     globalThis.fetch = originalFetch
   }
