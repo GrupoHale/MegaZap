@@ -27,6 +27,8 @@ Crie um projeto Pages conectado ao repositório e configure:
 
 As rotas serverless ficam em `functions/`, incluindo `POST /webhooks/gupshup`, `GET /api/inbox`, `POST /api/messages`, `POST /api/template-messages` e `GET /health`.
 
+O chat permite enviar e receber imagens JPEG/PNG, áudios compatíveis e documentos PDF. Cada mídia recebida pode ser reproduzida/visualizada no chat e baixada; imagens abrem um visualizador com zoom e rotação. No Worker, crie o bucket R2 indicado em `wrangler.toml` (`megazap-media`) com `npx wrangler r2 bucket create megazap-media` antes do deploy. O binding `MEGAZAP_MEDIA` publica as mídias pela rota `/api/media/:mediaId`. No backend local, mídias ficam em `backend/media` enquanto os metadados permanecem em memória. Ao enviar pela Gupshup em produção local, configure `PUBLIC_BASE_URL` com a URL HTTPS pública e acessível pela Gupshup; em simulação ela não é necessária. Para receber mídia de domínios adicionais, configure `GUPSHUP_MEDIA_HOSTS` com os hosts permitidos separados por vírgula.
+
 Na página **Templates**, cadastre o ID retornado pela Gupshup, o conteúdo com variáveis `{{1}}`, `{{2}}` e marque **Aprovado** somente após a aprovação real. Na página **Contatos**, o botão de chat solicita os parâmetros e envia o template para o telefone do contato por `POST /api/template-messages`; após a aceitação da Gupshup, a conversa aparece na caixa de entrada.
 
 Para que a caixa de entrada e o webhook compartilhem mensagens entre requisições, crie um namespace **Workers KV** e adicione ao projeto Pages em **Settings → Bindings → Add → KV namespace**. Use `MEGAZAP_STORE` como nome do binding e selecione o namespace. Faça um novo deploy após configurar o binding. Sem ele, as rotas de API não conseguem armazenar o estado.

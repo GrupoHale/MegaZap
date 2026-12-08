@@ -1,20 +1,25 @@
 import { createServer } from 'node:http'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
+import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import { Buffer } from 'node:buffer'
+import { fileURLToPath } from 'node:url'
 import process from 'node:process'
+import { sanitizeMediaFilename, validateMediaUpload } from '../functions/_lib/inbox.js'
 
 if (existsSync('.env')) process.loadEnvFile('.env')
 
 const port = Number(process.env.PORT || 3001)
 const host = process.env.HOST || '127.0.0.1'
 const maxBodySize = 1024 * 1024
+const mediaDirectory = fileURLToPath(new URL('./media/', import.meta.url))
 const gupshupMode = process.env.GUPSHUP_MODE || 'simulation'
 const contacts = new Map()
 const conversations = new Map()
 const messagesByPhone = new Map()
 const processedWebhookIds = new Set()
 const inboxSubscribers = new Set()
+const mediaFiles = new Map()
 let messageSequence = 0
 
 if (!['simulation', 'sandbox', 'production'].includes(gupshupMode)) {
@@ -169,12 +174,13 @@ function getOrCreateConversation(phone, name, direction) {
   return conversation
 }
 
-function addMessage(phone, direction, text, providerId = null) {
+function addMessage(phone, direction, text, providerId = null, media = null) {
   const { date, time } = getLocalDateTime()
   const message = {
     id: providerId || `local-${++messageSequence}`,
     from: direction,
     text,
+    ...(media ? { media } : {}),
     date,
     time,
   }
@@ -215,10 +221,23 @@ function extractIncomingMessage(event) {
     || payload.text
     || payload.message?.text
   const messageType = String(payload.type || messagePayload.type || '').toLowerCase()
+  const mediaType = ['image', 'audio'].includes(messageType) ? messageType
+    : ['document', 'file', 'pdf'].includes(messageType) ? 'file' : null
+  const mediaUrl = messagePayload.url || messagePayload.fileUrl || payload.url
+    || payload.fileurl?.url || payload.fileurl
+  const media = mediaType && mediaUrl ? {
+    type: mediaType,
+    sourceUrl: String(mediaUrl),
+    fileName: messagePayload.fileName || messagePayload.filename || payload.fileName || payload.filename,
+    mimeType: messagePayload.mimeType || messagePayload.mime_type || payload.mimeType || payload.mime_type,
+    caption: messagePayload.caption || payload.caption || '',
+  } : null
   const text = typeof rawText === 'string' && rawText.trim()
     ? rawText.trim()
-    : messageType && messageType !== 'text'
-      ? `[Mensagem de ${messageType} recebida]`
+    : mediaType
+      ? `[${mediaType === 'file' ? 'Documento' : mediaType === 'image' ? 'Imagem' : 'Áudio'} recebido]`
+      : messageType && messageType !== 'text'
+        ? `[Mensagem de ${messageType} recebida]`
       : ''
 
   if (!phone || !text) {
@@ -230,6 +249,7 @@ function extractIncomingMessage(event) {
     name: sender.name || payload.name || '',
     text,
     providerId: payload.id || payload.messageId || event.id || null,
+    media,
   }
 }
 
@@ -307,6 +327,122 @@ async function sendToGupshup(phone, text) {
   if (providerError) {
     const detail = String(result?.message || result?.error || responseBody || '').trim().slice(0, 400)
     throw new RequestError(502, `A Gupshup rejeitou a mensagem (HTTP ${response.status})${detail ? `: ${detail}` : '.'}`)
+  }
+}
+
+function getPublicBaseUrl(request) {
+  const configuredUrl = process.env.PUBLIC_BASE_URL?.trim().replace(/\/+$/, '')
+  if (configuredUrl) return configuredUrl
+  const protocol = request.headers['x-forwarded-proto']?.split(',')[0].trim() || 'http'
+  return `${protocol}://${request.headers.host || `${host}:${port}`}`
+}
+
+async function saveLocalMedia(id, data, mimeType, fileName) {
+  await mkdir(mediaDirectory, { recursive: true })
+  await writeFile(`${mediaDirectory}\\${id}`, data)
+  mediaFiles.set(id, { mimeType, fileName })
+}
+
+function validateLocalMedia(file) {
+  try {
+    return validateMediaUpload(file)
+  } catch (error) {
+    if (error.status) throw new RequestError(error.status, error.message)
+    throw error
+  }
+}
+
+function getAllowedMediaHost(url) {
+  const configuredHosts = String(process.env.GUPSHUP_MEDIA_HOSTS || '')
+    .split(',')
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean)
+  const allowedHosts = [...configuredHosts, 'gupshup.io', 'whatsapp.net', 'fbcdn.net']
+  return allowedHosts.some((allowed) => url.hostname.toLowerCase() === allowed || url.hostname.toLowerCase().endsWith(`.${allowed}`))
+}
+
+async function downloadIncomingMedia(incoming) {
+  if (!incoming.media?.sourceUrl) return null
+  let url
+  try {
+    url = new URL(incoming.media.sourceUrl)
+  } catch {
+    throw new RequestError(400, 'A URL da mídia recebida é inválida.')
+  }
+  if (url.protocol !== 'https:' || !getAllowedMediaHost(url)) {
+    throw new RequestError(400, 'A origem da mídia recebida não está autorizada. Configure GUPSHUP_MEDIA_HOSTS para esse domínio.')
+  }
+
+  let response
+  try {
+    response = await fetch(url, { signal: AbortSignal.timeout(15000) })
+  } catch {
+    throw new RequestError(502, 'Não foi possível baixar a mídia recebida do WhatsApp.')
+  }
+  if (!response.ok) throw new RequestError(502, `O download da mídia recebida falhou (HTTP ${response.status}).`)
+  const fallbackMimeType = incoming.media.type === 'image' ? 'image/jpeg'
+    : incoming.media.type === 'audio' ? 'audio/ogg' : 'application/pdf'
+  const responseMimeType = String(incoming.media.mimeType || response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase()
+  const mimeType = validateLocalMedia({
+    type: ['image/jpeg', 'image/png', 'audio/aac', 'audio/amr', 'audio/mp4', 'audio/mpeg', 'audio/ogg', 'audio/wav', 'audio/x-wav', 'audio/3gpp', 'application/pdf'].includes(responseMimeType)
+      ? responseMimeType
+      : fallbackMimeType,
+    size: Number(response.headers.get('content-length')) || 1,
+  }).mimeType
+  const data = Buffer.from(await response.arrayBuffer())
+  const validated = validateLocalMedia({ type: mimeType, size: data.length })
+  if (validated.type !== incoming.media.type) throw new RequestError(415, 'O tipo da mídia recebida não corresponde ao arquivo.')
+  const id = randomUUID()
+  const fileName = sanitizeMediaFilename(incoming.media.fileName || `arquivo-${incoming.media.type}`)
+  await saveLocalMedia(id, data, mimeType, fileName)
+  return { type: validated.type, url: `/api/media/${id}`, fileName, mimeType, caption: incoming.media.caption || '', size: data.length }
+}
+
+async function sendMediaToGupshup(phone, media, publicUrl) {
+  const requiredVariables = ['GUPSHUP_API_KEY', 'GUPSHUP_SOURCE', 'GUPSHUP_APP_NAME']
+  const missing = requiredVariables.filter((name) => !process.env[name]?.trim())
+  if (missing.length) throw new RequestError(503, `Configure no .env: ${missing.join(', ')}.`)
+
+  let providerMessage
+  if (media.type === 'image') {
+    providerMessage = { type: 'image', originalUrl: publicUrl, previewUrl: publicUrl }
+    if (media.caption) providerMessage.caption = media.caption
+  } else if (media.type === 'audio') {
+    providerMessage = { type: 'audio', url: publicUrl }
+  } else {
+    providerMessage = { type: 'file', url: publicUrl, filename: media.fileName }
+  }
+  const form = new URLSearchParams({
+    channel: 'whatsapp',
+    source: process.env.GUPSHUP_SOURCE,
+    destination: phone,
+    message: JSON.stringify(providerMessage),
+    'src.name': process.env.GUPSHUP_APP_NAME,
+  })
+
+  let response
+  try {
+    response = await fetch('https://api.gupshup.io/wa/api/v1/msg', {
+      method: 'POST',
+      headers: {
+        'Cache-Control': 'no-cache',
+        'Content-Type': 'application/x-www-form-urlencoded',
+        apikey: process.env.GUPSHUP_API_KEY,
+      },
+      body: form,
+    })
+  } catch {
+    throw new RequestError(502, 'Não foi possível conectar à API da Gupshup.')
+  }
+  const responseBody = await response.text()
+  let result
+  try { result = JSON.parse(responseBody) } catch { result = null }
+  const providerError = !response.ok
+    || String(result?.status || '').toLowerCase() === 'error'
+    || (!result && /^\s*(error|invalid|unauthorized|authentication failed)\b/i.test(responseBody))
+  if (providerError) {
+    const detail = String(result?.message || result?.error || responseBody || '').trim().slice(0, 400)
+    throw new RequestError(502, `A Gupshup rejeitou a mídia (HTTP ${response.status})${detail ? `: ${detail}` : '.'}`)
   }
 }
 
@@ -431,7 +567,8 @@ async function handleWebhook(request, response) {
   }
 
   getOrCreateConversation(incoming.phone, incoming.name, 'customer')
-  addMessage(incoming.phone, 'customer', incoming.text, incoming.providerId)
+  const media = await downloadIncomingMedia(incoming)
+  addMessage(incoming.phone, 'customer', incoming.text, incoming.providerId, media)
   try {
     await respondWithGemini(incoming.phone, incoming.text)
   } catch (error) {
@@ -459,6 +596,88 @@ async function handleOutgoingMessage(request, response) {
   getOrCreateConversation(phone, name, 'agent')
   const message = addMessage(phone, 'agent', text)
   sendJson(response, 201, { ...getInboxSnapshot(), message, delivery: gupshupMode })
+}
+
+async function handleOutgoingMedia(request, response) {
+  const contentLength = Number(request.headers['content-length']) || 0
+  if (contentLength > 105 * 1024 * 1024) throw new RequestError(413, 'O arquivo excede o limite de 100 MB.')
+  let form
+  try {
+    const formRequest = new Request(`http://${request.headers.host}${request.url}`, {
+      method: 'POST',
+      headers: request.headers,
+      body: request,
+      duplex: 'half',
+    })
+    form = await formRequest.formData()
+  } catch {
+    throw new RequestError(400, 'Não foi possível ler o arquivo enviado.')
+  }
+
+  const phone = normalizePhone(form.get('destination'))
+  const name = typeof form.get('name') === 'string' ? form.get('name').trim().slice(0, 100) : ''
+  const caption = typeof form.get('caption') === 'string' ? form.get('caption').trim().slice(0, 1024) : ''
+  const file = form.get('file')
+  if (!phone) throw new RequestError(400, 'Informe um telefone válido.')
+  if (!file || typeof file.arrayBuffer !== 'function') throw new RequestError(400, 'Selecione um arquivo para enviar.')
+
+  const { type, mimeType } = validateLocalMedia(file)
+  const fileName = sanitizeMediaFilename(file.name)
+  const data = Buffer.from(await file.arrayBuffer())
+  const validated = validateLocalMedia({ type: mimeType, size: data.length })
+  if (validated.type !== type) throw new RequestError(415, 'O tipo do arquivo enviado não corresponde ao conteúdo.')
+  const id = randomUUID()
+  await saveLocalMedia(id, data, mimeType, fileName)
+  const localUrl = `/api/media/${id}`
+  const mode = gupshupMode
+
+  try {
+    if (mode === 'sandbox' || mode === 'production') {
+      const baseUrl = process.env.PUBLIC_BASE_URL?.trim().replace(/\/+$/, '')
+      if (!baseUrl || !baseUrl.startsWith('https://')) {
+        throw new RequestError(503, 'Configure PUBLIC_BASE_URL com a URL HTTPS pública do servidor para enviar mídias pela Gupshup.')
+      }
+      await sendMediaToGupshup(phone, { type, fileName, caption }, `${baseUrl}${localUrl}`)
+    }
+  } catch (error) {
+    await unlink(`${mediaDirectory}\\${id}`).catch((cleanupError) => {
+      console.error('Não foi possível remover o arquivo de mídia após falha no envio.', cleanupError)
+    })
+    mediaFiles.delete(id)
+    throw error
+  }
+
+  getOrCreateConversation(phone, name, 'agent')
+  const media = { type, url: localUrl, fileName, mimeType, caption, size: data.length }
+  const text = caption || (type === 'image' ? '[Imagem enviada]' : type === 'audio' ? '[Áudio enviado]' : fileName)
+  const message = addMessage(phone, 'agent', text, null, media)
+  publishInboxUpdate()
+  sendJson(response, 201, { ...getInboxSnapshot(), message, delivery: mode })
+}
+
+async function handleMediaDownload(request, response, mediaId) {
+  if (!/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(mediaId)) {
+    throw new RequestError(404, 'Arquivo não encontrado.')
+  }
+  const metadata = mediaFiles.get(mediaId)
+  if (!metadata) throw new RequestError(404, 'Arquivo não encontrado.')
+  let data
+  try {
+    data = await readFile(`${mediaDirectory}\\${mediaId}`)
+  } catch (error) {
+    if (error.code === 'ENOENT') throw new RequestError(404, 'Arquivo não encontrado.')
+    throw error
+  }
+  const url = new URL(request.url, 'http://localhost')
+  const disposition = url.searchParams.has('download') ? 'attachment' : 'inline'
+  response.writeHead(200, {
+    'Content-Type': metadata.mimeType,
+    'Content-Length': data.length,
+    'Content-Disposition': `${disposition}; filename*=UTF-8''${encodeURIComponent(metadata.fileName)}`,
+    'Cache-Control': 'private, max-age=3600',
+    'X-Content-Type-Options': 'nosniff',
+  })
+  response.end(data)
 }
 
 async function handleOutgoingTemplate(request, response) {
@@ -534,6 +753,12 @@ async function handleRequest(request, response) {
     return
   }
 
+  const mediaPath = path.match(/^\/api\/media\/([^/]+)$/)
+  if (request.method === 'GET' && mediaPath) {
+    await handleMediaDownload(request, response, mediaPath[1])
+    return
+  }
+
   if (request.method === 'GET' && path === '/api/templates') {
     sendJson(response, 200, { templates: await fetchGupshupTemplates() })
     return
@@ -541,6 +766,11 @@ async function handleRequest(request, response) {
 
   if (request.method === 'POST' && path === '/api/messages') {
     await handleOutgoingMessage(request, response)
+    return
+  }
+
+  if (request.method === 'POST' && path === '/api/media-messages') {
+    await handleOutgoingMedia(request, response)
     return
   }
 

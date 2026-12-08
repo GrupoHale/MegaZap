@@ -32,6 +32,15 @@ export function sendTestMessage({ destination, name, text }) {
   })
 }
 
+export function sendMediaMessage({ destination, name, caption, file }) {
+  const form = new FormData()
+  form.set('destination', destination)
+  form.set('name', name)
+  form.set('caption', caption)
+  form.set('file', file)
+  return requestJson('/api/media-messages', { method: 'POST', body: form })
+}
+
 export function sendTemplateMessage({ destination, name, templateId, params, previewText, postbackTexts }) {
   return requestJson('/api/template-messages', {
     method: 'POST',

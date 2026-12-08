@@ -1844,6 +1844,149 @@ kbd {
   box-shadow: 0 22px 65px #0e20163b;
 }
 
+.chat-media-input {
+  display: none;
+}
+
+.chat-media {
+  position: relative;
+  width: min(100%, 360px);
+  margin: 4px 0 8px;
+}
+
+.chat-image-preview {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 8px;
+  background: #e8ede9;
+  cursor: zoom-in;
+}
+
+.chat-image-preview img {
+  display: block;
+  max-width: 100%;
+  max-height: 320px;
+  object-fit: contain;
+}
+
+.chat-media audio {
+  display: block;
+  width: min(100%, 320px);
+}
+
+.chat-pdf-preview iframe {
+  display: block;
+  width: 340px;
+  max-width: 100%;
+  height: 260px;
+  border: 1px solid #dfe6e1;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.chat-pdf-preview span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  color: #56665c;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.chat-media-download {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  background: #14251dcc;
+}
+
+.image-viewer-backdrop {
+  position: fixed;
+  z-index: 40;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: #07110edb;
+}
+
+.image-viewer {
+  display: flex;
+  width: min(100%, 1100px);
+  height: min(100%, 820px);
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #405149;
+  border-radius: 12px;
+  background: #14221c;
+}
+
+.image-viewer-toolbar {
+  display: flex;
+  min-height: 56px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px 8px 18px;
+  color: #fff;
+}
+
+.image-viewer-toolbar > div {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.image-viewer-toolbar .icon-button {
+  color: #fff;
+}
+
+.image-viewer-canvas {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  overflow: auto;
+  padding: 24px;
+}
+
+.image-viewer-canvas img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  transition: transform 160ms ease;
+}
+
+@media (max-width: 600px) {
+  .image-viewer-backdrop {
+    padding: 10px;
+  }
+
+  .image-viewer {
+    height: min(100%, 720px);
+  }
+
+  .image-viewer-toolbar {
+    padding-left: 10px;
+  }
+
+  .image-viewer-toolbar > strong {
+    max-width: 30%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
 .modal-header {
   display: flex;
   align-items: flex-start;

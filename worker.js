@@ -1,5 +1,7 @@
 import { onRequestGet as getInbox } from './functions/api/inbox.js'
 import { onRequestPost as postMessage } from './functions/api/messages.js'
+import { onRequestPost as postMediaMessage } from './functions/api/media-messages.js'
+import { onRequestGet as getMedia } from './functions/api/media.js'
 import { onRequestPost as postTemplateMessage } from './functions/api/template-messages.js'
 import { onRequestPost as postConversationStatus } from './functions/api/conversation-status.js'
 import { onRequestGet as getTemplates } from './functions/api/templates.js'
@@ -85,6 +87,11 @@ export default {
       return getInbox(context)
     }
 
+    const mediaPath = pathname.match(/^\/api\/media\/([^/]+)$/)
+    if (mediaPath && request.method === 'GET') {
+      return getMedia({ ...context, params: { mediaId: mediaPath[1] } })
+    }
+
     if (pathname === '/api/inbox/events' && request.headers.get('Upgrade')?.toLowerCase() === 'websocket') {
       if (!env.MEGAZAP_STATE) return json({ error: 'Configure o binding Durable Object MEGAZAP_STATE para atualizações em tempo real.' }, 503)
       const id = env.MEGAZAP_STATE.idFromName('megazap-inbox')
@@ -93,6 +100,10 @@ export default {
 
     if (pathname === '/api/messages' && request.method === 'POST') {
       return postMessage(context)
+    }
+
+    if (pathname === '/api/media-messages' && request.method === 'POST') {
+      return postMediaMessage(context)
     }
 
     if (pathname === '/api/template-messages' && request.method === 'POST') {

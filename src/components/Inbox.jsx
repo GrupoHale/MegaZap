@@ -7,7 +7,7 @@ import StartChatModal from './StartChatModal.jsx'
 import TransferModal from './TransferModal.jsx'
 import AppointmentForm from './AppointmentForm.jsx'
 import ScheduleNextContactModal from './ScheduleNextContactModal.jsx'
-import { fetchTestInbox, sendTestMessage, updateConversationStatus } from '../services/gupshupTest.js'
+import { fetchTestInbox, sendMediaMessage, sendTestMessage, updateConversationStatus } from '../services/gupshupTest.js'
 import { defaultServices, defaultTechnicians, readAgendaData, saveAgendaData } from '../services/agendaStore.js'
 
 const statusClass = { Aguardando: 'waiting', 'Em atendimento': 'in-progress', Resolvido: 'resolved' }
@@ -95,7 +95,11 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const [standaloneContact, setStandaloneContact] = useState(null)
   const [previewOnly, setPreviewOnly] = useState(false)
   const [templateReplyCheckpoint, setTemplateReplyCheckpoint] = useState(null)
+  const [imageViewer, setImageViewer] = useState(null)
+  const [imageZoom, setImageZoom] = useState(1)
+  const [imageRotation, setImageRotation] = useState(0)
   const messagesAreaRef = useRef(null)
+  const fileInputRef = useRef(null)
   const messageAudioContextRef = useRef(null)
   const seenIncomingMessagesRef = useRef(null)
   const previousConversationStatusesRef = useRef(null)
@@ -459,6 +463,44 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     }
   }
 
+  async function sendMedia(file) {
+    if (!selected || !selectedPhone || !canReply || sending) return
+    setSending(true)
+    setSendError('')
+    setSendFeedback('')
+    try {
+      const caption = message.trim()
+      const supportsCaption = file.type === 'image/jpeg' || file.type === 'image/png'
+      const operatorPrefix = `${operatorDisplayName}:\n`
+      const captionForContact = supportsCaption && caption && !caption.startsWith(operatorPrefix) ? `${operatorPrefix}${caption}` : ''
+      const snapshot = await sendMediaMessage({
+        destination: selectedPhone,
+        name: selected.name,
+        caption: captionForContact,
+        file,
+      })
+      setTestInbox(snapshot)
+      if (supportsCaption) setMessage('')
+      const separateTextRemains = !supportsCaption && Boolean(caption)
+      const deliveryFeedback = snapshot.delivery === 'simulation'
+        ? 'Mídia registrada na simulação local; não enviada pelo WhatsApp.'
+        : 'Mídia aceita pela Gupshup para processamento.'
+      setSendFeedback(separateTextRemains
+        ? `${deliveryFeedback} O texto continua no campo para envio separado.`
+        : deliveryFeedback)
+    } catch (error) {
+      setSendError(error.message)
+    } finally {
+      setSending(false)
+    }
+  }
+
+  function openImageViewer(media) {
+    setImageViewer(media)
+    setImageZoom(1)
+    setImageRotation(0)
+  }
+
   async function confirmChatAppointment(appointment) {
     const data = readAgendaData() || { appointments: [], services: defaultServices, technicians: defaultTechnicians }
     const savedAppointment = { ...appointment, id: Date.now() }
@@ -684,12 +726,40 @@ export default function Inbox({ conversations, contacts, companies = [], departm
             <div className="messages-area" ref={messagesAreaRef}>
               {chatMessages.map((item, index) => {
                 const presentation = getMessagePresentation(item)
+                const media = item.media
+                const messageText = presentation.text
+                const visibleMediaText = media
+                  ? messageText.startsWith('[') || messageText === media.fileName ? media.caption : messageText
+                  : messageText
+                const mediaUrl = media?.url
+                const downloadUrl = mediaUrl
+                  ? `${mediaUrl}${mediaUrl.includes('?') ? '&' : '?'}download=1`
+                  : ''
                 return (
                   <div key={`${selected.id}-${index}`} className={`message-row ${item.from === 'agent' ? 'outgoing' : 'incoming'}`}>
                     {item.from === 'customer' && <Avatar initials={selected.initials} color={selected.color} size="tiny" />}
                     <div className="message-bubble">
                       {presentation.operatorName && <strong className="message-operator">{presentation.operatorName}:</strong>}
-                      <p>{presentation.text}</p>
+                      {media && (
+                        <div className={`chat-media chat-media-${media.type}`}>
+                          {media.type === 'image' && (
+                            <button type="button" className="chat-image-preview" onClick={() => openImageViewer(media)} aria-label="Abrir imagem para ampliar">
+                              <img src={mediaUrl} alt={media.fileName || 'Imagem recebida'} loading="lazy" />
+                            </button>
+                          )}
+                          {media.type === 'audio' && <audio controls preload="metadata" src={mediaUrl}>Seu navegador não suporta reprodução de áudio.</audio>}
+                          {media.type === 'file' && (
+                            <div className="chat-pdf-preview">
+                              <iframe src={mediaUrl} title={media.fileName || 'Documento PDF'} loading="lazy" />
+                              <span><Icon name="file" size={16} />{media.fileName || 'Documento PDF'}</span>
+                            </div>
+                          )}
+                          <a className="chat-media-download" href={downloadUrl} aria-label={`Baixar ${media.fileName || 'mídia'}`} title="Baixar arquivo">
+                            <Icon name="download" size={16} />
+                          </a>
+                        </div>
+                      )}
+                      {visibleMediaText && <p>{visibleMediaText}</p>}
                       <span>{item.time} {item.from === 'agent' && <Icon name="check" size={13} />}</span>
                     </div>
                   </div>
@@ -725,7 +795,18 @@ export default function Inbox({ conversations, contacts, companies = [], departm
           ) : (
             <form className="composer" onSubmit={sendMessage}>
               <div className="composer-toolbar">
-                <button type="button" className="toolbar-button" title="Anexar arquivo"><Icon name="paperclip" size={18} /></button>
+                <input
+                  ref={fileInputRef}
+                  className="chat-media-input"
+                  type="file"
+                  accept="image/jpeg,image/png,audio/aac,audio/amr,audio/mp4,audio/mpeg,audio/ogg,audio/wav,audio/3gpp,application/pdf"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0]
+                    event.target.value = ''
+                    if (file) sendMedia(file)
+                  }}
+                />
+                <button type="button" className="toolbar-button" title="Enviar imagem, áudio ou PDF" aria-label="Enviar imagem, áudio ou PDF" onClick={() => fileInputRef.current?.click()} disabled={!canReply || sending}><Icon name="paperclip" size={18} /></button>
                 <button type="button" className="toolbar-button" title="Mensagens rápidas" onClick={() => onNavigate('quickReplies')}><Icon name="sparkle" size={18} /></button>
                 <span className="reply-mode" title={connectionError || 'Mensagens de teste ficam em memória enquanto o servidor estiver ativo.'}>
                   <span />{connectionError ? 'Servidor desconectado' : ['sandbox', 'production'].includes(testInbox.mode) ? `Gupshup ${testInbox.mode === 'production' ? 'produção' : 'sandbox'}` : 'Simulação local'}
@@ -840,6 +921,25 @@ export default function Inbox({ conversations, contacts, companies = [], departm
             </div>
             <footer className="modal-footer"><button type="button" className="secondary-button" onClick={() => setContactPickerOpen(false)}>Fechar</button></footer>
           </section>
+        </div>
+      )}
+      {imageViewer && (
+        <div className="image-viewer-backdrop" role="dialog" aria-modal="true" aria-label="Visualizador de imagem" onMouseDown={(event) => { if (event.target === event.currentTarget) setImageViewer(null) }}>
+          <div className="image-viewer">
+            <div className="image-viewer-toolbar">
+              <strong>{imageViewer.fileName || 'Imagem'}</strong>
+              <div>
+                <button type="button" className="icon-button" title="Diminuir zoom" aria-label="Diminuir zoom" onClick={() => setImageZoom((zoom) => Math.max(0.25, zoom - 0.25))}><Icon name="zoomOut" size={18} /></button>
+                <button type="button" className="icon-button" title="Aumentar zoom" aria-label="Aumentar zoom" onClick={() => setImageZoom((zoom) => Math.min(4, zoom + 0.25))}><Icon name="zoomIn" size={18} /></button>
+                <button type="button" className="icon-button" title="Girar imagem" aria-label="Girar imagem" onClick={() => setImageRotation((rotation) => rotation + 90)}><Icon name="rotate" size={18} /></button>
+                <a className="icon-button" href={`${imageViewer.url}${imageViewer.url.includes('?') ? '&' : '?'}download=1`} title="Baixar imagem" aria-label="Baixar imagem"><Icon name="download" size={18} /></a>
+                <button type="button" className="icon-button" title="Fechar" aria-label="Fechar visualizador" onClick={() => setImageViewer(null)}>×</button>
+              </div>
+            </div>
+            <div className="image-viewer-canvas">
+              <img src={imageViewer.url} alt={imageViewer.fileName || 'Imagem ampliada'} style={{ transform: `scale(${imageZoom}) rotate(${imageRotation}deg)` }} />
+            </div>
+          </div>
         </div>
       )}
       {startChatContact && (

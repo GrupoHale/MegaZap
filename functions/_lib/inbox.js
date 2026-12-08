@@ -116,6 +116,132 @@ export async function notifyInboxSubscribers(env) {
   }
 }
 
+const mediaLimits = {
+  image: 5 * 1024 * 1024,
+  audio: 16 * 1024 * 1024,
+  file: 100 * 1024 * 1024,
+}
+
+const allowedMediaTypes = new Set([
+  'image/jpeg',
+  'image/png',
+  'audio/aac',
+  'audio/amr',
+  'audio/mp4',
+  'audio/mpeg',
+  'audio/ogg',
+  'audio/wav',
+  'audio/x-wav',
+  'audio/3gpp',
+  'application/pdf',
+])
+
+export function validateMediaUpload(file) {
+  const mimeType = String(file?.type || '').split(';')[0].trim().toLowerCase()
+  const type = mimeType.startsWith('image/')
+    ? 'image'
+    : mimeType.startsWith('audio/')
+      ? 'audio'
+      : mimeType === 'application/pdf' ? 'file' : null
+  if (!type || !allowedMediaTypes.has(mimeType)) {
+    throw new RequestError(415, 'Formato não suportado. Envie uma imagem JPEG/PNG, um áudio compatível ou um documento PDF.')
+  }
+  if (!file.size || file.size > mediaLimits[type]) {
+    const maximum = Math.floor(mediaLimits[type] / (1024 * 1024))
+    throw new RequestError(413, `O arquivo deve ter no máximo ${maximum} MB.`)
+  }
+  return { type, mimeType }
+}
+
+export function sanitizeMediaFilename(value) {
+  const filename = String(value || 'arquivo')
+    .replace(/[\\/\u0000-\u001f\u007f"]/g, '_')
+    .trim()
+    .slice(0, 180)
+  return filename || 'arquivo'
+}
+
+function isAllowedIncomingMediaUrl(value, env) {
+  let url
+  try {
+    url = new URL(value)
+  } catch {
+    return false
+  }
+  if (url.protocol !== 'https:' || url.username || url.password) return false
+  const configuredHosts = String(env.GUPSHUP_MEDIA_HOSTS || '')
+    .split(',')
+    .map((host) => host.trim().toLowerCase())
+    .filter(Boolean)
+  const allowedHosts = [...configuredHosts, 'gupshup.io', 'whatsapp.net', 'fbcdn.net']
+  return allowedHosts.some((host) => url.hostname.toLowerCase() === host || url.hostname.toLowerCase().endsWith(`.${host}`))
+}
+
+export async function storeMedia(env, { id, data, mimeType, fileName }) {
+  if (!env.MEGAZAP_MEDIA) throw new RequestError(503, 'Configure o bucket R2 MEGAZAP_MEDIA para armazenar arquivos de conversa.')
+  await env.MEGAZAP_MEDIA.put(id, data, {
+    httpMetadata: { contentType: mimeType },
+    customMetadata: { fileName: sanitizeMediaFilename(fileName) },
+  })
+}
+
+export async function storeIncomingMedia(env, incoming, origin) {
+  if (!incoming.media?.sourceUrl) return null
+  if (!env.MEGAZAP_MEDIA) throw new RequestError(503, 'Configure o bucket R2 MEGAZAP_MEDIA para receber arquivos de conversa.')
+  if (!isAllowedIncomingMediaUrl(incoming.media.sourceUrl, env)) {
+    throw new RequestError(400, 'A origem da mídia recebida não está autorizada. Configure GUPSHUP_MEDIA_HOSTS para esse domínio.')
+  }
+
+  let response
+  try {
+    response = await fetch(incoming.media.sourceUrl, { signal: AbortSignal.timeout(15000) })
+  } catch {
+    throw new RequestError(502, 'Não foi possível baixar a mídia recebida do WhatsApp.')
+  }
+  if (!response.ok) throw new RequestError(502, `O download da mídia recebida falhou (HTTP ${response.status}).`)
+
+  const contentType = String(incoming.media.mimeType || response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase()
+  const fallbackMimeType = incoming.media.type === 'image' ? 'image/jpeg'
+    : incoming.media.type === 'audio' ? 'audio/ogg' : 'application/pdf'
+  const effectiveMimeType = allowedMediaTypes.has(contentType) ? contentType : fallbackMimeType
+  const fileName = sanitizeMediaFilename(incoming.media.fileName || `arquivo-${incoming.media.type}`)
+  const contentLength = Number(response.headers.get('content-length')) || 0
+  if (contentLength > mediaLimits[incoming.media.type]) throw new RequestError(413, 'A mídia recebida excede o limite permitido.')
+  const data = await response.arrayBuffer()
+  const { type, mimeType } = validateMediaUpload({ type: effectiveMimeType, size: data.byteLength })
+  if (type !== incoming.media.type) throw new RequestError(415, 'O tipo da mídia recebida não corresponde ao arquivo.')
+  const id = crypto.randomUUID()
+  await storeMedia(env, { id, data, mimeType, fileName })
+  return {
+    type,
+    url: `${origin}/api/media/${id}`,
+    fileName,
+    mimeType,
+    caption: incoming.media.caption || '',
+    size: data.byteLength,
+  }
+}
+
+export async function sendMediaToGupshup(env, phone, media, url) {
+  let message
+  if (media.type === 'image') {
+    message = { type: 'image', originalUrl: url, previewUrl: url }
+    if (media.caption) message.caption = media.caption
+  } else if (media.type === 'audio') {
+    message = { type: 'audio', url }
+  } else {
+    message = { type: 'file', url, filename: media.fileName }
+  }
+  const form = new URLSearchParams({
+    channel: 'whatsapp',
+    source: env.GUPSHUP_SOURCE,
+    destination: phone,
+    message: JSON.stringify(message),
+    'src.name': env.GUPSHUP_APP_NAME,
+  })
+  return postGupshupForm(env, 'msg', form)
+}
+
 function createEmptyState() {
   return { contacts: [], conversations: [], messagesByPhone: {}, processedWebhookIds: [] }
 }
@@ -124,12 +250,13 @@ function initials(name) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0].toUpperCase()).join('')
 }
 
-export function addMessage(state, phone, direction, text, providerId = null) {
+export function addMessage(state, phone, direction, text, providerId = null, media = null) {
   const now = new Date()
   const message = {
     id: providerId || crypto.randomUUID(),
     from: direction,
     text,
+    ...(media ? { media } : {}),
     date: now.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }),
     time: now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }),
   }
@@ -204,6 +331,9 @@ export function extractIncomingMessage(event) {
         type: message.type,
         text: message.text?.body,
         caption: message.image?.caption || message.video?.caption || message.document?.caption,
+        url: message.image?.url || message.audio?.url || message.document?.url,
+        fileName: message.document?.filename,
+        mimeType: message.image?.mime_type || message.audio?.mime_type || message.document?.mime_type,
       },
     }
   }
@@ -219,13 +349,28 @@ export function extractIncomingMessage(event) {
   const phone = normalizePhone(payload.source || sender.phone || payload.from || event.source || event.from)
   const rawText = messagePayload.text || messagePayload.caption || payload.text || payload.message?.text
   const type = String(payload.type || messagePayload.type || '').toLowerCase()
+  const mediaType = ['image', 'audio'].includes(type) ? type : ['file', 'document', 'pdf'].includes(type) ? 'file' : null
+  const mediaSource = messagePayload.url || messagePayload.fileUrl || payload.url
+    || payload.fileurl?.url || payload.fileurl
+  const mediaCaption = messagePayload.caption || payload.caption || ''
+  const fileName = messagePayload.fileName || messagePayload.filename || payload.fileName || payload.filename
+  const mimeType = messagePayload.mimeType || messagePayload.mime_type || payload.mimeType || payload.mime_type
   const text = typeof rawText === 'string' && rawText.trim()
     ? rawText.trim()
-    : type && type !== 'text' ? `[Mensagem de ${type} recebida]` : ''
+    : mediaType ? `[${mediaType === 'file' ? 'Documento' : mediaType === 'image' ? 'Imagem' : 'Áudio'} recebido]`
+      : type && type !== 'text' ? `[Mensagem de ${type} recebida]` : ''
   if (!phone || !text) {
     throw new RequestError(400, 'O webhook de mensagem precisa conter o telefone de origem e o conteúdo da mensagem.')
   }
-  return { phone, name: sender.name || payload.name || '', text, providerId: payload.id || payload.messageId || event.id || null }
+  return {
+    phone,
+    name: sender.name || payload.name || '',
+    text,
+    providerId: payload.id || payload.messageId || event.id || null,
+    media: mediaType && mediaSource
+      ? { type: mediaType, sourceUrl: String(mediaSource), fileName, mimeType, caption: mediaCaption }
+      : null,
+  }
 }
 
 async function postGupshupForm(env, path, form) {

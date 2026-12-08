@@ -1,6 +1,6 @@
 import {
   addMessage, errorResponse, extractIncomingMessage, getOrCreateConversation,
-  getState, json, notifyInboxSubscribers, readPayload, saveState,
+  getState, json, notifyInboxSubscribers, readPayload, saveState, storeIncomingMedia,
 } from '../_lib/inbox.js'
 
 export function onRequestGet() {
@@ -16,7 +16,10 @@ export async function onRequestPost({ request, env }) {
     const key = incoming.providerId ? `${incoming.phone}:${incoming.providerId}` : null
     if (key && state.processedWebhookIds.includes(key)) return json({ received: true, duplicate: true })
     getOrCreateConversation(state, incoming.phone, incoming.name, 'customer')
-    addMessage(state, incoming.phone, 'customer', incoming.text, incoming.providerId)
+    const media = incoming.media
+      ? await storeIncomingMedia(env, incoming, new URL(request.url).origin)
+      : null
+    addMessage(state, incoming.phone, 'customer', incoming.text, incoming.providerId, media)
     if (key) state.processedWebhookIds.push(key)
     await saveState(env, state)
     await notifyInboxSubscribers(env)
