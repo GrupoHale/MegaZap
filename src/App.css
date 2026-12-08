@@ -915,6 +915,26 @@
   font-size: 14px;
 }
 
+.chat-person>div>.chat-contact-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lead-temperature-indicator {
+  display: inline-flex;
+  align-items: center;
+  color: #4285d4;
+}
+
+.lead-temperature-warm {
+  color: #d99016;
+}
+
+.lead-temperature-hot {
+  color: #dc4c4c;
+}
+
 .chat-person>div>span {
   display: flex;
   align-items: center;

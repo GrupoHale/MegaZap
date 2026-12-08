@@ -6,7 +6,9 @@ function getParameterIndexes(message = '') {
   return [...new Set([...message.matchAll(/\{\{\s*(\d+)\s*\}\}/g)].map((match) => Number(match[1])))].sort((a, b) => a - b)
 }
 
-export default function StartChatModal({ contact, templates, departments = [], onClose, onManageTemplates, onSent }) {
+export default function StartChatModal({
+  contact, templates, templatesLoadError = '', departments = [], onClose, onManageTemplates, onSent,
+}) {
   const approvedTemplates = useMemo(() => templates.filter((template) => (
     template.status?.toLowerCase() === 'aprovado' && template.gupshupId?.trim()
   )), [templates])
@@ -102,6 +104,7 @@ export default function StartChatModal({ contact, templates, departments = [], o
               {departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
             </select>
           </label>
+          {templatesLoadError && <p className="start-chat-error" role="alert">Falha ao carregar templates da Gupshup: {templatesLoadError}</p>}
           <div className="template-picker-list">
             {filteredTemplates.map((item) => {
               const names = departments.filter((department) => (item.departmentIds || (item.departmentId ? [item.departmentId] : [])).map(String).includes(String(department.id))).map((department) => department.name)

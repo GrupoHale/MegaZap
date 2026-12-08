@@ -13,6 +13,7 @@ const port = Number(process.env.PORT || 3001)
 const host = process.env.HOST || '127.0.0.1'
 const maxBodySize = 1024 * 1024
 const mediaTtlMs = 60 * 60 * 1000
+const defaultGupshupAppId = 'bf00ce26-a6aa-4b5a-96d3-7c70be307dba'
 const gupshupMode = process.env.GUPSHUP_MODE || 'simulation'
 const contacts = new Map()
 const conversations = new Map()
@@ -558,10 +559,11 @@ async function fetchGupshupTemplates() {
   if (!process.env.GUPSHUP_API_KEY?.trim()) {
     throw new RequestError(503, 'Configure GUPSHUP_API_KEY para consultar os templates da Gupshup.')
   }
+  const appId = process.env.GUPSHUP_APP_ID?.trim() || defaultGupshupAppId
 
   let response
   try {
-    response = await fetch('https://api.gupshup.io/wa/app/bf00ce26-a6aa-4b5a-96d3-7c70be307dba/template', {
+    response = await fetch(`https://api.gupshup.io/wa/app/${encodeURIComponent(appId)}/template`, {
       method: 'GET',
       headers: {
         apikey: process.env.GUPSHUP_API_KEY,
@@ -575,17 +577,21 @@ async function fetchGupshupTemplates() {
   const responseBody = await response.text()
   let result
   try { result = JSON.parse(responseBody) } catch { result = null }
-  if (!response.ok) {
+  const providerError = !response.ok || String(result?.status || '').toLowerCase() === 'error'
+  if (providerError) {
     const detail = String(result?.message || result?.error || responseBody || '').trim().slice(0, 400)
-    throw new RequestError(response.status, `A Gupshup rejeitou a consulta${detail ? `: ${detail}` : '.'}`)
+    throw new RequestError(
+      response.status >= 400 ? response.status : 502,
+      `A Gupshup rejeitou a consulta${detail ? `: ${detail}` : '.'}`,
+    )
   }
+  if (!result) throw new RequestError(502, 'A Gupshup retornou uma resposta inválida ao consultar templates.')
 
   const rawTemplates = Array.isArray(result)
     ? result
     : result?.templates
       || result?.data?.templates
-      || result?.data
-      || []
+      || (Array.isArray(result?.data) ? result.data : null)
   if (!Array.isArray(rawTemplates)) throw new RequestError(502, 'A Gupshup retornou uma lista de templates inválida.')
   return rawTemplates.map(normalizeGupshupTemplate)
 }

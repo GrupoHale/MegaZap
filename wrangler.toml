@@ -5,6 +5,7 @@ keep_vars = true
 
 [vars]
 GUPSHUP_MODE = "production"
+GUPSHUP_APP_ID = "bf00ce26-a6aa-4b5a-96d3-7c70be307dba"
 GUPSHUP_SOURCE = "558592130299"
 GUPSHUP_APP_NAME = "devmega"
 GROQ_MODEL = "openai/gpt-oss-120b"

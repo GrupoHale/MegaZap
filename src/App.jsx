@@ -56,6 +56,7 @@ function App() {
   const [historyMessages, setHistoryMessages] = useState([])
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyError, setHistoryError] = useState('')
+  const [templatesLoadError, setTemplatesLoadError] = useState('')
 
   const config = pageConfig[activePage]
   const currentOperator = data.operators.find((operator) => operator.name === 'João Vitor') || null
@@ -64,13 +65,22 @@ function App() {
     let active = true
     fetchGupshupTemplates()
       .then((result) => {
-        if (active && Array.isArray(result.templates)) setData((current) => ({
+        if (!Array.isArray(result.templates)) {
+          throw new Error('A resposta da Gupshup não contém uma lista de templates.')
+        }
+        if (!active) return
+        if (result.templates.length === 0) {
+          setTemplatesLoadError('A Gupshup não retornou templates para o app configurado. Confira GUPSHUP_APP_ID e GUPSHUP_API_KEY.')
+          return
+        }
+        setTemplatesLoadError('')
+        setData((current) => ({
           ...current,
           templates: result.templates,
         }))
       })
-      .catch(() => {
-        // Keep the locally configured templates when Gupshup is unavailable.
+      .catch((error) => {
+        if (active) setTemplatesLoadError(error.message)
       })
     return () => { active = false }
   }, [])
@@ -312,6 +322,7 @@ function App() {
         <StartChatModal
           contact={chatContact}
           templates={data.templates}
+          templatesLoadError={templatesLoadError}
           departments={data.departments}
           onClose={() => setChatContact(null)}
           onManageTemplates={() => { setChatContact(null); setActivePage('templates') }}

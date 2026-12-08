@@ -1,6 +1,7 @@
 import { normalizePhone, samePhone, toWhatsAppDestination } from '../../src/utils/phone.js'
 
 const STORE_KEY = 'inbox-state'
+const DEFAULT_GUPSHUP_APP_ID = 'bf00ce26-a6aa-4b5a-96d3-7c70be307dba'
 
 export { normalizePhone, toWhatsAppDestination }
 
@@ -550,9 +551,10 @@ export async function fetchGupshupTemplates(env) {
   if (!env.GUPSHUP_API_KEY?.trim()) {
     throw new RequestError(503, 'Configure GUPSHUP_API_KEY para consultar os templates da Gupshup.')
   }
+  const appId = env.GUPSHUP_APP_ID?.trim() || DEFAULT_GUPSHUP_APP_ID
   let response
   try {
-    response = await fetch('https://api.gupshup.io/wa/app/bf00ce26-a6aa-4b5a-96d3-7c70be307dba/template', {
+    response = await fetch(`https://api.gupshup.io/wa/app/${encodeURIComponent(appId)}/template`, {
       method: 'GET',
       headers: {
         apikey: env.GUPSHUP_API_KEY,
@@ -566,17 +568,21 @@ export async function fetchGupshupTemplates(env) {
   const responseBody = await response.text()
   let result
   try { result = JSON.parse(responseBody) } catch { result = null }
-  if (!response.ok) {
+  const providerError = !response.ok || String(result?.status || '').toLowerCase() === 'error'
+  if (providerError) {
     const detail = String(result?.message || result?.error || responseBody || '').trim().slice(0, 400)
-    throw new RequestError(response.status, `A Gupshup rejeitou a consulta${detail ? `: ${detail}` : '.'}`)
+    throw new RequestError(
+      response.status >= 400 ? response.status : 502,
+      `A Gupshup rejeitou a consulta${detail ? `: ${detail}` : '.'}`,
+    )
   }
+  if (!result) throw new RequestError(502, 'A Gupshup retornou uma resposta inválida ao consultar templates.')
 
   const rawTemplates = Array.isArray(result)
     ? result
     : result?.templates
       || result?.data?.templates
-      || result?.data
-      || []
+      || (Array.isArray(result?.data) ? result.data : null)
   if (!Array.isArray(rawTemplates)) throw new RequestError(502, 'A Gupshup retornou uma lista de templates inválida.')
   return rawTemplates.map(normalizeGupshupTemplate)
 }

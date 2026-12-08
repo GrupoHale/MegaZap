@@ -15,8 +15,11 @@ import { createRecordedAudioFile, MAX_AUDIO_RECORDING_SECONDS } from '../utils/a
 import {
   getConversationOperatorName, getMessageOperatorName, getMessagesForPhone, getMessageTimestamp,
 } from '../utils/messageHistory.js'
+import { calculateLeadTemperature, refreshCachedLeadTemperature } from '../utils/leadTemperature.js'
 
 const statusClass = { Aguardando: 'waiting', 'Em atendimento': 'in-progress', Resolvido: 'resolved' }
+const LEAD_TEMPERATURE_STORAGE_KEY = 'megazap-lead-temperatures'
+const leadTemperatureLabels = { cold: 'Frio', warm: 'Morno', hot: 'Quente' }
 const conversationFilters = [
   { label: 'Em andamento', status: 'Em atendimento' },
   { label: 'Fila de espera', status: 'Aguardando' },
@@ -57,6 +60,16 @@ function getCurrentTimestamp() {
   return Date.now()
 }
 
+function readLeadTemperatureCache() {
+  try {
+    const cache = JSON.parse(window.localStorage.getItem(LEAD_TEMPERATURE_STORAGE_KEY) || '{}')
+    return cache && typeof cache === 'object' && !Array.isArray(cache) ? cache : {}
+  } catch (error) {
+    console.error('Não foi possível carregar as temperaturas salvas dos leads.', error)
+    return {}
+  }
+}
+
 export default function Inbox({ conversations, contacts, companies = [], departments, operators, currentOperator, quickReplies = [], templates = [], initialContact, onInitialContactHandled, onNavigate, onTransfer, onEndConversation, onStartConversation }) {
   const [selectedId, setSelectedId] = useState(() => (
     conversations.find((conversation) => conversation.status === 'Em atendimento')?.id
@@ -89,6 +102,9 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const [audioRecordingSeconds, setAudioRecordingSeconds] = useState(0)
   const [audioRecordingUrl, setAudioRecordingUrl] = useState('')
   const [audioRecordingFile, setAudioRecordingFile] = useState(null)
+  const [leadTemperatureCache] = useState(readLeadTemperatureCache)
+  const [agendaAppointments, setAgendaAppointments] = useState(() => readAgendaData()?.appointments || [])
+  const [leadTemperatureNow, setLeadTemperatureNow] = useState(0)
   const messagesAreaRef = useRef(null)
   const fileInputRef = useRef(null)
   const composerToolbarRef = useRef(null)
@@ -104,6 +120,16 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const audioDestinationRef = useRef('')
   const seenIncomingMessagesRef = useRef(null)
   const previousConversationStatusesRef = useRef(null)
+  const leadTemperatureCacheRef = useRef(leadTemperatureCache)
+
+  useEffect(() => {
+    const initialUpdate = window.setTimeout(() => setLeadTemperatureNow(Date.now()), 0)
+    const interval = window.setInterval(() => setLeadTemperatureNow(Date.now()), 60_000)
+    return () => {
+      window.clearTimeout(initialUpdate)
+      window.clearInterval(interval)
+    }
+  }, [])
 
   useEffect(() => {
     if (!initialContact) return
@@ -198,7 +224,40 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   )) || allContacts.find((item) => item.name === selected?.name)
   const contactCompany = companies.find((company) => String(company.id) === String(contact?.companyId))?.name || contact?.company || ''
   const selectedPhone = normalizePhone(selected?.phone || contact?.phone)
-  const chatMessages = selected ? getMessagesForPhone(testInbox.messagesByPhone, selected.phone) : []
+  const selectedChatPhone = selected?.phone
+  const selectedContactName = selected?.name || ''
+  const chatMessages = useMemo(() => (
+    selectedChatPhone ? getMessagesForPhone(testInbox.messagesByPhone, selectedChatPhone) : []
+  ), [selectedChatPhone, testInbox.messagesByPhone])
+  const cachedLeadTemperature = selectedPhone ? leadTemperatureCacheRef.current[selectedPhone] : null
+  const leadTemperature = useMemo(() => {
+    const result = calculateLeadTemperature({
+      messages: chatMessages,
+      appointments: agendaAppointments,
+      phone: selectedPhone,
+      contactName: selectedContactName,
+      now: leadTemperatureNow,
+    })
+    if (chatMessages.length === 0 && result.appointmentCount === 0 && cachedLeadTemperature) {
+      return refreshCachedLeadTemperature(cachedLeadTemperature, leadTemperatureNow) || result
+    }
+    return result
+  }, [agendaAppointments, cachedLeadTemperature, chatMessages, leadTemperatureNow, selectedContactName, selectedPhone])
+
+  useEffect(() => {
+    if (!selectedPhone || !leadTemperature) return
+    const nextCache = {
+      ...leadTemperatureCacheRef.current,
+      [selectedPhone]: { ...leadTemperature, calculatedAt: leadTemperatureNow },
+    }
+    try {
+      window.localStorage.setItem(LEAD_TEMPERATURE_STORAGE_KEY, JSON.stringify(nextCache))
+      leadTemperatureCacheRef.current = nextCache
+    } catch (error) {
+      console.error('Não foi possível salvar a temperatura do lead neste navegador.', error)
+    }
+  }, [leadTemperature, leadTemperatureNow, selectedPhone])
+
   const customerWindowOpen = isWithinCustomerWindow(chatMessages)
   const customerMessages = chatMessages.filter((item) => item.from === 'customer')
   const latestIncomingMessageId = customerMessages[customerMessages.length - 1]?.id
@@ -713,7 +772,9 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   async function confirmChatAppointment(appointment) {
     const data = readAgendaData() || { appointments: [], services: defaultServices, technicians: defaultTechnicians }
     const savedAppointment = { ...appointment, id: Date.now() }
-    saveAgendaData({ ...data, appointments: [...(data.appointments || []), savedAppointment] })
+    const nextAppointments = [...(data.appointments || []), savedAppointment]
+    saveAgendaData({ ...data, appointments: nextAppointments })
+    setAgendaAppointments(nextAppointments)
     setAppointmentOpen(false)
     if (!selectedPhone) {
       setSendError('Não foi possível enviar o agendamento: este contato não tem telefone cadastrado.')
@@ -916,7 +977,12 @@ export default function Inbox({ conversations, contacts, companies = [], departm
               <div className="chat-person">
                 <button className="mobile-back" onClick={() => setMobileChatOpen(false)} aria-label="Voltar para conversas"><Icon name="chevron" size={18} /></button>
                 <Avatar name={selected.name} initials={selected.initials} color={selected.color} online={selected.online} />
-                <div><strong>{selected.name}</strong><span><i className="whatsapp-dot" /> WhatsApp · {contact?.phone || '—'}</span></div>
+                <div><strong className="chat-contact-title">{selected.name}<span
+                  className={`lead-temperature-indicator lead-temperature-${leadTemperature.temperature}`}
+                  role="img"
+                  aria-label={`Temperatura do lead: ${leadTemperatureLabels[leadTemperature.temperature]}, ${leadTemperature.score} pontos`}
+                  title={`Lead ${leadTemperatureLabels[leadTemperature.temperature]} · ${leadTemperature.score} pontos`}
+                ><Icon name="thermometer" size={18} /></span></strong><span><i className="whatsapp-dot" /> WhatsApp · {contact?.phone || '—'}</span></div>
               </div>
               <div className="chat-actions">
                 <span className={`status-pill ${statusClass[selected.status]}`}>{selected.status}</span>
