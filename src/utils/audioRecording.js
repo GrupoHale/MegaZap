@@ -1,7 +1,6 @@
 const directAudioExtensions = {
   'audio/aac': 'aac',
   'audio/amr': 'amr',
-  'audio/mp4': 'm4a',
   'audio/mpeg': 'mp3',
   'audio/ogg': 'ogg',
   'audio/wav': 'wav',

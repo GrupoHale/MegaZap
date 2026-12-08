@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
+import { File as NodeFile } from 'node:buffer'
 import test from 'node:test'
 import { addMessage, extractIncomingMessage } from '../functions/_lib/inbox.js'
-import { encodeAudioBufferToWav } from '../src/utils/audioRecording.js'
+import { createRecordedAudioFile, encodeAudioBufferToWav } from '../src/utils/audioRecording.js'
 
 test('encodes a mono 16 kHz WAV recording', async () => {
   const samples = new Float32Array([-1, 0.5])
@@ -24,6 +25,38 @@ test('encodes a mono 16 kHz WAV recording', async () => {
   assert.equal(view.getUint32(24, true), 16000)
   assert.equal(view.getUint16(34, true), 16)
   assert.equal(data.byteLength, 44 + 4 * 2)
+})
+
+test('converts MediaRecorder MP4 output to WAV before sending', async () => {
+  const previousWindow = globalThis.window
+  const previousFile = globalThis.File
+  const audioBuffer = {
+    sampleRate: 8000,
+    length: 2,
+    numberOfChannels: 1,
+    getChannelData: () => new Float32Array([-1, 0.5]),
+  }
+  globalThis.window = {
+    AudioContext: class {
+      async decodeAudioData() {
+        return audioBuffer
+      }
+
+      async close() {}
+    },
+  }
+  globalThis.File = NodeFile
+
+  try {
+    const file = await createRecordedAudioFile(new Blob(['recording'], { type: 'audio/mp4' }))
+    assert.equal(file.type, 'audio/wav')
+    assert.match(file.name, /\.wav$/)
+  } finally {
+    if (previousWindow === undefined) delete globalThis.window
+    else globalThis.window = previousWindow
+    if (previousFile === undefined) delete globalThis.File
+    else globalThis.File = previousFile
+  }
 })
 
 test('classifies nested Gupshup audio payloads as incoming audio', () => {

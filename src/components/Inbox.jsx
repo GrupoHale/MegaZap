@@ -601,9 +601,9 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       audioStreamRef.current = stream
       const preferredMimeType = [
         'audio/ogg;codecs=opus',
-        'audio/mp4',
         'audio/webm;codecs=opus',
         'audio/webm',
+        'audio/mp4',
       ].find((mimeType) => MediaRecorder.isTypeSupported?.(mimeType))
       const recorder = preferredMimeType
         ? new MediaRecorder(stream, { mimeType: preferredMimeType })
