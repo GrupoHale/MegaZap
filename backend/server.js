@@ -1,9 +1,7 @@
 import { createServer } from 'node:http'
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import { Buffer } from 'node:buffer'
-import { fileURLToPath } from 'node:url'
 import process from 'node:process'
 import { sanitizeMediaFilename, validateMediaUpload } from '../functions/_lib/inbox.js'
 
@@ -12,7 +10,7 @@ if (existsSync('.env')) process.loadEnvFile('.env')
 const port = Number(process.env.PORT || 3001)
 const host = process.env.HOST || '127.0.0.1'
 const maxBodySize = 1024 * 1024
-const mediaDirectory = fileURLToPath(new URL('./media/', import.meta.url))
+const mediaTtlMs = 60 * 60 * 1000
 const gupshupMode = process.env.GUPSHUP_MODE || 'simulation'
 const contacts = new Map()
 const conversations = new Map()
@@ -21,6 +19,14 @@ const processedWebhookIds = new Set()
 const inboxSubscribers = new Set()
 const mediaFiles = new Map()
 let messageSequence = 0
+
+const mediaCleanupInterval = setInterval(() => {
+  const now = Date.now()
+  for (const [mediaId, media] of mediaFiles) {
+    if (media.expiresAt <= now) mediaFiles.delete(mediaId)
+  }
+}, 60_000)
+mediaCleanupInterval.unref()
 
 if (!['simulation', 'sandbox', 'production'].includes(gupshupMode)) {
   throw new Error('GUPSHUP_MODE must be "simulation", "sandbox" or "production".')
@@ -330,17 +336,13 @@ async function sendToGupshup(phone, text) {
   }
 }
 
-function getPublicBaseUrl(request) {
-  const configuredUrl = process.env.PUBLIC_BASE_URL?.trim().replace(/\/+$/, '')
-  if (configuredUrl) return configuredUrl
-  const protocol = request.headers['x-forwarded-proto']?.split(',')[0].trim() || 'http'
-  return `${protocol}://${request.headers.host || `${host}:${port}`}`
-}
-
 async function saveLocalMedia(id, data, mimeType, fileName) {
-  await mkdir(mediaDirectory, { recursive: true })
-  await writeFile(`${mediaDirectory}\\${id}`, data)
-  mediaFiles.set(id, { mimeType, fileName })
+  mediaFiles.set(id, {
+    data,
+    mimeType,
+    fileName,
+    expiresAt: Date.now() + mediaTtlMs,
+  })
 }
 
 function validateLocalMedia(file) {
@@ -640,9 +642,6 @@ async function handleOutgoingMedia(request, response) {
       await sendMediaToGupshup(phone, { type, fileName, caption }, `${baseUrl}${localUrl}`)
     }
   } catch (error) {
-    await unlink(`${mediaDirectory}\\${id}`).catch((cleanupError) => {
-      console.error('Não foi possível remover o arquivo de mídia após falha no envio.', cleanupError)
-    })
     mediaFiles.delete(id)
     throw error
   }
@@ -661,13 +660,11 @@ async function handleMediaDownload(request, response, mediaId) {
   }
   const metadata = mediaFiles.get(mediaId)
   if (!metadata) throw new RequestError(404, 'Arquivo não encontrado.')
-  let data
-  try {
-    data = await readFile(`${mediaDirectory}\\${mediaId}`)
-  } catch (error) {
-    if (error.code === 'ENOENT') throw new RequestError(404, 'Arquivo não encontrado.')
-    throw error
+  if (metadata.expiresAt <= Date.now()) {
+    mediaFiles.delete(mediaId)
+    throw new RequestError(404, 'Arquivo não encontrado.')
   }
+  const data = metadata.data
   const url = new URL(request.url, 'http://localhost')
   const disposition = url.searchParams.has('download') ? 'attachment' : 'inline'
   response.writeHead(200, {

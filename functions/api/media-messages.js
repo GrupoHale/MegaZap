@@ -1,11 +1,10 @@
 import {
   addMessage, errorResponse, getGupshupMode, getOrCreateConversation, getState,
   json, notifyInboxSubscribers, normalizePhone, RequestError, sanitizeMediaFilename,
-  saveState, sendMediaToGupshup, storeMedia, validateMediaUpload,
+  saveState, sendMediaToGupshup, storeTemporaryMedia, validateMediaUpload,
 } from '../_lib/inbox.js'
 
 export async function onRequestPost({ request, env }) {
-  let mediaId
   try {
     const form = await request.formData()
     const phone = normalizePhone(form.get('destination'))
@@ -18,22 +17,14 @@ export async function onRequestPost({ request, env }) {
     const { type, mimeType } = validateMediaUpload(file)
     const fileName = sanitizeMediaFilename(file.name)
     const data = await file.arrayBuffer()
-    mediaId = crypto.randomUUID()
-    await storeMedia(env, { id: mediaId, data, mimeType, fileName })
+    const mediaId = crypto.randomUUID()
+    await storeTemporaryMedia(env, { id: mediaId, data, mimeType, fileName })
 
     const origin = new URL(request.url).origin
     const url = `${origin}/api/media/${mediaId}`
     const media = { type, url, fileName, mimeType, caption, size: data.byteLength }
     const mode = getGupshupMode(env)
-    if (mode === 'sandbox' || mode === 'production') {
-      try {
-        await sendMediaToGupshup(env, phone, media, url)
-      } catch (error) {
-        await env.MEGAZAP_MEDIA.delete(mediaId)
-        mediaId = null
-        throw error
-      }
-    }
+    if (mode === 'sandbox' || mode === 'production') await sendMediaToGupshup(env, phone, media, url)
 
     const state = await getState(env)
     getOrCreateConversation(state, phone, name, 'agent')
@@ -50,7 +41,6 @@ export async function onRequestPost({ request, env }) {
       delivery: mode,
     }, 201)
   } catch (error) {
-    if (mediaId && env.MEGAZAP_MEDIA) await env.MEGAZAP_MEDIA.delete(mediaId)
     return errorResponse(error)
   }
 }

@@ -9,14 +9,71 @@ import {
   onRequestGet as getWebhookStatus,
   onRequestPost as receiveWebhook,
 } from './functions/webhooks/gupshup.js'
-import { json } from './functions/_lib/inbox.js'
+import { json, sanitizeMediaFilename } from './functions/_lib/inbox.js'
 import { DurableObject } from 'cloudflare:workers'
 
 const INBOX_STATE_KEY = 'inbox-state'
+const MEDIA_TTL_MS = 60 * 60 * 1000
 
 export class InboxState extends DurableObject {
   async fetch(request) {
     const { pathname } = new URL(request.url)
+    const mediaPath = pathname.match(/^\/media\/([\da-f-]+)$/i)
+
+    if (mediaPath) {
+      const mediaId = mediaPath[1]
+      if (!/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(mediaId)) {
+        return new Response('Arquivo não encontrado.', { status: 404 })
+      }
+
+      const dataKey = `media:data:${mediaId}`
+      const metadataKey = `media:metadata:${mediaId}`
+      if (request.method === 'PUT') {
+        const data = await request.arrayBuffer()
+        const expiresAt = Date.now() + MEDIA_TTL_MS
+        const currentAlarm = await this.ctx.storage.getAlarm()
+        await this.ctx.storage.put(dataKey, data)
+        await this.ctx.storage.put(metadataKey, JSON.stringify({
+          contentType: request.headers.get('Content-Type') || 'application/octet-stream',
+          fileName: sanitizeMediaFilename(request.headers.get('X-Media-Filename')),
+          size: data.byteLength,
+          expiresAt,
+        }))
+        if (!currentAlarm || currentAlarm > expiresAt) await this.ctx.storage.setAlarm(expiresAt)
+        return Response.json({ expiresAt }, { status: 201 })
+      }
+
+      if (request.method === 'DELETE') {
+        await this.ctx.storage.delete(dataKey)
+        await this.ctx.storage.delete(metadataKey)
+        return new Response(null, { status: 204 })
+      }
+
+      if (request.method !== 'GET' && request.method !== 'HEAD') {
+        return new Response('Method not allowed', { status: 405 })
+      }
+
+      const serializedMetadata = await this.ctx.storage.get(metadataKey)
+      if (typeof serializedMetadata !== 'string') return new Response('Arquivo não encontrado.', { status: 404 })
+      const metadata = JSON.parse(serializedMetadata)
+      if (metadata.expiresAt <= Date.now()) {
+        await this.ctx.storage.delete(dataKey)
+        await this.ctx.storage.delete(metadataKey)
+        return new Response('Arquivo não encontrado.', { status: 404 })
+      }
+      const disposition = new URL(request.url).searchParams.has('download') ? 'attachment' : 'inline'
+      const headers = new Headers({
+        'Cache-Control': 'no-store',
+        'Content-Disposition': `${disposition}; filename*=UTF-8''${encodeURIComponent(metadata.fileName)}`,
+        'Content-Length': String(metadata.size),
+        'Content-Type': metadata.contentType,
+        'X-Content-Type-Options': 'nosniff',
+      })
+      if (request.method === 'HEAD') return new Response(null, { headers })
+      const data = await this.ctx.storage.get(dataKey)
+      if (!(data instanceof ArrayBuffer)) return new Response('Arquivo não encontrado.', { status: 404 })
+      return new Response(data, { headers })
+    }
 
     if (pathname === '/api/inbox/events') {
       if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
@@ -56,6 +113,22 @@ export class InboxState extends DurableObject {
     return new Response('Method not allowed', { status: 405 })
   }
 
+  async alarm() {
+    const metadataEntries = await this.ctx.storage.list({ prefix: 'media:metadata:' })
+    let nextExpiry = null
+    for (const [metadataKey, serializedMetadata] of metadataEntries) {
+      const metadata = JSON.parse(serializedMetadata)
+      if (metadata.expiresAt <= Date.now()) {
+        const mediaId = metadataKey.slice('media:metadata:'.length)
+        await this.ctx.storage.delete(`media:data:${mediaId}`)
+        await this.ctx.storage.delete(metadataKey)
+      } else if (nextExpiry === null || metadata.expiresAt < nextExpiry) {
+        nextExpiry = metadata.expiresAt
+      }
+    }
+    if (nextExpiry !== null) await this.ctx.storage.setAlarm(nextExpiry)
+  }
+
   webSocketMessage() {}
 
   webSocketClose(socket, code, reason) {
@@ -88,7 +161,7 @@ export default {
     }
 
     const mediaPath = pathname.match(/^\/api\/media\/([^/]+)$/)
-    if (mediaPath && request.method === 'GET') {
+    if (mediaPath && ['GET', 'HEAD'].includes(request.method)) {
       return getMedia({ ...context, params: { mediaId: mediaPath[1] } })
     }
 

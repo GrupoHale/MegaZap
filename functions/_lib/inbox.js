@@ -59,7 +59,7 @@ function samePhone(first, second) {
 
 export function getGupshupMode(env) {
   const configuredMode = String(env.GUPSHUP_MODE || '').trim().toLowerCase()
-  if (configuredMode === 'sandbox' || configuredMode === 'production') return configuredMode
+  if (['simulation', 'sandbox', 'production'].includes(configuredMode)) return configuredMode
   const hasProductionCredentials = ['GUPSHUP_API_KEY', 'GUPSHUP_SOURCE', 'GUPSHUP_APP_NAME']
     .every((key) => typeof env[key] === 'string' && env[key].trim())
   return hasProductionCredentials ? 'production' : 'simulation'
@@ -177,17 +177,24 @@ function isAllowedIncomingMediaUrl(value, env) {
   return allowedHosts.some((host) => url.hostname.toLowerCase() === host || url.hostname.toLowerCase().endsWith(`.${host}`))
 }
 
-export async function storeMedia(env, { id, data, mimeType, fileName }) {
-  if (!env.MEGAZAP_MEDIA) throw new RequestError(503, 'Configure o bucket R2 MEGAZAP_MEDIA para armazenar arquivos de conversa.')
-  await env.MEGAZAP_MEDIA.put(id, data, {
-    httpMetadata: { contentType: mimeType },
-    customMetadata: { fileName: sanitizeMediaFilename(fileName) },
+export async function storeTemporaryMedia(env, { id, data, mimeType, fileName }) {
+  if (!env.MEGAZAP_STATE) {
+    throw new RequestError(503, 'Configure o Durable Object MEGAZAP_STATE para hospedar mídias temporárias.')
+  }
+  const stub = env.MEGAZAP_STATE.get(env.MEGAZAP_STATE.idFromName('megazap-inbox'))
+  const response = await stub.fetch(`https://inbox/media/${id}`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': mimeType,
+      'X-Media-Filename': sanitizeMediaFilename(fileName),
+    },
+    body: data,
   })
+  if (!response.ok) throw new RequestError(502, 'Não foi possível hospedar a mídia temporariamente.')
 }
 
 export async function storeIncomingMedia(env, incoming, origin) {
   if (!incoming.media?.sourceUrl) return null
-  if (!env.MEGAZAP_MEDIA) throw new RequestError(503, 'Configure o bucket R2 MEGAZAP_MEDIA para receber arquivos de conversa.')
   if (!isAllowedIncomingMediaUrl(incoming.media.sourceUrl, env)) {
     throw new RequestError(400, 'A origem da mídia recebida não está autorizada. Configure GUPSHUP_MEDIA_HOSTS para esse domínio.')
   }
@@ -211,7 +218,7 @@ export async function storeIncomingMedia(env, incoming, origin) {
   const { type, mimeType } = validateMediaUpload({ type: effectiveMimeType, size: data.byteLength })
   if (type !== incoming.media.type) throw new RequestError(415, 'O tipo da mídia recebida não corresponde ao arquivo.')
   const id = crypto.randomUUID()
-  await storeMedia(env, { id, data, mimeType, fileName })
+  await storeTemporaryMedia(env, { id, data, mimeType, fileName })
   return {
     type,
     url: `${origin}/api/media/${id}`,

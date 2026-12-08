@@ -1,1 +1,1 @@
-export { onRequestGet } from '../media.js'
+export { onRequestGet, onRequestHead } from '../media.js'
