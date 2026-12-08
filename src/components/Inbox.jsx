@@ -11,6 +11,7 @@ import ScheduleNextContactModal from './ScheduleNextContactModal.jsx'
 import { fetchTestInbox, sendMediaMessage, sendTestMessage, updateConversationStatus } from '../services/gupshupTest.js'
 import { defaultServices, defaultTechnicians, readAgendaData, saveAgendaData } from '../services/agendaStore.js'
 import { normalizePhone as normalizeValidPhone, samePhone } from '../utils/phone.js'
+import { createRecordedAudioFile, MAX_AUDIO_RECORDING_SECONDS } from '../utils/audioRecording.js'
 
 const statusClass = { Aguardando: 'waiting', 'Em atendimento': 'in-progress', Resolvido: 'resolved' }
 const conversationFilters = [
@@ -58,6 +59,15 @@ function isWithinCustomerWindow(messages) {
   return Number.isFinite(timestamp) && Date.now() - timestamp < 24 * 60 * 60 * 1000
 }
 
+function formatRecordingDuration(value) {
+  const seconds = Math.max(0, Math.floor(value))
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+function getCurrentTimestamp() {
+  return Date.now()
+}
+
 export default function Inbox({ conversations, contacts, companies = [], departments, operators, currentOperator, templates = [], initialContact, onInitialContactHandled, onNavigate, onTransfer, onEndConversation, onStartConversation }) {
   const [selectedId, setSelectedId] = useState(() => (
     conversations.find((conversation) => conversation.status === 'Em atendimento')?.id
@@ -85,10 +95,21 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const [standaloneContact, setStandaloneContact] = useState(null)
   const [previewOnly, setPreviewOnly] = useState(false)
   const [templateReplyCheckpoint, setTemplateReplyCheckpoint] = useState(null)
+  const [audioRecordingState, setAudioRecordingState] = useState('idle')
+  const [audioRecordingSeconds, setAudioRecordingSeconds] = useState(0)
+  const [audioRecordingUrl, setAudioRecordingUrl] = useState('')
+  const [audioRecordingFile, setAudioRecordingFile] = useState(null)
   const messagesAreaRef = useRef(null)
   const fileInputRef = useRef(null)
-  const audioFileInputRef = useRef(null)
   const messageAudioContextRef = useRef(null)
+  const audioRecorderRef = useRef(null)
+  const audioStreamRef = useRef(null)
+  const audioChunksRef = useRef([])
+  const audioTimerRef = useRef(null)
+  const audioStartedAtRef = useRef(0)
+  const audioSessionRef = useRef(0)
+  const audioPreviewUrlRef = useRef('')
+  const audioDestinationRef = useRef('')
   const seenIncomingMessagesRef = useRef(null)
   const previousConversationStatusesRef = useRef(null)
 
@@ -101,6 +122,15 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     setMobileChatOpen(true)
     onInitialContactHandled?.()
   }, [initialContact])
+
+  useEffect(() => () => {
+    audioSessionRef.current += 1
+    const recorder = audioRecorderRef.current
+    if (recorder && recorder.state !== 'inactive') recorder.stop()
+    audioStreamRef.current?.getTracks().forEach((track) => track.stop())
+    if (audioTimerRef.current) window.clearInterval(audioTimerRef.current)
+    if (audioPreviewUrlRef.current) URL.revokeObjectURL(audioPreviewUrlRef.current)
+  }, [])
 
   const allContacts = useMemo(() => {
     const merged = [...contacts]
@@ -452,7 +482,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   }
 
   async function sendMedia(file) {
-    if (!selected || !selectedPhone || !canReply || sending) return
+    if (!selected || !selectedPhone || !canReply || sending) return false
     setSending(true)
     setSendError('')
     setSendFeedback('')
@@ -476,11 +506,161 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       setSendFeedback(separateTextRemains
         ? `${deliveryFeedback} O texto continua no campo para envio separado.`
         : deliveryFeedback)
+      return true
     } catch (error) {
       setSendError(error.message)
+      return false
     } finally {
       setSending(false)
     }
+  }
+
+  function releaseAudioStream() {
+    audioStreamRef.current?.getTracks().forEach((track) => track.stop())
+    audioStreamRef.current = null
+    if (audioTimerRef.current) window.clearInterval(audioTimerRef.current)
+    audioTimerRef.current = null
+  }
+
+  function clearAudioPreview() {
+    if (audioPreviewUrlRef.current) URL.revokeObjectURL(audioPreviewUrlRef.current)
+    audioPreviewUrlRef.current = ''
+    setAudioRecordingUrl('')
+    setAudioRecordingFile(null)
+  }
+
+  function cancelAudioRecording() {
+    audioSessionRef.current += 1
+    const recorder = audioRecorderRef.current
+    audioRecorderRef.current = null
+    if (recorder && recorder.state !== 'inactive') recorder.stop()
+    releaseAudioStream()
+    audioChunksRef.current = []
+    audioDestinationRef.current = ''
+    clearAudioPreview()
+    setAudioRecordingState('idle')
+    setAudioRecordingSeconds(0)
+    setSendError('')
+  }
+
+  async function finishAudioRecording(sessionId, recorder) {
+    releaseAudioStream()
+    if (sessionId !== audioSessionRef.current) return
+    if (audioRecorderRef.current === recorder) audioRecorderRef.current = null
+    setAudioRecordingState('processing')
+    const chunks = audioChunksRef.current
+    audioChunksRef.current = []
+    const recordedBlob = new Blob(chunks, {
+      type: recorder.mimeType || chunks[0]?.type || 'audio/webm',
+    })
+    if (!recordedBlob.size) {
+      setAudioRecordingState('idle')
+      setSendError('A gravação ficou vazia. Verifique o microfone e tente novamente.')
+      return
+    }
+
+    try {
+      const file = await createRecordedAudioFile(recordedBlob)
+      if (sessionId !== audioSessionRef.current) return
+      const previewUrl = URL.createObjectURL(file)
+      audioPreviewUrlRef.current = previewUrl
+      setAudioRecordingFile(file)
+      setAudioRecordingUrl(previewUrl)
+      setAudioRecordingState('review')
+    } catch (error) {
+      if (sessionId !== audioSessionRef.current) return
+      audioDestinationRef.current = ''
+      setAudioRecordingState('idle')
+      setSendError(error.message || 'Não foi possível preparar a gravação para envio.')
+    }
+  }
+
+  async function startAudioRecording() {
+    if (!selected || !selectedPhone || !canReply || sending || audioRecordingState !== 'idle') return
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setSendError('A gravação exige um navegador compatível em HTTPS ou localhost.')
+      return
+    }
+
+    const sessionId = audioSessionRef.current + 1
+    audioSessionRef.current = sessionId
+    audioDestinationRef.current = selectedPhone
+    setSendError('')
+    setSendFeedback('')
+    setAudioRecordingSeconds(0)
+    setAudioRecordingState('requesting')
+
+    let stream
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      if (sessionId !== audioSessionRef.current) {
+        stream.getTracks().forEach((track) => track.stop())
+        return
+      }
+
+      audioStreamRef.current = stream
+      const preferredMimeType = [
+        'audio/ogg;codecs=opus',
+        'audio/mp4',
+        'audio/webm;codecs=opus',
+        'audio/webm',
+      ].find((mimeType) => MediaRecorder.isTypeSupported?.(mimeType))
+      const recorder = preferredMimeType
+        ? new MediaRecorder(stream, { mimeType: preferredMimeType })
+        : new MediaRecorder(stream)
+      audioChunksRef.current = []
+      recorder.addEventListener('dataavailable', (event) => {
+        if (sessionId === audioSessionRef.current && event.data.size) audioChunksRef.current.push(event.data)
+      })
+      recorder.addEventListener('stop', () => { finishAudioRecording(sessionId, recorder) })
+      recorder.addEventListener('error', () => {
+        if (sessionId !== audioSessionRef.current) return
+        audioSessionRef.current += 1
+        releaseAudioStream()
+        audioRecorderRef.current = null
+        audioChunksRef.current = []
+        audioDestinationRef.current = ''
+        setAudioRecordingState('idle')
+        setSendError('O navegador encontrou um erro ao gravar. Verifique o microfone e tente novamente.')
+      })
+      audioRecorderRef.current = recorder
+      recorder.start(250)
+      audioStartedAtRef.current = getCurrentTimestamp()
+      setAudioRecordingState('recording')
+      audioTimerRef.current = window.setInterval(() => {
+        const elapsed = Math.floor((getCurrentTimestamp() - audioStartedAtRef.current) / 1000)
+        setAudioRecordingSeconds(Math.min(elapsed, MAX_AUDIO_RECORDING_SECONDS))
+        if (elapsed >= MAX_AUDIO_RECORDING_SECONDS) stopAudioRecording()
+      }, 250)
+    } catch (error) {
+      stream?.getTracks().forEach((track) => track.stop())
+      releaseAudioStream()
+      audioRecorderRef.current = null
+      audioDestinationRef.current = ''
+      if (sessionId !== audioSessionRef.current) return
+      setAudioRecordingState('idle')
+      setSendError(error.name === 'NotAllowedError' || error.name === 'SecurityError'
+        ? 'Permita o acesso ao microfone para gravar áudio.'
+        : error.name === 'NotFoundError'
+          ? 'Nenhum microfone foi encontrado neste dispositivo.'
+          : 'Não foi possível iniciar a gravação. Verifique o microfone e tente novamente.')
+    }
+  }
+
+  function stopAudioRecording() {
+    const recorder = audioRecorderRef.current
+    if (!recorder || recorder.state !== 'recording') return
+    setAudioRecordingState('processing')
+    recorder.stop()
+  }
+
+  async function sendRecordedAudio() {
+    if (!audioRecordingFile || sending) return
+    if (!samePhone(audioDestinationRef.current, selectedPhone)) {
+      setSendError('A conversa selecionada mudou. Cancele a gravação e grave novamente para este contato.')
+      return
+    }
+    if (await sendMedia(audioRecordingFile)) cancelAudioRecording()
   }
 
   async function confirmChatAppointment(appointment) {
@@ -784,36 +964,63 @@ export default function Inbox({ conversations, contacts, companies = [], departm
                   ref={fileInputRef}
                   className="chat-media-input"
                   type="file"
-                  accept="image/jpeg,image/png,application/pdf"
+                  accept="image/jpeg,image/png,audio/aac,audio/amr,audio/mp4,audio/mpeg,audio/ogg,audio/wav,audio/3gpp,application/pdf"
                   onChange={(event) => {
                     const file = event.target.files?.[0]
                     event.target.value = ''
                     if (file) sendMedia(file)
                   }}
                 />
-                <input
-                  ref={audioFileInputRef}
-                  className="chat-media-input"
-                  type="file"
-                  accept="audio/aac,audio/amr,audio/mp4,audio/mpeg,audio/ogg,audio/wav,audio/3gpp"
-                  onChange={(event) => {
-                    const file = event.target.files?.[0]
-                    event.target.value = ''
-                    if (file) sendMedia(file)
-                  }}
-                />
-                <button type="button" className="toolbar-button" title="Enviar imagem ou PDF" aria-label="Enviar imagem ou PDF" onClick={() => fileInputRef.current?.click()} disabled={!canReply || sending}><Icon name="paperclip" size={18} /></button>
-                <button type="button" className="toolbar-button" title="Enviar áudio" aria-label="Enviar áudio" onClick={() => audioFileInputRef.current?.click()} disabled={!canReply || sending}><Icon name="microphone" size={18} /></button>
+                <button type="button" className="toolbar-button" title="Anexar imagem, áudio ou PDF" aria-label="Anexar imagem, áudio ou PDF" onClick={() => fileInputRef.current?.click()} disabled={!canReply || sending || audioRecordingState !== 'idle'}><Icon name="paperclip" size={18} /></button>
+                {audioRecordingState === 'idle' && <button type="button" className="toolbar-button" title="Gravar áudio" aria-label="Gravar áudio" onClick={startAudioRecording} disabled={!canReply || sending}><Icon name="microphone" size={18} /></button>}
                 <button type="button" className="toolbar-button" title="Mensagens rápidas" onClick={() => onNavigate('quickReplies')}><Icon name="sparkle" size={18} /></button>
                 <span className="reply-mode" title={connectionError || 'Mensagens de teste ficam em memória enquanto o servidor estiver ativo.'}>
                   <span />{connectionError ? 'Servidor desconectado' : ['sandbox', 'production'].includes(testInbox.mode) ? `Gupshup ${testInbox.mode === 'production' ? 'produção' : 'sandbox'}` : 'Simulação local'}
                 </span>
                 <button type="button" className="toolbar-button more-compose" aria-label="Mais opções"><Icon name="more" size={18} /></button>
               </div>
-              <div className="composer-input">
-                <textarea value={message} onChange={(event) => { setMessage(event.target.value); setSendError(''); setSendFeedback('') }} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendMessage(event) } }} placeholder={!selected ? 'Aguardando uma conversa' : previewOnly || awaitingTemplateReply ? 'Aguardando início ou resposta do contato' : canReply ? 'Digite sua mensagem...' : selected?.status === 'Resolvido' ? 'Atendimento encerrado' : 'Aguardando resposta do contato para liberar o chat'} rows="1" disabled={!selected || !canReply || sending} />
-                <button className="send-button" type="submit" disabled={!message.trim() || !selectedPhone || !canReply || sending} aria-label="Enviar mensagem"><Icon name="send" size={17} /></button>
-              </div>
+              {audioRecordingState === 'idle' ? (
+                <div className="composer-input">
+                  <textarea value={message} onChange={(event) => { setMessage(event.target.value); setSendError(''); setSendFeedback('') }} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendMessage(event) } }} placeholder={!selected ? 'Aguardando uma conversa' : previewOnly || awaitingTemplateReply ? 'Aguardando início ou resposta do contato' : canReply ? 'Digite sua mensagem...' : selected?.status === 'Resolvido' ? 'Atendimento encerrado' : 'Aguardando resposta do contato para liberar o chat'} rows="1" disabled={!selected || !canReply || sending} />
+                  <button className="send-button" type="submit" disabled={!message.trim() || !selectedPhone || !canReply || sending} aria-label="Enviar mensagem"><Icon name="send" size={17} /></button>
+                </div>
+              ) : (
+                <div className={`composer-audio-panel is-${audioRecordingState}`}>
+                  {audioRecordingState === 'requesting' && (
+                    <>
+                      <span>Solicitando acesso ao microfone...</span>
+                      <button type="button" className="secondary-button" onClick={cancelAudioRecording}>Cancelar</button>
+                    </>
+                  )}
+                  {audioRecordingState === 'recording' && (
+                    <>
+                      <span className="audio-recording-status"><i />Gravando áudio · {formatRecordingDuration(audioRecordingSeconds)} <small>máx. 8:00</small></span>
+                      <div>
+                        <button type="button" className="secondary-button" onClick={cancelAudioRecording}>Cancelar</button>
+                        <button type="button" className="audio-record-stop" onClick={stopAudioRecording}><Icon name="stop" size={15} />Parar e revisar</button>
+                      </div>
+                    </>
+                  )}
+                  {audioRecordingState === 'processing' && (
+                    <>
+                      <span>Preparando áudio para revisão...</span>
+                      <button type="button" className="secondary-button" onClick={cancelAudioRecording}>Cancelar</button>
+                    </>
+                  )}
+                  {audioRecordingState === 'review' && (
+                    <>
+                      <audio className="composer-audio-preview" controls preload="metadata" src={audioRecordingUrl}>Seu navegador não suporta reprodução de áudio.</audio>
+                      <div className="composer-audio-review-actions">
+                        <span>{formatRecordingDuration(audioRecordingSeconds)} · {(audioRecordingFile.size / 1024).toFixed(2)} KB</span>
+                        <div>
+                          <button type="button" className="secondary-button" onClick={cancelAudioRecording} disabled={sending}>Cancelar</button>
+                          <button type="button" className="primary-button" onClick={sendRecordedAudio} disabled={!canReply || sending}><Icon name="send" size={15} />{sending ? 'Enviando...' : 'Enviar áudio'}</button>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
               <div className={`composer-hint ${sendError || connectionError ? 'error' : sendFeedback ? 'success' : ''}`} role={sendError || connectionError ? 'alert' : 'status'}>
                 {sendError || connectionError || sendFeedback || <>Pressione <kbd>Enter</kbd> para enviar · <kbd>Shift + Enter</kbd> para nova linha</>}
               </div>

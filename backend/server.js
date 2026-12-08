@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { Buffer } from 'node:buffer'
 import process from 'node:process'
-import { ensureMediaFilename, validateMediaUpload } from '../functions/_lib/inbox.js'
+import { ensureMediaFilename, getIncomingMessageType, validateMediaUpload } from '../functions/_lib/inbox.js'
 import { normalizePhone, samePhone, toWhatsAppDestination } from '../src/utils/phone.js'
 
 if (existsSync('.env')) process.loadEnvFile('.env')
@@ -194,6 +194,7 @@ function addMessage(phone, direction, text, providerId = null, media = null) {
     from: direction,
     text,
     ...(media ? { media } : {}),
+    timestamp: Date.now(),
     date,
     time,
   }
@@ -233,7 +234,7 @@ function extractIncomingMessage(event) {
     || messagePayload.caption
     || payload.text
     || payload.message?.text
-  const messageType = String(payload.type || messagePayload.type || '').toLowerCase()
+  const messageType = getIncomingMessageType(payload, messagePayload)
   const mediaType = ['image', 'audio'].includes(messageType) ? messageType
     : ['document', 'file', 'pdf'].includes(messageType) ? 'file' : null
   const mediaUrl = messagePayload.url || messagePayload.fileUrl || payload.url

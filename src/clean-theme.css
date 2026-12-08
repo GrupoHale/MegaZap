@@ -1636,6 +1636,7 @@ select:focus-visible {
 .app-shell[data-theme="dark"] .new-conversation,
 .app-shell[data-theme="dark"] .search-field,
 .app-shell[data-theme="dark"] .composer-input,
+.app-shell[data-theme="dark"] .composer-audio-panel,
 .app-shell[data-theme="dark"] .form-field input,
 .app-shell[data-theme="dark"] .form-field select,
 .app-shell[data-theme="dark"] .form-field textarea {
@@ -1757,6 +1758,22 @@ select:focus-visible {
 
 .app-shell[data-theme="dark"] .composer-input textarea {
   color: #e2ebef;
+}
+
+.app-shell[data-theme="dark"] .composer-audio-panel {
+  color: #e2ebef;
+}
+
+.app-shell[data-theme="dark"] .composer-audio-review-actions > span {
+  color: #9babb4;
+}
+
+.app-shell[data-theme="dark"] .audio-recording-status small {
+  color: #9babb4;
+}
+
+.app-shell[data-theme="dark"] .composer-audio-preview {
+  color-scheme: dark;
 }
 
 .app-shell[data-theme="dark"] .toolbar-button,
@@ -2127,6 +2144,7 @@ select:focus-visible {
 .app-shell[data-theme="light"] .conversation-item.selected,
 .app-shell[data-theme="light"] .search-field,
 .app-shell[data-theme="light"] .composer-input,
+.app-shell[data-theme="light"] .composer-audio-panel,
 .app-shell[data-theme="light"] .form-field input,
 .app-shell[data-theme="light"] .form-field select,
 .app-shell[data-theme="light"] .form-field textarea,

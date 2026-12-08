@@ -320,6 +320,7 @@ export function addMessage(state, phone, direction, text, providerId = null, med
     from: direction,
     text,
     ...(media ? { media } : {}),
+    timestamp: now.getTime(),
     date: now.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }),
     time: now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }),
   }
@@ -425,7 +426,7 @@ export function extractIncomingMessage(event) {
   const sender = payload.sender && typeof payload.sender === 'object' ? payload.sender : {}
   const phone = normalizePhone(payload.source || sender.phone || payload.from || event.source || event.from)
   const rawText = messagePayload.text || messagePayload.caption || payload.text || payload.message?.text
-  const type = String(payload.type || messagePayload.type || '').toLowerCase()
+  const type = getIncomingMessageType(payload, messagePayload)
   const mediaType = ['image', 'audio'].includes(type) ? type : ['file', 'document', 'pdf'].includes(type) ? 'file' : null
   const mediaSource = messagePayload.url || messagePayload.fileUrl || payload.url
     || payload.fileurl?.url || payload.fileurl
@@ -448,6 +449,14 @@ export function extractIncomingMessage(event) {
       ? { type: mediaType, sourceUrl: String(mediaSource), fileName, mimeType, caption: mediaCaption }
       : null,
   }
+}
+
+export function getIncomingMessageType(payload, messagePayload = {}) {
+  const knownTypes = new Set(['audio', 'document', 'file', 'image', 'pdf', 'text', 'video'])
+  const candidates = [messagePayload.type, payload.type]
+    .map((value) => String(value || '').toLowerCase())
+    .filter(Boolean)
+  return candidates.find((candidate) => knownTypes.has(candidate)) || candidates[0] || ''
 }
 
 async function postGupshupForm(env, path, form) {

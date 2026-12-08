@@ -387,18 +387,73 @@
     transition: background-color .15s, box-shadow .15s
 }
 
-.crm-column-drop-target { border-radius: 9px; background: #ffffff08; transition: background-color .16s ease }
-.crm-deal[draggable="true"] { cursor: grab; user-select: none; transition: opacity .16s ease, box-shadow .16s ease, transform .16s ease }
-.crm-deal[draggable="true"]:active { cursor: grabbing }
-.crm-deal-dragging { opacity: .38; transform: scale(.985); box-shadow: 0 8px 20px #19374120 }
-.crm-column-drop-target .crm-deal-list { min-height: 72px }
-.crm-board { align-items: stretch; min-height: calc(100vh - 350px) }
-.crm-column { display: flex; flex-direction: column; height: 100%; min-height: 0 }
-.crm-column .crm-deal-list { flex: 0 0 auto; min-height: 0 }
-.crm-column-drop-target .crm-deal-list[data-drop-append="true"] { background: linear-gradient(to bottom, transparent calc(100% - 2px), #4ca6c3 calc(100% - 2px)) }
-.crm-deal-insert-before { position: relative; margin-top: 12px }
-.crm-deal-insert-before::before { position: absolute; top: -8px; right: 0; left: 0; height: 3px; border-radius: 3px; background: #3e9aba; content: ''; box-shadow: 0 0 0 2px #3e9aba22 }
-.app-shell[data-theme="dark"] .crm-column-drop-target { background: #ffffff08 }
+.crm-column-drop-target {
+    border-radius: 9px;
+    background: #ffffff08;
+    transition: background-color .16s ease
+}
+
+.crm-deal[draggable="true"] {
+    cursor: grab;
+    user-select: none;
+    transition: opacity .16s ease, box-shadow .16s ease, transform .16s ease
+}
+
+.crm-deal[draggable="true"]:active {
+    cursor: grabbing
+}
+
+.crm-deal-dragging {
+    opacity: .38;
+    transform: scale(.985);
+    box-shadow: 0 8px 20px #19374120
+}
+
+.crm-column-drop-target .crm-deal-list {
+    min-height: 72px
+}
+
+.crm-board {
+    align-items: stretch;
+    min-height: calc(100vh - 350px)
+}
+
+.crm-column {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0
+}
+
+.crm-column .crm-deal-list {
+    flex: 0 0 auto;
+    min-height: 0
+}
+
+.crm-column-drop-target .crm-deal-list[data-drop-append="true"] {
+    background: linear-gradient(to bottom, transparent calc(100% - 2px), #4ca6c3 calc(100% - 2px))
+}
+
+.crm-deal-insert-before {
+    position: relative;
+    margin-top: 12px
+}
+
+.crm-deal-insert-before::before {
+    position: absolute;
+    top: -8px;
+    right: 0;
+    left: 0;
+    height: 3px;
+    border-radius: 3px;
+    background: #3e9aba;
+    content: '';
+    box-shadow: 0 0 0 2px #3e9aba22
+}
+
+.app-shell[data-theme="dark"] .crm-column-drop-target {
+    background: #ffffff08
+}
 
 .crm-column>header {
     height: 36px;
@@ -1167,36 +1222,292 @@
     border-radius: 8px 8px 0 0;
     background: #eaf2f5
 }
-.crm-column:nth-child(2)>header { border-top-color: #9a84c9; background: #f0edf7 }
-.crm-column:nth-child(3)>header { border-top-color: #d4a34e; background: #faf3e5 }
-.crm-column:nth-child(4)>header { border-top-color: #df835d; background: #fbefea }
-.crm-column:nth-child(5)>header { border-top-color: #48a67d; background: #eaf5ef }
-.crm-column>header strong { color: #2e4651; font-size: 12px }
-.crm-column>header>span { min-width: 21px; height: 21px; color: #435c67; background: #fff; font-size: 10px; font-weight: 700 }
-.crm-column-total { padding: 8px 10px 9px; border: 1px solid #d5e1e6; border-top: 0; color: #536d78; background: #f7fafb; font-size: 11px }
-.crm-deal-list { padding-top: 8px }
-.app-shell[data-theme="dark"] .crm-column>header { border-color: #344951; background: #1b3039 }
-.app-shell[data-theme="dark"] .crm-column:nth-child(2)>header { background: #28263a }
-.app-shell[data-theme="dark"] .crm-column:nth-child(3)>header { background: #342f24 }
-.app-shell[data-theme="dark"] .crm-column:nth-child(4)>header { background: #382923 }
-.app-shell[data-theme="dark"] .crm-column:nth-child(5)>header { background: #1d342b }
-.app-shell[data-theme="dark"] .crm-column>header strong { color: #e0edf1 }
-.app-shell[data-theme="dark"] .crm-column>header>span { color: #dce8ec; background: #30434b }
-.app-shell[data-theme="dark"] .crm-column-total { border-color: #344951; color: #b4c7ce; background: #172831 }
-.crm-sidebar-summary{display:flex;align-items:center;gap:9px;padding:12px 2px 2px;border-top:1px solid #ffffff24;color:#d7e6ea}.crm-sidebar-avatar{width:31px;height:31px;display:grid;place-items:center;border-radius:50%;color:#0b4154;background:#d8edf7;font-size:10px;font-weight:700}.crm-sidebar-summary>span:last-child{display:grid;gap:3px}.crm-sidebar-summary strong{font-size:11px}.crm-sidebar-summary small{color:#90adb8;font-size:9px}
-.sidebar .crm-sidebar-summary{width:100%;justify-content:center;padding:12px 0 0}.sidebar .crm-sidebar-summary>span:last-child{display:none}.crm-spark{display:none!important}
-.crm-search kbd{font-size:0}.crm-search kbd:after{content:'Ctrl K';font-size:9px}
-.topbar.app-header{z-index:50}
-.platform-switcher{position:relative;display:flex;align-items:center;margin-left:2px}
-.platform-switcher-trigger{min-height:42px;display:flex;align-items:center;gap:10px;padding:0 12px;border:1px solid transparent;border-radius:8px;color:#eef7fa;background:transparent;font-size:18px;font-weight:600;cursor:pointer}
-.platform-switcher-trigger:hover,.platform-switcher-trigger[aria-expanded="true"]{border-color:#ffffff24;background:#ffffff0d}
-.platform-switcher-trigger svg{color:#a9c5cf;transition:transform .16s ease}
-.platform-switcher-trigger[aria-expanded="true"] svg{transform:rotate(180deg)}
-.platform-switcher-menu{position:absolute;z-index:60;top:calc(100% + 7px);left:0;width:250px;padding:6px;border:1px solid #dce5e8;border-radius:10px;background:#fff;box-shadow:0 12px 32px #08243238;animation:platform-menu-in .14s ease-out both}
-.platform-switcher-menu button{width:100%;min-height:54px;display:flex;align-items:center;gap:10px;padding:7px 8px;border:0;border-radius:7px;color:#3b5059;background:transparent;text-align:left;cursor:pointer}
-.platform-switcher-menu button:hover,.platform-switcher-menu button.selected{background:#f0f6f8}
-.platform-option-icon{width:34px;height:34px;display:grid;place-items:center;flex:0 0 auto;border-radius:8px;color:#287f9e;background:#e7f2f6}
-.platform-option-copy{display:grid;flex:1;gap:3px}.platform-option-copy strong{font-size:16px;font-weight:600}.platform-option-copy small{color:#86959b;font-size:13px}.platform-option-check{color:#2184a4}
-@keyframes platform-menu-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
-.app-shell[data-theme="dark"] .platform-switcher-menu{border-color:#2b404a;background:#142630}.app-shell[data-theme="dark"] .platform-switcher-menu button{color:#dce8ec}.app-shell[data-theme="dark"] .platform-switcher-menu button:hover,.app-shell[data-theme="dark"] .platform-switcher-menu button.selected{background:#1c3540}.app-shell[data-theme="dark"] .platform-option-copy small{color:#9aadb5}
-@media(max-width:700px){.platform-switcher-trigger{min-height:38px;padding:0 9px;font-size:16px}.platform-switcher-menu{width:230px}}
+
+.crm-column:nth-child(2)>header {
+    border-top-color: #9a84c9;
+    background: #f0edf7
+}
+
+.crm-column:nth-child(3)>header {
+    border-top-color: #d4a34e;
+    background: #faf3e5
+}
+
+.crm-column:nth-child(4)>header {
+    border-top-color: #df835d;
+    background: #fbefea
+}
+
+.crm-column:nth-child(5)>header {
+    border-top-color: #48a67d;
+    background: #eaf5ef
+}
+
+.crm-column>header strong {
+    color: #2e4651;
+    font-size: 12px
+}
+
+.crm-column>header>span {
+    min-width: 21px;
+    height: 21px;
+    color: #435c67;
+    background: #fff;
+    font-size: 10px;
+    font-weight: 700
+}
+
+.crm-column-total {
+    padding: 8px 10px 9px;
+    border: 1px solid #d5e1e6;
+    border-top: 0;
+    color: #536d78;
+    background: #f7fafb;
+    font-size: 11px
+}
+
+.crm-deal-list {
+    padding-top: 8px
+}
+
+.app-shell[data-theme="dark"] .crm-column>header {
+    border-color: #344951;
+    background: #1b3039
+}
+
+.app-shell[data-theme="dark"] .crm-column:nth-child(2)>header {
+    background: #28263a
+}
+
+.app-shell[data-theme="dark"] .crm-column:nth-child(3)>header {
+    background: #342f24
+}
+
+.app-shell[data-theme="dark"] .crm-column:nth-child(4)>header {
+    background: #382923
+}
+
+.app-shell[data-theme="dark"] .crm-column:nth-child(5)>header {
+    background: #1d342b
+}
+
+.app-shell[data-theme="dark"] .crm-column>header strong {
+    color: #e0edf1
+}
+
+.app-shell[data-theme="dark"] .crm-column>header>span {
+    color: #dce8ec;
+    background: #30434b
+}
+
+.app-shell[data-theme="dark"] .crm-column-total {
+    border-color: #344951;
+    color: #b4c7ce;
+    background: #172831
+}
+
+.crm-sidebar-summary {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 12px 2px 2px;
+    border-top: 1px solid #ffffff24;
+    color: #d7e6ea
+}
+
+.crm-sidebar-avatar {
+    width: 31px;
+    height: 31px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    color: #0b4154;
+    background: #d8edf7;
+    font-size: 10px;
+    font-weight: 700
+}
+
+.crm-sidebar-summary>span:last-child {
+    display: grid;
+    gap: 3px
+}
+
+.crm-sidebar-summary strong {
+    font-size: 11px
+}
+
+.crm-sidebar-summary small {
+    color: #90adb8;
+    font-size: 9px
+}
+
+.sidebar .crm-sidebar-summary {
+    width: 100%;
+    justify-content: center;
+    padding: 12px 0 0
+}
+
+.sidebar .crm-sidebar-summary>span:last-child {
+    display: none
+}
+
+.crm-spark {
+    display: none !important
+}
+
+.crm-search kbd {
+    font-size: 0
+}
+
+.crm-search kbd:after {
+    content: 'Ctrl K';
+    font-size: 9px
+}
+
+.topbar.app-header {
+    z-index: 50
+}
+
+.platform-switcher {
+    position: relative;
+    display: flex;
+    align-items: center;
+    margin-left: 2px
+}
+
+.platform-switcher-trigger {
+    min-height: 42px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 12px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    color: #eef7fa;
+    background: transparent;
+    font-size: 18px;
+    font-weight: 600;
+    cursor: pointer
+}
+
+.platform-switcher-trigger:hover,
+.platform-switcher-trigger[aria-expanded="true"] {
+    border-color: #ffffff24;
+    background: #ffffff0d
+}
+
+.platform-switcher-trigger svg {
+    color: #a9c5cf;
+    transition: transform .16s ease
+}
+
+.platform-switcher-trigger[aria-expanded="true"] svg {
+    transform: rotate(180deg)
+}
+
+.platform-switcher-menu {
+    position: absolute;
+    z-index: 60;
+    top: calc(100% + 7px);
+    left: 0;
+    width: 250px;
+    padding: 6px;
+    border: 1px solid #dce5e8;
+    border-radius: 10px;
+    background: #fff;
+    box-shadow: 0 12px 32px #08243238;
+    animation: platform-menu-in .14s ease-out both
+}
+
+.platform-switcher-menu button {
+    width: 100%;
+    min-height: 54px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 8px;
+    border: 0;
+    border-radius: 7px;
+    color: #3b5059;
+    background: transparent;
+    text-align: left;
+    cursor: pointer
+}
+
+.platform-switcher-menu button:hover,
+.platform-switcher-menu button.selected {
+    background: #f0f6f8
+}
+
+.platform-option-icon {
+    width: 34px;
+    height: 34px;
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    border-radius: 8px;
+    color: #287f9e;
+    background: #e7f2f6
+}
+
+.platform-option-copy {
+    display: grid;
+    flex: 1;
+    gap: 3px
+}
+
+.platform-option-copy strong {
+    font-size: 16px;
+    font-weight: 600
+}
+
+.platform-option-copy small {
+    color: #86959b;
+    font-size: 13px
+}
+
+.platform-option-check {
+    color: #2184a4
+}
+
+@keyframes platform-menu-in {
+    from {
+        opacity: 0;
+        transform: translateY(-4px)
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0)
+    }
+}
+
+.app-shell[data-theme="dark"] .platform-switcher-menu {
+    border-color: #2b404a;
+    background: #142630
+}
+
+.app-shell[data-theme="dark"] .platform-switcher-menu button {
+    color: #dce8ec
+}
+
+.app-shell[data-theme="dark"] .platform-switcher-menu button:hover,
+.app-shell[data-theme="dark"] .platform-switcher-menu button.selected {
+    background: #1c3540
+}
+
+.app-shell[data-theme="dark"] .platform-option-copy small {
+    color: #9aadb5
+}
+
+@media(max-width:700px) {
+    .platform-switcher-trigger {
+        min-height: 38px;
+        padding: 0 9px;
+        font-size: 16px
+    }
+
+    .platform-switcher-menu {
+        width: 230px
+    }
+}
