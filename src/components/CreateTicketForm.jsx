@@ -3,12 +3,12 @@ import Icon from './Icon.jsx'
 
 const priorities = ['Urgente', 'Alta', 'Média', 'Baixa']
 
-export default function CreateTicketForm({ initialSubject, initialCustomer, initialEmail, initialDescription, onCancel, onSubmit }) {
+export default function CreateTicketForm({ initialSubject, initialCustomer, initialPhone, initialDescription, onCancel, onSubmit }) {
   const [form, setForm] = useState({
-    subject: initialSubject,
-    customer: initialCustomer,
-    email: initialEmail,
-    description: initialDescription,
+    subject: initialSubject || '',
+    customer: initialCustomer || '',
+    phone: initialPhone || '',
+    description: initialDescription || '',
     priority: 'Média',
   })
 
@@ -18,7 +18,7 @@ export default function CreateTicketForm({ initialSubject, initialCustomer, init
     const customer = form.customer.trim()
     const description = form.description.trim()
     if (!subject || !customer || !description) return
-    onSubmit({ ...form, subject, customer, email: form.email.trim(), description, channel: 'WhatsApp' })
+    onSubmit({ ...form, subject, customer, phone: form.phone.trim(), description, channel: 'WhatsApp' })
   }
 
   return (
@@ -33,7 +33,7 @@ export default function CreateTicketForm({ initialSubject, initialCustomer, init
           <label>Cliente<input required value={form.customer} onChange={(event) => setForm({ ...form, customer: event.target.value })} /></label>
           <label>Prioridade<select value={form.priority} onChange={(event) => setForm({ ...form, priority: event.target.value })}>{priorities.map((priority) => <option key={priority}>{priority}</option>)}</select></label>
         </div>
-        <label>E-mail<input type="email" placeholder="cliente@email.com" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></label>
+        <label>Número de telefone<input type="tel" inputMode="tel" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} /></label>
         <label>Descrição<textarea required rows="5" placeholder="Descreva a solicitação do cliente." value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
         <footer><button type="button" onClick={onCancel}>Cancelar</button><button type="submit"><Icon name="ticket" size={15} /> Criar ticket e avisar cliente</button></footer>
       </form>

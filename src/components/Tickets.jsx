@@ -28,7 +28,7 @@ export default function Tickets({ tickets, onTicketsChange }) {
   const selectedTicket = tickets.find((ticket) => ticket.id === selectedId)
   const visibleTickets = useMemo(() => tickets.filter((ticket) => {
     const matchesTab = activeTab === 'Todos' || ticket.status === activeTab
-    const matchesSearch = `${ticket.id} ${ticket.subject} ${ticket.customer} ${ticket.assignee}`.toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR'))
+    const matchesSearch = `${ticket.id} ${ticket.subject} ${ticket.customer} ${ticket.phone || ticket.email || ''} ${ticket.assignee}`.toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR'))
     const matchesPriority = priorityFilter === 'Todas as prioridades' || ticket.priority === priorityFilter
     const matchesAssignee = !myTicketsOnly || ticket.assignee === 'João Vitor'
     return matchesTab && matchesSearch && matchesPriority && matchesAssignee
@@ -159,7 +159,7 @@ export default function Tickets({ tickets, onTicketsChange }) {
               <div className="tickets-list-head"><span>TICKET</span><span>CLIENTE</span><span>PRIORIDADE</span><span>STATUS</span><span>RESPONSÁVEL</span><span>ATUALIZADO</span></div>
               {visibleTickets.map((ticket) => <button className="tickets-row" key={ticket.id} onClick={() => setSelectedId(ticket.id)} aria-label={`Abrir ${ticket.id}: ${ticket.subject}`}>
                 <span className="tickets-subject"><span className="tickets-id">{ticket.id}</span><strong>{ticket.subject}</strong><small>{ticket.category} <i /> {ticket.channel}</small></span>
-                <span className="tickets-person"><Avatar initials={ticket.initials} color={ticket.color} size="small" /><span><strong>{ticket.customer}</strong><small>{ticket.email || 'Cliente'}</small></span></span>
+                <span className="tickets-person"><Avatar initials={ticket.initials} color={ticket.color} size="small" /><span><strong>{ticket.customer}</strong><small>{ticket.phone || ticket.email || 'Cliente'}</small></span></span>
                 <span><i className={`tickets-priority-dot priority-${ticket.priority.toLowerCase()}`} /><span className={`tickets-priority priority-${ticket.priority.toLowerCase()}`}>{ticket.priority}</span></span>
                 <span><span className={`tickets-status status-${ticket.status === 'Aguardando cliente' ? 'waiting' : ticket.status.toLowerCase().replace(' ', '-')}`}>{ticket.status}</span></span>
                 <span className="tickets-assignee"><Avatar initials={ticket.assigneeInitials} color="lilac" size="small" />{ticket.assignee}</span>
@@ -200,7 +200,7 @@ export default function Tickets({ tickets, onTicketsChange }) {
           <div className="tickets-detail-scroll">
             <h2 id="ticket-detail-title">{selectedTicket.subject}</h2>
             <p className="tickets-detail-category">{selectedTicket.category} <i /> Criado pelo canal {selectedTicket.channel}</p>
-            <section className="tickets-detail-customer"><Avatar initials={selectedTicket.initials} color={selectedTicket.color} /><span><strong>{selectedTicket.customer}</strong><small>{selectedTicket.email || 'Cliente'}</small></span><button aria-label={`Ver detalhes de ${selectedTicket.customer}`}><Icon name="more" size={18} /></button></section>
+            <section className="tickets-detail-customer"><Avatar initials={selectedTicket.initials} color={selectedTicket.color} /><span><strong>{selectedTicket.customer}</strong><small>{selectedTicket.phone || selectedTicket.email || 'Cliente'}</small></span><button aria-label={`Ver detalhes de ${selectedTicket.customer}`}><Icon name="more" size={18} /></button></section>
             <div className="tickets-detail-fields">
               <label>Status<select value={selectedTicket.status} onChange={(event) => updateTicket(selectedTicket.id, { status: event.target.value })}>{statuses.map((status) => <option key={status}>{status}</option>)}</select></label>
               <label>Prioridade<select value={selectedTicket.priority} onChange={(event) => updateTicket(selectedTicket.id, { priority: event.target.value })}>{priorities.map((priority) => <option key={priority}>{priority}</option>)}</select></label>

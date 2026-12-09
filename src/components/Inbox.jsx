@@ -94,7 +94,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const [showDetails, setShowDetails] = useState(true)
   const [contactEdits, setContactEdits] = useState({})
   const [editingContactDetails, setEditingContactDetails] = useState(false)
-  const [contactForm, setContactForm] = useState({ name: '', email: '', company: '' })
+  const [contactForm, setContactForm] = useState({ name: '', email: '' })
   const [appointmentOpen, setAppointmentOpen] = useState(false)
   const [ticketOpen, setTicketOpen] = useState(false)
   const [dealOpen, setDealOpen] = useState(false)
@@ -243,7 +243,9 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     company: '',
     ...(contactEdits[`phone:${normalizePhone(selected.phone)}`] || {}),
   } : null)
-  const contactCompany = companies.find((company) => String(company.id) === String(contact?.companyId))?.name || contact?.company || ''
+  const contactCompany = contact?.companyId == null
+    ? ''
+    : companies.find((company) => String(company.id) === String(contact.companyId))?.name || ''
   const selectedPhone = normalizePhone(selected?.phone || contact?.phone)
   const selectedChatPhone = selected?.phone
   const selectedContactName = selected?.name || ''
@@ -253,7 +255,6 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     setContactForm({
       name: contact.name || selected?.name || '',
       email: contact.email || '',
-      company: contactCompany,
     })
     setEditingContactDetails(true)
   }
@@ -264,13 +265,10 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     const name = contactForm.name.trim()
     if (!name) return
     const initials = name.split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase()
-    const company = contactForm.company.trim()
     const updatedContact = {
       ...contact,
       name,
       email: contactForm.email.trim(),
-      company,
-      companyId: company === contactCompany ? contact.companyId || null : null,
       initials,
     }
     const editKey = contact.id == null ? `phone:${normalizePhone(contact.phone)}` : `id:${contact.id}`
@@ -340,7 +338,6 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     && (customerWindowOpen || selected?.status === 'Em atendimento')
   const isConversationStarted = selected?.status === 'Em atendimento'
   const canTransfer = selected?.status !== 'Resolvido'
-  const latestCustomerMessage = customerMessages.slice().reverse().find((item) => typeof item.text === 'string' && item.text.trim())
   function createTicketForSelectedChat() {
     setTicketOpen(true)
   }
@@ -1108,8 +1105,8 @@ export default function Inbox({ conversations, contacts, companies = [], departm
                 <span className={`status-pill ${statusClass[selected.status]}`}>{selected.status}</span>
                 <button className="icon-button" title="Histórico de conversa" aria-label="Histórico de conversa" onClick={() => setHistoryOpen(true)}><Icon name="clock" size={18} /></button>
                 <button className="icon-button" title="Transferir atendimento" aria-label="Transferir atendimento" onClick={() => setTransferOpen(true)} disabled={!canTransfer}><Icon name="transfer" size={18} /></button>
-                <button className="icon-button" title="Criar ticket para este cliente" aria-label={`Criar ticket para ${selected.name}`} onClick={createTicketForSelectedChat}><Icon name="ticket" size={18} /></button>
-                <button className="icon-button" title="Criar negociação no CRM" aria-label={`Criar negociação para ${selected.name}`} onClick={createDealForSelectedChat}><Icon name="layers" size={18} /></button>
+                <button className="icon-button" title="Criar ticket para este cliente" aria-label={`Criar ticket para ${selected.name}`} onClick={createTicketForSelectedChat} disabled={!isConversationStarted}><Icon name="ticket" size={18} /></button>
+                <button className="icon-button" title="Criar negociação no CRM" aria-label={`Criar negociação para ${selected.name}`} onClick={createDealForSelectedChat} disabled={!isConversationStarted}><Icon name="layers" size={18} /></button>
                 <button className="icon-button" title="Agendar próximo contato na rotina" aria-label="Agendar próximo contato na rotina" onClick={() => setNextContactOpen(true)} disabled={!isConversationStarted}><Icon name="clock" size={18} /></button>
                 <button className="icon-button" title="Agendar serviço para este contato" aria-label="Agendar serviço para este contato" onClick={() => { setShowDetails(false); setAppointmentOpen(true) }} disabled={!isConversationStarted}><Icon name="calendar" size={18} /></button>
                 <button className="icon-button" title="Ver dados do contato" onClick={() => setShowDetails((value) => !value)}><Icon name="users" size={18} /></button>
@@ -1329,12 +1326,12 @@ export default function Inbox({ conversations, contacts, companies = [], departm
                 <label className="form-field"><span>Nome</span><input required autoFocus value={contactForm.name} onChange={(event) => setContactForm({ ...contactForm, name: event.target.value })} /></label>
                 <label className="form-field"><span>Telefone / WhatsApp</span><input value={contact?.phone || ''} readOnly /></label>
                 <label className="form-field"><span>E-mail</span><input type="email" value={contactForm.email} onChange={(event) => setContactForm({ ...contactForm, email: event.target.value })} /></label>
-                <label className="form-field"><span>Empresa</span><input value={contactForm.company} onChange={(event) => setContactForm({ ...contactForm, company: event.target.value })} /></label>
+                <label className="form-field"><span>Empresa</span><input value={contactCompany} readOnly /></label>
                 <div className="contact-edit-actions"><button type="button" className="secondary-button" onClick={() => setEditingContactDetails(false)}>Cancelar</button><button type="submit" className="primary-button">Salvar</button></div>
               </form> : <>
                 <div className="detail-field"><span>Telefone</span><strong>{contact?.phone || '—'}</strong></div>
                 <div className="detail-field"><span>E-mail</span><strong>{contact?.email || 'Não informado'}</strong></div>
-                <div className="detail-field"><span>Empresa</span><strong>{contactCompany ? <span className="company-label">{contactCompany}</span> : 'Não associada'}</strong></div>
+                <div className="detail-field"><span>Empresa</span><strong>{contactCompany && <span className="company-label">{contactCompany}</span>}</strong></div>
               </>}
             </div>
             <button className="view-contact" onClick={() => onNavigate('contacts')}>Ver perfil completo <Icon name="chevron" size={15} /></button>
@@ -1360,17 +1357,17 @@ export default function Inbox({ conversations, contacts, companies = [], departm
         onSubmit={confirmChatAppointment}
       />}
       {ticketOpen && selected && <CreateTicketForm
-        initialSubject={`Atendimento de ${selected.name}`}
+        initialSubject=""
         initialCustomer={selected.name}
-        initialEmail={contact?.email || ''}
-        initialDescription={latestCustomerMessage?.text || selected.preview || ''}
+        initialPhone={contact?.phone || selected.phone || ''}
+        initialDescription=""
         onCancel={() => setTicketOpen(false)}
         onSubmit={submitChatTicket}
       />}
       {dealOpen && selected && <CreateDealForm
-        initialName={`Atendimento de ${selected.name}`}
-        initialCompany={contactCompany || selected.name}
-        initialNeed={latestCustomerMessage?.text || selected.preview || 'Oportunidade identificada no atendimento.'}
+        initialCompany={contact?.name || selected.name}
+        initialPhone={contact?.phone || selected.phone || ''}
+        initialNeed=""
         onCancel={() => setDealOpen(false)}
         onSubmit={submitChatDeal}
       />}
