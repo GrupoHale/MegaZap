@@ -326,7 +326,10 @@ async function respondWithAi(phone, incomingMessageId) {
 
   const message = addMessage(phone, 'agent', answer)
   message.source = 'ai'
-  if (reply.handoff) conversation.aiHandoff = true
+  conversation.aiHandoff = reply.handoff
+  conversation.queue = reply.handoff
+    ? conversation.departmentName || 'Suporte'
+    : 'Chatbot'
   publishInboxUpdate()
 }
 
@@ -617,12 +620,25 @@ async function handleWebhook(request, response) {
   const conversation = getOrCreateConversation(incoming.phone, incoming.name, 'customer')
   const media = await downloadIncomingMedia(incoming)
   const incomingMessage = addMessage(incoming.phone, 'customer', incoming.text, incoming.providerId, media)
+  const shouldRouteToAi = conversation.status === 'Aguardando'
+    && !incoming.media && !conversation.aiHandoff && isAiAutoReplyEnabled(process.env)
+  if (shouldRouteToAi) {
+    conversation.queue = 'Chatbot'
+    publishInboxUpdate()
+  }
   try {
-    if (conversation.status === 'Aguardando' && !incoming.media && isAiAutoReplyEnabled(process.env)) {
+    if (shouldRouteToAi) {
       await respondWithAi(incoming.phone, incomingMessage.id)
     }
   } catch (error) {
     console.error('Falha no atendimento por IA:', error.message)
+    const conversationKey = Array.from(conversations.keys()).find((key) => samePhone(key, incoming.phone)) || incoming.phone
+    const history = messagesByPhone.get(conversationKey) || []
+    if (conversation.status === 'Aguardando' && history.at(-1)?.id === incomingMessage.id) {
+      conversation.aiHandoff = true
+      conversation.queue = conversation.departmentName || 'Suporte'
+      publishInboxUpdate()
+    }
   }
   if (deduplicationKey) processedWebhookIds.add(deduplicationKey)
   publishInboxUpdate()
@@ -757,6 +773,8 @@ async function handleOutgoingTemplate(request, response) {
   const previousStatus = previousConversation?.status
   const conversation = getOrCreateConversation(destination, name, 'agent')
   conversation.status = 'Em atendimento'
+  if (conversation.queue === 'Chatbot') conversation.queue = conversation.departmentName || 'Suporte'
+  conversation.aiHandoff = false
   const operatorName = typeof payload.operatorName === 'string' && payload.operatorName.trim()
     ? payload.operatorName.trim().slice(0, 100)
     : conversation.assignedOperator || 'Ana Carolina'
@@ -786,6 +804,10 @@ async function handleConversationStatus(request, response) {
   const previousOperator = previousConversation?.assignedOperator
   const conversation = getOrCreateConversation(phone, payload.name, 'agent')
   conversation.status = status
+  if (status === 'Em atendimento') {
+    if (conversation.queue === 'Chatbot') conversation.queue = conversation.departmentName || 'Suporte'
+    conversation.aiHandoff = false
+  }
   conversation.assignedOperator = status === 'Em atendimento'
     ? (typeof payload.assignedOperator === 'string' && payload.assignedOperator.trim()
       ? payload.assignedOperator.trim()

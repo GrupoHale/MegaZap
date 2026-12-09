@@ -72,14 +72,33 @@ async function respondWithAi(env, phone, incomingMessageId) {
 
   const message = addMessage(currentState, phone, 'agent', answer)
   message.source = 'ai'
-  if (reply.handoff) currentConversation.aiHandoff = true
+  currentConversation.aiHandoff = reply.handoff
+  currentConversation.queue = reply.handoff
+    ? currentConversation.departmentName || 'Suporte'
+    : 'Chatbot'
   await saveState(env, currentState)
   await notifyInboxSubscribers(env)
   console.info('AI reply saved to inbox')
 }
 
-function logAiFailure(error) {
+async function handleAiFailure(env, phone, incomingMessageId, error) {
   console.error('Falha no atendimento por IA:', error.message)
+  try {
+    const state = await getState(env)
+    const normalizedPhone = normalizePhone(phone)
+    const conversation = state.conversations.find((item) => normalizePhone(item.phone) === normalizedPhone)
+    const history = state.messagesByPhone[normalizedPhone] || []
+    if (conversation?.status !== 'Aguardando' || conversation.aiHandoff
+      || history[history.length - 1]?.id !== incomingMessageId) return
+
+    conversation.aiHandoff = true
+    conversation.queue = conversation.departmentName || 'Suporte'
+    await saveState(env, state)
+    await notifyInboxSubscribers(env)
+    console.info('AI failure routed conversation to waiting queue')
+  } catch (recoveryError) {
+    console.error('Falha ao encaminhar conversa para a fila de espera:', recoveryError.message)
+  }
 }
 
 export async function onRequestPost(context) {
@@ -102,10 +121,13 @@ export async function onRequestPost(context) {
       ? await storeIncomingMedia(env, incoming, new URL(request.url).origin)
       : null
     const incomingMessage = addMessage(state, incoming.phone, 'customer', incoming.text, incoming.providerId, media)
+    const autoReplyEnabled = isAiAutoReplyEnabled(env)
+    const shouldRouteToAi = autoReplyEnabled && !incoming.media
+      && conversation.status === 'Aguardando' && !conversation.aiHandoff
+    if (shouldRouteToAi) conversation.queue = 'Chatbot'
     if (key) state.processedWebhookIds.push(key)
     await saveState(env, state)
     await notifyInboxSubscribers(env)
-    const autoReplyEnabled = isAiAutoReplyEnabled(env)
     console.info('Gupshup inbound stored', {
       status: conversation.status,
       mode: getGupshupMode(env),
@@ -118,10 +140,12 @@ export async function onRequestPost(context) {
       console.info('AI auto-reply skipped', { reason: 'media-not-supported' })
     } else if (conversation.status !== 'Aguardando') {
       console.info('AI auto-reply skipped', { reason: 'operator-started', status: conversation.status })
+    } else if (conversation.aiHandoff) {
+      console.info('AI auto-reply skipped', { reason: 'handoff-to-operator' })
     } else {
       console.info('AI auto-reply scheduled')
       const replyTask = respondWithAi(env, incoming.phone, incomingMessage.id)
-        .catch(logAiFailure)
+        .catch((error) => handleAiFailure(env, incoming.phone, incomingMessage.id, error))
       if (typeof context.waitUntil === 'function') context.waitUntil(replyTask)
       else await replyTask
     }

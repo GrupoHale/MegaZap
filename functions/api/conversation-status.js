@@ -19,6 +19,10 @@ export async function onRequestPost({ request, env }) {
     const previousOperator = previousConversation?.assignedOperator
     const conversation = getOrCreateConversation(state, phone, payload.name, 'agent')
     conversation.status = status
+    if (status === 'Em atendimento') {
+      if (conversation.queue === 'Chatbot') conversation.queue = conversation.departmentName || 'Suporte'
+      conversation.aiHandoff = false
+    }
     conversation.assignedOperator = status === 'Em atendimento'
       ? (typeof payload.assignedOperator === 'string' && payload.assignedOperator.trim()
         ? payload.assignedOperator.trim()

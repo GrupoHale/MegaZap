@@ -135,18 +135,22 @@ test('auto-replies while a conversation is waiting, including existing contacts'
   const originalFetch = globalThis.fetch
   const waitingPhone = '5585999990000'
   const activePhone = '5585999991111'
+  const handoffPhone = '5585999992222'
   let storedState = {
     contacts: [
       { id: 'waiting-contact', phone: `+${waitingPhone}` },
       { id: 'active-contact', phone: `+${activePhone}` },
+      { id: 'handoff-contact', phone: `+${handoffPhone}` },
     ],
     conversations: [
       { id: 'waiting-conversation', phone: `+${waitingPhone}`, status: 'Aguardando', aiHandoff: false },
       { id: 'active-conversation', phone: `+${activePhone}`, status: 'Em atendimento', aiHandoff: false },
+      { id: 'handoff-conversation', phone: `+${handoffPhone}`, status: 'Aguardando', aiHandoff: false },
     ],
     messagesByPhone: {
       [waitingPhone]: [{ id: 'old-human-reply', from: 'agent', text: 'Atendimento anterior.' }],
       [activePhone]: [],
+      [handoffPhone]: [],
     },
     processedWebhookIds: [],
   }
@@ -154,7 +158,6 @@ test('auto-replies while a conversation is waiting, including existing contacts'
     GROQ_API_KEY: 'test-key',
     GROQ_MODEL: 'openai/gpt-oss-120b',
     AI_AUTO_REPLY_ENABLED: 'true',
-    AI_OPEN_KNOWLEDGE_TEST_MODE: 'true',
     AI_KNOWLEDGE_BASE: 'A empresa atende de segunda a sexta.',
     GUPSHUP_MODE: 'simulation',
     MEGAZAP_STORE: {
@@ -163,10 +166,11 @@ test('auto-replies while a conversation is waiting, including existing contacts'
     },
   }
   let groqRequests = 0
+  let nextReplyHandsOff = false
   globalThis.fetch = async () => {
     groqRequests += 1
     return new Response(JSON.stringify({
-      choices: [{ message: { content: JSON.stringify({ answer: 'Atendemos de segunda a sexta.', handoff: true }) } }],
+      choices: [{ message: { content: JSON.stringify({ answer: 'Atendemos de segunda a sexta.', handoff: nextReplyHandsOff }) } }],
     }), { status: 200 })
   }
 
@@ -194,10 +198,21 @@ test('auto-replies while a conversation is waiting, including existing contacts'
     const messages = storedState.messagesByPhone[waitingPhone]
     assert.equal(messages.at(-1).source, 'ai')
     assert.equal(messages.at(-1).text, 'Atendemos de segunda a sexta.')
+    assert.equal(storedState.conversations[0].queue, 'Chatbot')
+    assert.equal(storedState.conversations[0].aiHandoff, false)
 
     const activeResponse = await receiveMessage(activePhone, 'active-message')
     assert.equal(activeResponse.status, 200)
     assert.equal(groqRequests, 1)
+
+    nextReplyHandsOff = true
+    const handoffResponse = await receiveMessage(handoffPhone, 'handoff-message')
+    assert.equal(handoffResponse.status, 200)
+    assert.equal(groqRequests, 2)
+    const handoffConversation = storedState.conversations.find((item) => item.phone === `+${handoffPhone}`)
+    assert.equal(handoffConversation.queue, 'Suporte')
+    assert.equal(handoffConversation.aiHandoff, true)
+    assert.equal(storedState.messagesByPhone[handoffPhone].at(-1).text, 'Vou encaminhar sua dúvida para um atendente da equipe, tudo bem?')
   } finally {
     globalThis.fetch = originalFetch
   }
@@ -250,7 +265,7 @@ test('resumes AI replies when a resolved conversation receives a new customer me
     assert.equal(startResponse.status, 200)
     const endResponse = await setConversationStatus('Resolvido')
     assert.equal(endResponse.status, 200)
-    assert.equal(storedState.conversations[0].aiHandoff, true)
+    assert.equal(storedState.conversations[0].aiHandoff, false)
 
     const tasks = []
     const request = new Request('https://example.test/webhooks/gupshup', {
@@ -269,10 +284,47 @@ test('resumes AI replies when a resolved conversation receives a new customer me
     assert.equal(groqRequests, 1)
     assert.equal(storedState.conversations[0].status, 'Aguardando')
     assert.equal(storedState.conversations[0].aiHandoff, false)
+    assert.equal(storedState.conversations[0].queue, 'Chatbot')
     assert.equal(storedState.messagesByPhone[phone].at(-1).text, 'Olá novamente!')
   } finally {
     globalThis.fetch = originalFetch
   }
+})
+
+test('returns a chatbot conversation to the waiting queue when AI generation fails', async () => {
+  const phone = '5585999994444'
+  let storedState = {
+    contacts: [{ id: 'contact', phone: `+${phone}` }],
+    conversations: [{ id: 'conversation', phone: `+${phone}`, status: 'Aguardando' }],
+    messagesByPhone: { [phone]: [] },
+    processedWebhookIds: [],
+  }
+  const env = {
+    AI_AUTO_REPLY_ENABLED: 'true',
+    AI_KNOWLEDGE_BASE: 'Atendimento comercial.',
+    GUPSHUP_MODE: 'simulation',
+    MEGAZAP_STORE: {
+      get: async () => structuredClone(storedState),
+      put: async (_key, value) => { storedState = JSON.parse(value) },
+    },
+  }
+  const tasks = []
+  const request = new Request('https://example.test/webhooks/gupshup', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      type: 'message',
+      id: 'ai-failure-message',
+      payload: { source: phone, text: 'Olá' },
+    }),
+  })
+
+  const response = await onRequestPost({ request, env, waitUntil: (task) => tasks.push(task) })
+  await Promise.all(tasks)
+
+  assert.equal(response.status, 200)
+  assert.equal(storedState.conversations[0].queue, 'Suporte')
+  assert.equal(storedState.conversations[0].aiHandoff, true)
 })
 
 test('does not send an AI reply if an operator starts while Groq is generating', async () => {
@@ -332,6 +384,8 @@ test('does not send an AI reply if an operator starts while Groq is generating',
     await Promise.all(tasks)
 
     assert.equal(storedState.conversations[0].status, 'Em atendimento')
+    assert.equal(storedState.conversations[0].queue, 'Suporte')
+    assert.equal(storedState.conversations[0].aiHandoff, false)
     assert.equal(storedState.messagesByPhone[phone].some((message) => message.source === 'ai'), false)
   } finally {
     globalThis.fetch = originalFetch

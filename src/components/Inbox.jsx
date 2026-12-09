@@ -12,6 +12,7 @@ import { fetchTestInbox, sendMediaMessage, sendTestMessage, updateConversationSt
 import { defaultServices, defaultTechnicians, readAgendaData, saveAgendaData } from '../services/agendaStore.js'
 import { normalizePhone as normalizeValidPhone, samePhone } from '../utils/phone.js'
 import { createRecordedAudioFile, MAX_AUDIO_RECORDING_SECONDS } from '../utils/audioRecording.js'
+import { isChatbotConversation, isWaitingConversation } from '../utils/conversationQueue.js'
 import {
   getConversationOperatorName, getMessageDateInfo, getMessageOperatorName, getMessagesForPhone, getMessageTimestamp,
   isHumanAgentMessage,
@@ -22,8 +23,9 @@ const statusClass = { Aguardando: 'waiting', 'Em atendimento': 'in-progress', Re
 const LEAD_TEMPERATURE_STORAGE_KEY = 'megazap-lead-temperatures'
 const leadTemperatureLabels = { cold: 'Frio', warm: 'Morno', hot: 'Quente' }
 const conversationFilters = [
-  { label: 'Em andamento', status: 'Em atendimento' },
-  { label: 'Fila de espera', status: 'Aguardando' },
+  { label: 'Em andamento', matches: (conversation) => conversation.status === 'Em atendimento' },
+  { label: 'Fila de espera', matches: isWaitingConversation },
+  { label: 'Chatbot', matches: isChatbotConversation },
 ]
 const operatorDisplayName = 'João Vitor'
 const composerEmojis = ['😀', '😂', '😊', '😍', '🥰', '😉', '🙌', '👏', '👍', '🙏', '❤️', '🎉', '🤔', '😅', '😢', '🔥', '✅', '✨']
@@ -120,7 +122,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const audioPreviewUrlRef = useRef('')
   const audioDestinationRef = useRef('')
   const seenIncomingMessagesRef = useRef(null)
-  const previousConversationStatusesRef = useRef(null)
+  const previousConversationStatesRef = useRef(null)
   const leadTemperatureCacheRef = useRef(leadTemperatureCache)
 
   useEffect(() => {
@@ -284,7 +286,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const filtered = useMemo(() => allConversations.filter((conversation) => {
     const matchesSearch = `${conversation.name} ${conversation.preview}`.toLowerCase().includes(search.toLowerCase())
     const activeFilter = conversationFilters.find((item) => item.label === filter)
-    return matchesSearch && conversation.status === activeFilter?.status
+    return matchesSearch && activeFilter?.matches(conversation)
   }), [allConversations, filter, search])
 
   function playTonePattern({ repetitions, interval, duration, volume: volumeLevel }) {
@@ -383,16 +385,17 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       try {
         const snapshot = await fetchTestInbox()
         if (active) {
-          const currentConversationStatuses = new Map((snapshot.conversations || []).map((conversation) => [
+          const currentConversationStates = new Map((snapshot.conversations || []).map((conversation) => [
             normalizePhone(conversation.phone) || String(conversation.id),
-            conversation.status,
+            conversation,
           ]))
-          const previousConversationStatuses = previousConversationStatusesRef.current
-          const hasNewWaitingConversation = previousConversationStatuses !== null
-            && (snapshot.conversations || []).some((conversation) => (
-              conversation.status === 'Aguardando'
-              && previousConversationStatuses.get(normalizePhone(conversation.phone) || String(conversation.id)) !== 'Aguardando'
-            ))
+          const previousConversationStates = previousConversationStatesRef.current
+          const hasNewWaitingConversation = previousConversationStates !== null
+            && (snapshot.conversations || []).some((conversation) => {
+              const key = normalizePhone(conversation.phone) || String(conversation.id)
+              return isWaitingConversation(conversation)
+                && !isWaitingConversation(previousConversationStates.get(key))
+            })
           const incomingMessages = Object.entries(snapshot.messagesByPhone || {}).flatMap(([phone, messages]) => (
             (Array.isArray(messages) ? messages : []).flatMap((item, index) => item.from === 'customer'
               ? [{
@@ -406,7 +409,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
             ? []
             : incomingMessages.filter(({ key }) => !seenMessages.has(key))
           const hasNewActiveMessage = newIncomingMessages.some(({ phone }) => (
-            currentConversationStatuses.get(phone) === 'Em atendimento'
+            currentConversationStates.get(phone)?.status === 'Em atendimento'
           ))
           if (hasNewWaitingConversation) playWaitingQueueAlert()
           else if (hasNewActiveMessage) playIncomingMessageTone()
@@ -417,7 +420,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
             nextSeenMessages.delete(nextSeenMessages.values().next().value)
           }
           seenIncomingMessagesRef.current = nextSeenMessages
-          previousConversationStatusesRef.current = currentConversationStatuses
+          previousConversationStatesRef.current = currentConversationStates
           setTestInbox(snapshot)
           setConnectionError('')
         }
@@ -489,7 +492,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
 
     setFilter(label)
     const nextConversation = allConversations.find((conversation) => (
-      conversation.status === nextFilter.status
+      nextFilter.matches(conversation)
       && `${conversation.name} ${conversation.preview}`.toLowerCase().includes(search.toLowerCase())
     ))
     if (nextConversation) setSelectedId(nextConversation.id)
@@ -895,9 +898,6 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     setSendError('')
     setSendFeedback('')
     try {
-      if (!previewOnly) {
-        await sendTestMessage({ destination: selectedPhone, name: selected.name, text: greeting })
-      }
       const snapshot = await updateConversationStatus({
         destination: selected.phone,
         status: 'Em atendimento',
@@ -919,10 +919,23 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       setStandaloneContact(null)
       setSelectedId(conversationId)
       setTestInbox(snapshot)
+      setFilter('Em andamento')
+      if (!previewOnly) {
+        try {
+          const greetingSnapshot = await sendTestMessage({
+            destination: selectedPhone,
+            name: selected.name,
+            text: greeting,
+          })
+          setTestInbox(greetingSnapshot)
+        } catch (error) {
+          setSendError(`Atendimento iniciado, mas a mensagem de saudação não foi enviada: ${error.message}`)
+          return
+        }
+      }
       setSendFeedback(previewOnly
         ? 'Atendimento iniciado.'
         : 'Atendimento iniciado e mensagem de apresentação enviada.')
-      setFilter('Em andamento')
     } catch (error) {
       setSendError(`Não foi possível iniciar o atendimento: ${error.message}`)
     } finally {
@@ -945,7 +958,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
           <label className="search-field"><Icon name="search" size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar conversa..." /></label>
           <div className="filter-row">
             {conversationFilters.map((option) => {
-              const count = allConversations.filter((conversation) => conversation.status === option.status).length
+              const count = allConversations.filter(option.matches).length
               return (
                 <button key={option.label} onClick={() => changeFilter(option.label)} className={filter === option.label ? 'selected' : ''}>
                   {option.label}<span className="filter-count">{count}</span>
