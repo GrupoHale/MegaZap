@@ -166,6 +166,17 @@ function App() {
     setModalOpen(true)
   }
 
+  function updateContactFromChat(updatedContact) {
+    setData((current) => ({
+      ...current,
+      contacts: current.contacts.map((contact) => (
+        String(contact.id) === String(updatedContact.id)
+          ? { ...contact, ...updatedContact, id: contact.id }
+          : contact
+      )),
+    }))
+  }
+
   function deleteContact() {
     if (!deletingContact) return
     setData((current) => ({
@@ -317,6 +328,7 @@ function App() {
               onStartConversation={startConversation}
               onCreateTicket={createTicketFromChat}
               onCreateDeal={createDealFromChat}
+              onContactUpdate={updateContactFromChat}
             />
           ) : (
             <ManagementPage

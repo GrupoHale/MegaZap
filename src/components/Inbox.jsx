@@ -75,7 +75,7 @@ function readLeadTemperatureCache() {
   }
 }
 
-export default function Inbox({ conversations, contacts, companies = [], departments, operators, currentOperator, quickReplies = [], templates = [], initialContact, onInitialContactHandled, onNavigate, onTransfer, onEndConversation, onStartConversation, onCreateTicket, onCreateDeal }) {
+export default function Inbox({ conversations, contacts, companies = [], departments, operators, currentOperator, quickReplies = [], templates = [], initialContact, onInitialContactHandled, onNavigate, onTransfer, onEndConversation, onStartConversation, onCreateTicket, onCreateDeal, onContactUpdate }) {
   const [selectedId, setSelectedId] = useState(() => (
     conversations.find((conversation) => conversation.status === 'Em atendimento')?.id
   ))
@@ -92,6 +92,9 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const [sendFeedback, setSendFeedback] = useState('')
   const [sending, setSending] = useState(false)
   const [showDetails, setShowDetails] = useState(true)
+  const [contactEdits, setContactEdits] = useState({})
+  const [editingContactDetails, setEditingContactDetails] = useState(false)
+  const [contactForm, setContactForm] = useState({ name: '', email: '', company: '' })
   const [appointmentOpen, setAppointmentOpen] = useState(false)
   const [ticketOpen, setTicketOpen] = useState(false)
   const [dealOpen, setDealOpen] = useState(false)
@@ -175,8 +178,11 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       if (index === -1) merged.unshift(testContact)
       else merged[index] = { ...merged[index], ...testContact, id: merged[index].id }
     }
-    return merged
-  }, [contacts, testInbox.contacts])
+    return merged.map((item) => ({
+      ...item,
+      ...(contactEdits[item.id == null ? `phone:${normalizePhone(item.phone)}` : `id:${item.id}`] || {}),
+    }))
+  }, [contacts, contactEdits, testInbox.contacts])
   const mergedConversations = useMemo(() => {
     const contactsByName = new Map(contacts.map((item) => [item.name, item]))
     const merged = []
@@ -226,13 +232,59 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     ? standaloneConversation
     : selectedConversation
     || standaloneConversation
-  const contact = allContacts.find((item) => (
+  const matchingContact = allContacts.find((item) => (
     samePhone(item.phone, selected?.phone)
   )) || allContacts.find((item) => item.name === selected?.name)
+  const contact = matchingContact || (selected ? {
+    id: null,
+    name: selected.name,
+    phone: selected.phone,
+    email: '',
+    company: '',
+    ...(contactEdits[`phone:${normalizePhone(selected.phone)}`] || {}),
+  } : null)
   const contactCompany = companies.find((company) => String(company.id) === String(contact?.companyId))?.name || contact?.company || ''
   const selectedPhone = normalizePhone(selected?.phone || contact?.phone)
   const selectedChatPhone = selected?.phone
   const selectedContactName = selected?.name || ''
+
+  function beginContactEdit() {
+    if (!contact) return
+    setContactForm({
+      name: contact.name || selected?.name || '',
+      email: contact.email || '',
+      company: contactCompany,
+    })
+    setEditingContactDetails(true)
+  }
+
+  function saveContactDetails(event) {
+    event.preventDefault()
+    if (!contact || !selected) return
+    const name = contactForm.name.trim()
+    if (!name) return
+    const initials = name.split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase()
+    const company = contactForm.company.trim()
+    const updatedContact = {
+      ...contact,
+      name,
+      email: contactForm.email.trim(),
+      company,
+      companyId: company === contactCompany ? contact.companyId || null : null,
+      initials,
+    }
+    const editKey = contact.id == null ? `phone:${normalizePhone(contact.phone)}` : `id:${contact.id}`
+    setContactEdits((current) => ({ ...current, [editKey]: updatedContact }))
+    if (contact.id != null) onContactUpdate?.(updatedContact)
+    setConversationOverrides((current) => ({
+      ...current,
+      [selected.id]: { ...current[selected.id], name, initials },
+    }))
+    setStandaloneContact((current) => (
+      current && samePhone(current.phone, contact.phone) ? { ...current, ...updatedContact } : current
+    ))
+    setEditingContactDetails(false)
+  }
   const chatMessages = useMemo(() => (
     selectedChatPhone ? getMessagesForPhone(testInbox.messagesByPhone, selectedChatPhone) : []
   ), [selectedChatPhone, testInbox.messagesByPhone])
@@ -1272,10 +1324,18 @@ export default function Inbox({ conversations, contacts, companies = [], departm
               {contactCompany && <span className="contact-tag company-label">{contactCompany}</span>}
             </div>
             <div className="detail-section">
-              <div className="detail-title">INFORMAÇÕES <button aria-label="Editar informações">✎</button></div>
-              <div className="detail-field"><span>Telefone</span><strong>{contact?.phone || '—'}</strong></div>
-              <div className="detail-field"><span>E-mail</span><strong>{contact?.email || 'Não informado'}</strong></div>
-              <div className="detail-field"><span>Empresa</span><strong>{contactCompany ? <span className="company-label">{contactCompany}</span> : 'Não associada'}</strong></div>
+              <div className="detail-title">INFORMAÇÕES {!editingContactDetails && <button type="button" aria-label="Editar informações do contato" title="Editar informações" onClick={beginContactEdit}>✎</button>}</div>
+              {editingContactDetails ? <form className="contact-edit-form" onSubmit={saveContactDetails}>
+                <label className="form-field"><span>Nome</span><input required autoFocus value={contactForm.name} onChange={(event) => setContactForm({ ...contactForm, name: event.target.value })} /></label>
+                <label className="form-field"><span>Telefone / WhatsApp</span><input value={contact?.phone || ''} readOnly /></label>
+                <label className="form-field"><span>E-mail</span><input type="email" value={contactForm.email} onChange={(event) => setContactForm({ ...contactForm, email: event.target.value })} /></label>
+                <label className="form-field"><span>Empresa</span><input value={contactForm.company} onChange={(event) => setContactForm({ ...contactForm, company: event.target.value })} /></label>
+                <div className="contact-edit-actions"><button type="button" className="secondary-button" onClick={() => setEditingContactDetails(false)}>Cancelar</button><button type="submit" className="primary-button">Salvar</button></div>
+              </form> : <>
+                <div className="detail-field"><span>Telefone</span><strong>{contact?.phone || '—'}</strong></div>
+                <div className="detail-field"><span>E-mail</span><strong>{contact?.email || 'Não informado'}</strong></div>
+                <div className="detail-field"><span>Empresa</span><strong>{contactCompany ? <span className="company-label">{contactCompany}</span> : 'Não associada'}</strong></div>
+              </>}
             </div>
             <button className="view-contact" onClick={() => onNavigate('contacts')}>Ver perfil completo <Icon name="chevron" size={15} /></button>
             <div className="contact-note"><Icon name="file" size={16} /><span><strong>Anotações</strong><small>Adicione uma nota sobre este contato</small></span><Icon name="plus" size={16} /></div>

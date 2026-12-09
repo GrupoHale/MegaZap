@@ -1646,6 +1646,29 @@ kbd {
   font-weight: 500;
 }
 
+.contact-edit-form {
+  display: grid;
+  gap: 10px;
+}
+
+.contact-edit-form .form-field input {
+  min-height: 36px;
+  padding: 7px 8px;
+  font-size: 12px;
+}
+
+.contact-edit-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.contact-edit-actions button {
+  min-height: 34px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+
 .view-contact {
   width: calc(100% - 28px);
   display: flex;
