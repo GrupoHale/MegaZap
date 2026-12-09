@@ -273,7 +273,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     }
     const editKey = contact.id == null ? `phone:${normalizePhone(contact.phone)}` : `id:${contact.id}`
     setContactEdits((current) => ({ ...current, [editKey]: updatedContact }))
-    if (contact.id != null) onContactUpdate?.(updatedContact)
+    onContactUpdate?.(updatedContact)
     setConversationOverrides((current) => ({
       ...current,
       [selected.id]: { ...current[selected.id], name, initials },

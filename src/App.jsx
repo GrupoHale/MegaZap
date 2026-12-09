@@ -167,14 +167,27 @@ function App() {
   }
 
   function updateContactFromChat(updatedContact) {
-    setData((current) => ({
-      ...current,
-      contacts: current.contacts.map((contact) => (
-        String(contact.id) === String(updatedContact.id)
-          ? { ...contact, ...updatedContact, id: contact.id }
-          : contact
-      )),
-    }))
+    setData((current) => {
+      const phone = String(updatedContact.phone || '').replace(/\D/g, '')
+      let existingIndex = phone
+        ? current.contacts.findIndex((contact) => String(contact.phone || '').replace(/\D/g, '') === phone)
+        : -1
+      if (existingIndex === -1 && updatedContact.id != null) {
+        existingIndex = current.contacts.findIndex((contact) => String(contact.id) === String(updatedContact.id))
+      }
+
+      const existingContact = existingIndex === -1 ? null : current.contacts[existingIndex]
+      const savedContact = {
+        ...existingContact,
+        ...updatedContact,
+        id: existingContact?.id ?? updatedContact.id ?? Date.now(),
+      }
+      const contacts = existingIndex === -1
+        ? [savedContact, ...current.contacts]
+        : current.contacts.map((contact, index) => index === existingIndex ? savedContact : contact)
+
+      return { ...current, contacts }
+    })
   }
 
   function deleteContact() {
