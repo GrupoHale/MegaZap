@@ -7,7 +7,7 @@ function getParameterIndexes(message = '') {
 }
 
 export default function StartChatModal({
-  contact, templates, templatesLoadError = '', departments = [], onClose, onManageTemplates, onSent,
+  contact, templates, templatesLoadError = '', departments = [], operatorName, onClose, onManageTemplates, onSent,
 }) {
   const approvedTemplates = useMemo(() => templates.filter((template) => (
     template.status?.toLowerCase() === 'aprovado' && template.gupshupId?.trim()
@@ -76,6 +76,7 @@ export default function StartChatModal({
         params: params.map((value) => value.trim()),
         previewText,
         postbackTexts,
+        operatorName,
       })
       onSent(snapshot)
     } catch (sendError) {

@@ -214,7 +214,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     ? { ...standaloneContact, id: `contact-${standaloneContact.id || normalizePhone(standaloneContact.phone)}`, status: 'Resolvido', queue: '', preview: '' }
     : null
   const selectedConversation = mergedConversations.find((conversation) => (
-    String(conversation.id) === String(selectedId) && conversation.status !== 'Resolvido'
+    String(conversation.id) === String(selectedId)
   ))
   const selected = selectedId == null
     ? standaloneConversation
@@ -878,11 +878,9 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       destination: selected.phone,
       status: 'Resolvido',
       assignedOperator: null,
+      operatorName: currentOperator?.name || selected.assignedOperator || operatorDisplayName,
     }).then((snapshot) => setTestInbox(snapshot)).catch((error) => setSendError(error.message))
     setSearch('')
-    setSelectedId(null)
-    setStandaloneContact(null)
-    setMobileChatOpen(false)
   }
 
   async function startCurrentConversation() {
@@ -891,7 +889,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       setSendError('Este contato não possui um telefone válido para iniciar o atendimento.')
       return
     }
-    const operatorName = operatorDisplayName
+    const operatorName = currentOperator?.name || operatorDisplayName
     const greeting = `Olá! Meu nome é ${operatorName}.\nA partir de agora, estou responsável pelo seu atendimento. 👩🏻‍💻`
     setSending(true)
     setSendError('')
@@ -1002,6 +1000,20 @@ export default function Inbox({ conversations, contacts, companies = [], departm
               {chatMessages.map((item, index) => {
                 const dateInfo = getMessageDateInfo(item)
                 const previousDateInfo = index > 0 ? getMessageDateInfo(chatMessages[index - 1]) : null
+                const dateDivider = dateInfo && dateInfo.key !== previousDateInfo?.key
+                  ? <div className="chat-date"><span>{dateInfo.label}</span></div>
+                  : null
+                const messageKey = `${selected.id}-${index}`
+                if (item.from === 'system') {
+                  return (
+                    <Fragment key={messageKey}>
+                      {dateDivider}
+                      <div className="chat-system-event" role="note">
+                        <span>{item.text}</span><time>{item.time}</time>
+                      </div>
+                    </Fragment>
+                  )
+                }
                 const presentation = getMessagePresentation(item, selected)
                 const media = item.media
                 const messageText = presentation.text
@@ -1013,10 +1025,8 @@ export default function Inbox({ conversations, contacts, companies = [], departm
                   ? `${mediaUrl}${mediaUrl.includes('?') ? '&' : '?'}download=1`
                   : ''
                 return (
-                  <Fragment key={`${selected.id}-${index}`}>
-                    {dateInfo && dateInfo.key !== previousDateInfo?.key && (
-                      <div className="chat-date"><span>{dateInfo.label}</span></div>
-                    )}
+                  <Fragment key={messageKey}>
+                    {dateDivider}
                     <div className={`message-row ${item.from === 'agent' ? 'outgoing' : 'incoming'}`}>
                       {item.from === 'customer' && <Avatar initials={selected.initials} color={selected.color} size="tiny" />}
                       <div className="message-bubble">
@@ -1286,6 +1296,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
           contact={startChatContact}
           templates={templates}
           departments={departments}
+          operatorName={currentOperator?.name || operatorDisplayName}
           onClose={() => setStartChatContact(null)}
           onManageTemplates={() => { setStartChatContact(null); onNavigate('templates') }}
           onSent={(snapshot) => {

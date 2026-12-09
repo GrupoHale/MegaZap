@@ -347,6 +347,33 @@ export function addMessage(state, phone, direction, text, providerId = null, med
   return message
 }
 
+export function appendConversationStatusEvent(messages, previousStatus, nextStatus, operatorName) {
+  const action = nextStatus === 'Em atendimento' && previousStatus !== 'Em atendimento'
+    ? 'started'
+    : nextStatus === 'Resolvido' && previousStatus === 'Em atendimento'
+      ? 'ended'
+      : null
+  if (!action) return null
+
+  const operator = typeof operatorName === 'string' && operatorName.trim()
+    ? operatorName.trim().slice(0, 100)
+    : 'Um operador'
+  const now = new Date()
+  const message = {
+    id: `event-${crypto.randomUUID()}`,
+    from: 'system',
+    type: 'conversation_event',
+    action,
+    operator,
+    text: `${operator} ${action === 'started' ? 'iniciou' : 'encerrou'} o atendimento`,
+    timestamp: now.getTime(),
+    date: now.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }),
+    time: now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }),
+  }
+  messages.push(message)
+  return message
+}
+
 export function getOrCreateConversation(state, phone, name, direction) {
   const contactName = String(name || '').trim().slice(0, 100) || `+${phone}`
   const matchingConversations = state.conversations.filter((item) => samePhone(item.phone, phone))

@@ -1,5 +1,5 @@
 import {
-  errorResponse, getGupshupMode, getOrCreateConversation, getState, json,
+  appendConversationStatusEvent, errorResponse, getGupshupMode, getOrCreateConversation, getState, json,
   normalizePhone, readPayload, RequestError, saveState, notifyInboxSubscribers,
 } from '../_lib/inbox.js'
 
@@ -14,6 +14,9 @@ export async function onRequestPost({ request, env }) {
     }
 
     const state = await getState(env)
+    const previousConversation = state.conversations.find((item) => normalizePhone(item.phone) === phone)
+    const previousStatus = previousConversation?.status
+    const previousOperator = previousConversation?.assignedOperator
     const conversation = getOrCreateConversation(state, phone, payload.name, 'agent')
     conversation.status = status
     conversation.assignedOperator = status === 'Em atendimento'
@@ -24,6 +27,12 @@ export async function onRequestPost({ request, env }) {
     conversation.requiresOperatorStart = status === 'Aguardando'
       ? conversation.requiresOperatorStart === true
       : false
+    const eventOperator = status === 'Em atendimento'
+      ? conversation.assignedOperator
+      : payload.operatorName || previousOperator
+    const messagePhone = normalizePhone(conversation.phone) || phone
+    const messages = state.messagesByPhone[messagePhone] ||= []
+    appendConversationStatusEvent(messages, previousStatus, status, eventOperator)
     await saveState(env, state)
     await notifyInboxSubscribers(env)
     return json({

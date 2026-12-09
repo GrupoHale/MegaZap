@@ -1,5 +1,6 @@
 import {
-  addMessage, errorResponse, getGupshupMode, getOrCreateConversation, getState, json, notifyInboxSubscribers,
+  addMessage, appendConversationStatusEvent, errorResponse, getGupshupMode, getOrCreateConversation, getState,
+  json, notifyInboxSubscribers,
   normalizePhone, readPayload, RequestError, saveState, sendTemplateToGupshup, toWhatsAppDestination,
 } from '../_lib/inbox.js'
 
@@ -35,11 +36,19 @@ export async function onRequestPost({ request, env }) {
     await sendTemplateToGupshup(env, destination, templateId, params, postbackTexts)
 
     const state = await getState(env)
+    const previousConversation = state.conversations.find((item) => normalizePhone(item.phone) === phone)
+    const previousStatus = previousConversation?.status
     const conversation = getOrCreateConversation(state, destination, name, 'agent')
     conversation.status = 'Em atendimento'
-    conversation.assignedOperator = conversation.assignedOperator || 'Ana Carolina'
+    const operatorName = typeof payload.operatorName === 'string' && payload.operatorName.trim()
+      ? payload.operatorName.trim().slice(0, 100)
+      : conversation.assignedOperator || 'Ana Carolina'
+    conversation.assignedOperator = conversation.assignedOperator || operatorName
     conversation.requiresOperatorStart = false
     conversation.online = true
+    const messagePhone = normalizePhone(conversation.phone) || phone
+    const messages = state.messagesByPhone[messagePhone] ||= []
+    appendConversationStatusEvent(messages, previousStatus, conversation.status, conversation.assignedOperator)
     const message = addMessage(state, destination, 'agent', previewText)
     await saveState(env, state)
     await notifyInboxSubscribers(env)

@@ -41,19 +41,19 @@ export function sendMediaMessage({ destination, name, caption, file }) {
   return requestJson('/api/media-messages', { method: 'POST', body: form })
 }
 
-export function sendTemplateMessage({ destination, name, templateId, params, previewText, postbackTexts }) {
+export function sendTemplateMessage({ destination, name, templateId, params, previewText, postbackTexts, operatorName }) {
   return requestJson('/api/template-messages', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ destination, name, templateId, params, previewText, postbackTexts }),
+    body: JSON.stringify({ destination, name, templateId, params, previewText, postbackTexts, operatorName }),
   })
 }
 
-export function updateConversationStatus({ destination, status, assignedOperator }) {
+export function updateConversationStatus({ destination, status, assignedOperator, operatorName }) {
   return requestJson('/api/conversation/status', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ destination, status, assignedOperator }),
+    body: JSON.stringify({ destination, status, assignedOperator, operatorName }),
   })
 }
 

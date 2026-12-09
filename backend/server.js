@@ -3,7 +3,9 @@ import { createHash, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { Buffer } from 'node:buffer'
 import process from 'node:process'
-import { ensureMediaFilename, getIncomingMessageType, validateMediaUpload } from '../functions/_lib/inbox.js'
+import {
+  appendConversationStatusEvent, ensureMediaFilename, getIncomingMessageType, validateMediaUpload,
+} from '../functions/_lib/inbox.js'
 import { generateGroqLeadReply, isAiAutoReplyEnabled } from '../functions/_lib/groq.js'
 import { normalizePhone, samePhone, toWhatsAppDestination } from '../src/utils/phone.js'
 
@@ -751,9 +753,18 @@ async function handleOutgoingTemplate(request, response) {
     await sendTemplateToGupshup(destination, templateId, params, postbackTexts)
   }
 
+  const previousConversation = Array.from(conversations.values()).find((item) => samePhone(item.phone, destination))
+  const previousStatus = previousConversation?.status
   const conversation = getOrCreateConversation(destination, name, 'agent')
   conversation.status = 'Em atendimento'
-  conversation.assignedOperator = conversation.assignedOperator || 'Ana Carolina'
+  const operatorName = typeof payload.operatorName === 'string' && payload.operatorName.trim()
+    ? payload.operatorName.trim().slice(0, 100)
+    : conversation.assignedOperator || 'Ana Carolina'
+  conversation.assignedOperator = conversation.assignedOperator || operatorName
+  const conversationKey = Array.from(conversations.keys()).find((key) => samePhone(key, destination)) || destination
+  const history = messagesByPhone.get(conversationKey) || []
+  appendConversationStatusEvent(history, previousStatus, conversation.status, conversation.assignedOperator)
+  messagesByPhone.set(conversationKey, history)
   const message = addMessage(destination, 'agent', previewText)
   publishInboxUpdate()
   sendJson(response, 201, { ...getInboxSnapshot(), message, delivery: gupshupMode })
@@ -770,6 +781,9 @@ async function handleConversationStatus(request, response) {
     throw new RequestError(400, 'Status de conversa inválido.')
   }
 
+  const previousConversation = Array.from(conversations.values()).find((item) => samePhone(item.phone, phone))
+  const previousStatus = previousConversation?.status
+  const previousOperator = previousConversation?.assignedOperator
   const conversation = getOrCreateConversation(phone, payload.name, 'agent')
   conversation.status = status
   conversation.assignedOperator = status === 'Em atendimento'
@@ -780,6 +794,13 @@ async function handleConversationStatus(request, response) {
   conversation.requiresOperatorStart = status === 'Aguardando'
     ? conversation.requiresOperatorStart === true
     : false
+  const eventOperator = status === 'Em atendimento'
+    ? conversation.assignedOperator
+    : payload.operatorName || previousOperator
+  const conversationKey = Array.from(conversations.keys()).find((key) => samePhone(key, phone)) || phone
+  const history = messagesByPhone.get(conversationKey) || []
+  appendConversationStatusEvent(history, previousStatus, status, eventOperator)
+  messagesByPhone.set(conversationKey, history)
   publishInboxUpdate()
   sendJson(response, 200, getInboxSnapshot())
 }

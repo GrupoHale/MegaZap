@@ -1756,6 +1756,16 @@ select:focus-visible {
   background: #22323b;
 }
 
+.app-shell[data-theme="dark"] .chat-system-event {
+  border-color: #33444d;
+  color: #b3c0c6;
+  background: #22323b;
+}
+
+.app-shell[data-theme="dark"] .chat-system-event time {
+  color: #91a2aa;
+}
+
 .app-shell[data-theme="dark"] .composer-input textarea {
   color: #e2ebef;
 }
