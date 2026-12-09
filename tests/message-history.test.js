@@ -1,8 +1,27 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  getConversationOperatorName, getMessageOperatorName, getMessagesForPhone,
+  getConversationOperatorName, getMessageDateInfo, getMessageOperatorName, getMessagesForPhone,
 } from '../src/utils/messageHistory.js'
+
+test('labels message dates like WhatsApp relative to the current day', () => {
+  const now = new Date(2026, 10, 26, 12)
+
+  assert.deepEqual(getMessageDateInfo({ timestamp: new Date(2026, 10, 26, 9).getTime() }, now), {
+    key: '2026-11-26',
+    label: 'Hoje',
+  })
+  assert.deepEqual(getMessageDateInfo({ timestamp: new Date(2026, 10, 25, 9).getTime() }, now), {
+    key: '2026-11-25',
+    label: 'Ontem',
+  })
+  assert.deepEqual(getMessageDateInfo({ timestamp: new Date(2026, 10, 24, 9).getTime() }, now), {
+    key: '2026-11-24',
+    label: '24 de novembro de 2026',
+  })
+  assert.equal(getMessageDateInfo({ id: 'without-date' }, now), null)
+  assert.equal(getMessageDateInfo({ timestamp: 1e30 }, now), null)
+})
 
 test('shows an operator name only for human messages in an assigned active chat', () => {
   const activeConversation = { status: 'Em atendimento', assignedOperator: 'Ana Carolina' }

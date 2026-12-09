@@ -13,6 +13,25 @@ export function getMessageTimestamp(message) {
   return new Date(year, month - 1, day, hour, minute, second).getTime()
 }
 
+export function getMessageDateInfo(message, now = new Date()) {
+  const timestamp = getMessageTimestamp(message)
+  if (!Number.isFinite(timestamp)) return null
+
+  const date = new Date(timestamp)
+  if (!Number.isFinite(date.getTime())) return null
+  const dateKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+  const messageDay = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+  const daysAgo = (today - messageDay) / 86400000
+
+  let label
+  if (daysAgo === 0) label = 'Hoje'
+  else if (daysAgo === 1) label = 'Ontem'
+  else label = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' }).format(date)
+
+  return { key: dateKey, label }
+}
+
 export function getConversationOperatorName(conversation) {
   if (conversation?.status !== 'Em atendimento') return null
 

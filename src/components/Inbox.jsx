@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import Avatar from './Avatar.jsx'
 import AudioMessage from './AudioMessage.jsx'
 import ConfirmEndModal from './ConfirmEndModal.jsx'
@@ -13,7 +13,7 @@ import { defaultServices, defaultTechnicians, readAgendaData, saveAgendaData } f
 import { normalizePhone as normalizeValidPhone, samePhone } from '../utils/phone.js'
 import { createRecordedAudioFile, MAX_AUDIO_RECORDING_SECONDS } from '../utils/audioRecording.js'
 import {
-  getConversationOperatorName, getMessageOperatorName, getMessagesForPhone, getMessageTimestamp,
+  getConversationOperatorName, getMessageDateInfo, getMessageOperatorName, getMessagesForPhone, getMessageTimestamp,
 } from '../utils/messageHistory.js'
 import { calculateLeadTemperature, refreshCachedLeadTemperature } from '../utils/leadTemperature.js'
 
@@ -997,9 +997,10 @@ export default function Inbox({ conversations, contacts, companies = [], departm
               </div>
             </div>
             <div className="chat-context"><span className="context-icon"><Icon name="layers" size={15} /></span><span>Setor: <strong>{selected.departmentName || selected.queue}</strong></span><span className="context-divider" /><span>Responsável: <strong>{selected.assignedOperator === null ? 'Nenhum operador' : selected.assignedOperator || 'João Vitor'}</strong></span></div>
-            <div className="chat-date"><span>Hoje, 25 de novembro</span></div>
             <div className="messages-area" ref={messagesAreaRef}>
               {chatMessages.map((item, index) => {
+                const dateInfo = getMessageDateInfo(item)
+                const previousDateInfo = index > 0 ? getMessageDateInfo(chatMessages[index - 1]) : null
                 const presentation = getMessagePresentation(item, selected)
                 const media = item.media
                 const messageText = presentation.text
@@ -1011,36 +1012,41 @@ export default function Inbox({ conversations, contacts, companies = [], departm
                   ? `${mediaUrl}${mediaUrl.includes('?') ? '&' : '?'}download=1`
                   : ''
                 return (
-                  <div key={`${selected.id}-${index}`} className={`message-row ${item.from === 'agent' ? 'outgoing' : 'incoming'}`}>
-                    {item.from === 'customer' && <Avatar initials={selected.initials} color={selected.color} size="tiny" />}
-                    <div className="message-bubble">
-                      {presentation.operatorName && <strong className="message-operator">{presentation.operatorName}:</strong>}
-                      {media && (
-                        <div className={`chat-media chat-media-${media.type}`}>
-                          {media.type === 'image' && (
-                            <>
-                              <img className="chat-image-message" src={mediaUrl} alt={media.fileName || 'Imagem recebida'} loading="lazy" />
-                              <a className="chat-image-download" href={downloadUrl} aria-label={`Baixar ${media.fileName || 'imagem'}`} title="Baixar imagem">
-                                <Icon name="download" size={16} />
-                              </a>
-                            </>
-                          )}
-                          {media.type === 'audio' && <AudioMessage media={media} />}
-                          {media.type === 'file' && (
-                            <div className="chat-document">
-                              <Icon name="file" size={20} />
-                              <span>{media.fileName || 'Documento PDF'}</span>
-                              <a href={downloadUrl} aria-label={`Baixar ${media.fileName || 'documento'}`} title="Baixar documento">
-                                <Icon name="download" size={17} />
-                              </a>
-                            </div>
-                          )}
-                        </div>
-                      )}
-                      {visibleMediaText && <p>{visibleMediaText}</p>}
-                      <span>{item.time} {item.from === 'agent' && <Icon name="check" size={13} />}</span>
+                  <Fragment key={`${selected.id}-${index}`}>
+                    {dateInfo && dateInfo.key !== previousDateInfo?.key && (
+                      <div className="chat-date"><span>{dateInfo.label}</span></div>
+                    )}
+                    <div className={`message-row ${item.from === 'agent' ? 'outgoing' : 'incoming'}`}>
+                      {item.from === 'customer' && <Avatar initials={selected.initials} color={selected.color} size="tiny" />}
+                      <div className="message-bubble">
+                        {presentation.operatorName && <strong className="message-operator">{presentation.operatorName}:</strong>}
+                        {media && (
+                          <div className={`chat-media chat-media-${media.type}`}>
+                            {media.type === 'image' && (
+                              <>
+                                <img className="chat-image-message" src={mediaUrl} alt={media.fileName || 'Imagem recebida'} loading="lazy" />
+                                <a className="chat-image-download" href={downloadUrl} aria-label={`Baixar ${media.fileName || 'imagem'}`} title="Baixar imagem">
+                                  <Icon name="download" size={16} />
+                                </a>
+                              </>
+                            )}
+                            {media.type === 'audio' && <AudioMessage media={media} />}
+                            {media.type === 'file' && (
+                              <div className="chat-document">
+                                <Icon name="file" size={20} />
+                                <span>{media.fileName || 'Documento PDF'}</span>
+                                <a href={downloadUrl} aria-label={`Baixar ${media.fileName || 'documento'}`} title="Baixar documento">
+                                  <Icon name="download" size={17} />
+                                </a>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                        {visibleMediaText && <p>{visibleMediaText}</p>}
+                        <span>{item.time} {item.from === 'agent' && <Icon name="check" size={13} />}</span>
+                      </div>
                     </div>
-                  </div>
+                  </Fragment>
                 )
               })}
             </div>
