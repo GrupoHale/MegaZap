@@ -14,6 +14,7 @@ import { normalizePhone as normalizeValidPhone, samePhone } from '../utils/phone
 import { createRecordedAudioFile, MAX_AUDIO_RECORDING_SECONDS } from '../utils/audioRecording.js'
 import {
   getConversationOperatorName, getMessageDateInfo, getMessageOperatorName, getMessagesForPhone, getMessageTimestamp,
+  isHumanAgentMessage,
 } from '../utils/messageHistory.js'
 import { calculateLeadTemperature, refreshCachedLeadTemperature } from '../utils/leadTemperature.js'
 
@@ -265,7 +266,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     && (templateReplyCheckpoint.messageCount !== undefined
       ? templateReplyCheckpoint.messageCount === customerMessages.length
       : (templateReplyCheckpoint.messageId ?? null) === (latestIncomingMessageId ?? null))
-  const hasOperatorSent = chatMessages.some((item) => item.from === 'agent')
+  const hasOperatorSent = chatMessages.some(isHumanAgentMessage)
   const requiresInitialTemplate = selected?.status === 'Em atendimento'
     && !previewOnly
     && !customerWindowOpen

@@ -32,6 +32,10 @@ export function getMessageDateInfo(message, now = new Date()) {
   return { key: dateKey, label }
 }
 
+export function isHumanAgentMessage(message) {
+  return message?.from === 'agent' && !['ai', 'gemini'].includes(message.source)
+}
+
 export function getConversationOperatorName(conversation) {
   if (conversation?.status !== 'Em atendimento') return null
 
@@ -41,7 +45,7 @@ export function getConversationOperatorName(conversation) {
 }
 
 export function getMessageOperatorName(message, conversation) {
-  if (message?.from !== 'agent' || ['ai', 'gemini'].includes(message.source)) return null
+  if (!isHumanAgentMessage(message)) return null
   if ((message.text || '').startsWith('Olá! Meu nome é ')) return null
 
   return getConversationOperatorName(conversation)

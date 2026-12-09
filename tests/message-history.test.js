@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   getConversationOperatorName, getMessageDateInfo, getMessageOperatorName, getMessagesForPhone,
+  isHumanAgentMessage,
 } from '../src/utils/messageHistory.js'
 
 test('labels message dates like WhatsApp relative to the current day', () => {
@@ -26,6 +27,10 @@ test('labels message dates like WhatsApp relative to the current day', () => {
 test('shows an operator name only for human messages in an assigned active chat', () => {
   const activeConversation = { status: 'Em atendimento', assignedOperator: 'Ana Carolina' }
 
+  assert.equal(isHumanAgentMessage({ from: 'agent', text: 'Olá' }), true)
+  assert.equal(isHumanAgentMessage({ from: 'agent', source: 'ai', text: 'Resposta automática' }), false)
+  assert.equal(isHumanAgentMessage({ from: 'agent', source: 'gemini', text: 'Resposta automática' }), false)
+  assert.equal(isHumanAgentMessage({ from: 'customer', text: 'Olá' }), false)
   assert.equal(getConversationOperatorName(activeConversation), 'Ana Carolina')
   assert.equal(getConversationOperatorName({ status: 'Aguardando', assignedOperator: 'Ana Carolina' }), null)
   assert.equal(getConversationOperatorName({ status: 'Em atendimento', assignedOperator: null }), null)
