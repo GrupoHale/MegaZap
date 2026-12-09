@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import Icon from './Icon.jsx'
+import { formatCurrencyInput, parseCurrencyInput } from '../utils/currency.js'
 
 const stages = ['Novos leads', 'Qualificação', 'Proposta enviada', 'Negociação', 'Fechado']
 
@@ -17,8 +18,8 @@ export default function CreateDealForm({ initialName, initialCompany, initialNee
     const name = form.name.trim()
     const company = form.company.trim()
     const need = form.need.trim()
-    const value = Number(form.value)
-    if (!name || !company || (form.stage === 'Novos leads' ? !need : !value)) return
+    const value = parseCurrencyInput(form.value)
+    if (!name || !company || (form.stage === 'Novos leads' ? !need : value < 1)) return
     onSubmit({ ...form, name, company, need, value: form.stage === 'Novos leads' ? null : value, source: 'WhatsApp' })
   }
 
@@ -34,7 +35,7 @@ export default function CreateDealForm({ initialName, initialCompany, initialNee
         <label>Etapa<select value={form.stage} onChange={(event) => setForm({ ...form, stage: event.target.value, value: '' })}>{stages.map((stage) => <option key={stage}>{stage}</option>)}</select></label>
         {form.stage === 'Novos leads'
           ? <label>O que o lead precisa?<input required placeholder="Necessidade ou oportunidade identificada" value={form.need} onChange={(event) => setForm({ ...form, need: event.target.value })} /></label>
-          : <label>Valor da negociação (R$)<input required type="number" min="1" placeholder="0,00" value={form.value} onChange={(event) => setForm({ ...form, value: event.target.value })} /></label>}
+          : <label>Valor da negociação (R$)<input required type="text" inputMode="decimal" placeholder="0,00" value={formatCurrencyInput(form.value)} onChange={(event) => setForm({ ...form, value: formatCurrencyInput(event.target.value) })} /></label>}
         <footer><button type="button" onClick={onCancel}>Cancelar</button><button type="submit"><Icon name="plus" size={15} /> Criar negociação</button></footer>
       </form>
     </div>
