@@ -4,7 +4,7 @@ import Icon from './Icon.jsx'
 import { formatCurrencyInput, parseCurrencyInput } from '../utils/currency.js'
 
 const stages = ['Novos leads', 'Qualificação', 'Proposta enviada', 'Negociação', 'Fechado']
-const fmt = (value) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(value)
+const fmt = (value) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)
 
 export default function CRM({ contacts = [], companies = [], deals, onDealsChange, section: activeSection = 'Visão geral', onSectionChange }) {
   const [section, setSection] = useState(activeSection)
