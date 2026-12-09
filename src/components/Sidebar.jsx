@@ -41,12 +41,16 @@ const routineNavigation = [
   { section: 'ORGANIZAÇÃO', items: [{ id: 'routine', label: 'Quadro da rotina', icon: 'grid' }] },
 ]
 
+const ticketNavigation = [
+  { section: 'SUPORTE', items: [{ id: 'ticket', label: 'Todos os tickets', icon: 'ticket' }] },
+]
+
 export default function Sidebar({ activePage, onNavigate, workspace = 'service' }) {
-  const currentNavigation = workspace === 'crm' ? crmNavigation : workspace === 'agenda' ? agendaNavigation : workspace === 'routine' ? routineNavigation : navigation
+  const currentNavigation = workspace === 'crm' ? crmNavigation : workspace === 'agenda' ? agendaNavigation : workspace === 'routine' ? routineNavigation : workspace === 'ticket' ? ticketNavigation : navigation
   const currentId = workspace === 'crm' ? `crm:${activePage === 'crm' ? 'Negócios' : activePage}` : workspace === 'agenda' ? `agenda:${activePage}` : activePage
   return (
     <aside className="sidebar">
-      <a className="brand" href="#" onClick={(event) => { event.preventDefault(); onNavigate(workspace === 'crm' ? 'crm:Visão geral' : workspace === 'agenda' ? 'agenda:Calendário' : 'inbox') }}>
+      <a className="brand" href="#" onClick={(event) => { event.preventDefault(); onNavigate(workspace === 'crm' ? 'crm:Visão geral' : workspace === 'agenda' ? 'agenda:Calendário' : workspace === 'ticket' ? 'ticket' : 'inbox') }}>
         <img src="favicon.png" alt="" />
         <span>Mega<span className="brand-light">Zap</span></span>
       </a>
@@ -73,7 +77,7 @@ export default function Sidebar({ activePage, onNavigate, workspace = 'service' 
       </nav>
 
       <div className="sidebar-bottom">
-        {workspace !== 'service' ? <div className="crm-sidebar-summary"><span className="crm-sidebar-avatar">JV</span><span><strong>João Vitor</strong><small>{workspace === 'crm' ? 'Workspace CRM' : 'Agenda de serviços'}</small></span></div> : <>
+        {workspace !== 'service' ? <div className="crm-sidebar-summary"><span className="crm-sidebar-avatar">JV</span><span><strong>João Vitor</strong><small>{workspace === 'crm' ? 'Workspace CRM' : workspace === 'agenda' ? 'Agenda de serviços' : workspace === 'ticket' ? 'Central de tickets' : 'Rotina da equipe'}</small></span></div> : <>
         <button className={`nav-item settings-link ${activePage === 'settings' ? 'active' : ''}`} title="Configurações" aria-label="Configurações" onClick={() => onNavigate('settings')}>
           <Icon name="settings" size={18} /><span>Configurações</span>
         </button>

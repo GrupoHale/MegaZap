@@ -8,6 +8,8 @@ import StartChatModal from './StartChatModal.jsx'
 import TransferModal from './TransferModal.jsx'
 import AppointmentForm from './AppointmentForm.jsx'
 import ScheduleNextContactModal from './ScheduleNextContactModal.jsx'
+import CreateTicketForm from './CreateTicketForm.jsx'
+import CreateDealForm from './CreateDealForm.jsx'
 import { fetchTestInbox, sendMediaMessage, sendTestMessage, updateConversationStatus } from '../services/gupshupTest.js'
 import { defaultServices, defaultTechnicians, readAgendaData, saveAgendaData } from '../services/agendaStore.js'
 import { normalizePhone as normalizeValidPhone, samePhone } from '../utils/phone.js'
@@ -73,7 +75,7 @@ function readLeadTemperatureCache() {
   }
 }
 
-export default function Inbox({ conversations, contacts, companies = [], departments, operators, currentOperator, quickReplies = [], templates = [], initialContact, onInitialContactHandled, onNavigate, onTransfer, onEndConversation, onStartConversation }) {
+export default function Inbox({ conversations, contacts, companies = [], departments, operators, currentOperator, quickReplies = [], templates = [], initialContact, onInitialContactHandled, onNavigate, onTransfer, onEndConversation, onStartConversation, onCreateTicket, onCreateDeal }) {
   const [selectedId, setSelectedId] = useState(() => (
     conversations.find((conversation) => conversation.status === 'Em atendimento')?.id
   ))
@@ -91,6 +93,8 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const [sending, setSending] = useState(false)
   const [showDetails, setShowDetails] = useState(true)
   const [appointmentOpen, setAppointmentOpen] = useState(false)
+  const [ticketOpen, setTicketOpen] = useState(false)
+  const [dealOpen, setDealOpen] = useState(false)
   const [nextContactOpen, setNextContactOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [transferOpen, setTransferOpen] = useState(false)
@@ -282,7 +286,59 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     && !awaitingTemplateReply
     && !requiresInitialTemplate
     && (customerWindowOpen || selected?.status === 'Em atendimento')
+  const isConversationStarted = selected?.status === 'Em atendimento'
   const canTransfer = selected?.status !== 'Resolvido'
+  const latestCustomerMessage = customerMessages.slice().reverse().find((item) => typeof item.text === 'string' && item.text.trim())
+  function createTicketForSelectedChat() {
+    setTicketOpen(true)
+  }
+
+  function createDealForSelectedChat() {
+    setSendError('')
+    setSendFeedback('')
+    setDealOpen(true)
+  }
+
+  function submitChatDeal(dealData) {
+    onCreateDeal(dealData)
+    setDealOpen(false)
+    setSendError('')
+    setSendFeedback('Negociação criada no CRM.')
+  }
+
+  async function submitChatTicket(ticketData) {
+    const ticket = onCreateTicket(ticketData)
+    setTicketOpen(false)
+    setSendError('')
+    setSendFeedback('')
+
+    if (!selectedPhone) {
+      setSendError(`Ticket ${ticket.id} criado, mas não foi possível enviar a notificação: este contato não tem telefone cadastrado.`)
+      return
+    }
+
+    const ticketMessage = [
+      `Olá, ${selected.name}!`,
+      'Seu ticket foi criado com sucesso.',
+      `Protocolo: ${ticket.id}`,
+      `Assunto: ${ticket.subject}`,
+      `Prioridade: ${ticket.priority}`,
+      'Nossa equipe acompanhará sua solicitação e responderá por aqui.',
+    ].join('\n')
+
+    setSending(true)
+    try {
+      const result = await sendTestMessage({ destination: selectedPhone, name: selected.name, text: ticketMessage })
+      setTestInbox(result)
+      setSendFeedback(result.delivery === 'simulation'
+        ? `Ticket ${ticket.id} criado. Notificação registrada na simulação local; não enviada pelo WhatsApp.`
+        : `Ticket ${ticket.id} criado e notificação aceita pela Gupshup para processamento.`)
+    } catch (error) {
+      setSendError(`Ticket ${ticket.id} criado, mas não foi possível enviar a notificação: ${error.message}`)
+    } finally {
+      setSending(false)
+    }
+  }
   const filtered = useMemo(() => allConversations.filter((conversation) => {
     const matchesSearch = `${conversation.name} ${conversation.preview}`.toLowerCase().includes(search.toLowerCase())
     const activeFilter = conversationFilters.find((item) => item.label === filter)
@@ -1000,10 +1056,12 @@ export default function Inbox({ conversations, contacts, companies = [], departm
                 <span className={`status-pill ${statusClass[selected.status]}`}>{selected.status}</span>
                 <button className="icon-button" title="Histórico de conversa" aria-label="Histórico de conversa" onClick={() => setHistoryOpen(true)}><Icon name="clock" size={18} /></button>
                 <button className="icon-button" title="Transferir atendimento" aria-label="Transferir atendimento" onClick={() => setTransferOpen(true)} disabled={!canTransfer}><Icon name="transfer" size={18} /></button>
-                <button className="icon-button" title="Agendar próximo contato na rotina" aria-label="Agendar próximo contato na rotina" onClick={() => setNextContactOpen(true)}><Icon name="clock" size={18} /></button>
-                <button className="icon-button" title="Agendar serviço para este contato" aria-label="Agendar serviço para este contato" onClick={() => { setShowDetails(false); setAppointmentOpen(true) }}><Icon name="calendar" size={18} /></button>
+                <button className="icon-button" title="Criar ticket para este cliente" aria-label={`Criar ticket para ${selected.name}`} onClick={createTicketForSelectedChat}><Icon name="ticket" size={18} /></button>
+                <button className="icon-button" title="Criar negociação no CRM" aria-label={`Criar negociação para ${selected.name}`} onClick={createDealForSelectedChat}><Icon name="layers" size={18} /></button>
+                <button className="icon-button" title="Agendar próximo contato na rotina" aria-label="Agendar próximo contato na rotina" onClick={() => setNextContactOpen(true)} disabled={!isConversationStarted}><Icon name="clock" size={18} /></button>
+                <button className="icon-button" title="Agendar serviço para este contato" aria-label="Agendar serviço para este contato" onClick={() => { setShowDetails(false); setAppointmentOpen(true) }} disabled={!isConversationStarted}><Icon name="calendar" size={18} /></button>
                 <button className="icon-button" title="Ver dados do contato" onClick={() => setShowDetails((value) => !value)}><Icon name="users" size={18} /></button>
-                <button className="icon-button" aria-label="Mais opções"><Icon name="more" size={19} /></button>
+                <button className="icon-button" aria-label="Mais opções" disabled={!isConversationStarted}><Icon name="more" size={19} /></button>
                 {(previewOnly || selected.requiresOperatorStart || (selected.status !== 'Em atendimento' && !hasOperatorSent)) && <button className="icon-button start-service-button" title="Iniciar atendimento" aria-label="Iniciar atendimento" onClick={requestStartConversation} disabled={sending}><Icon name="play" size={18} /></button>}
                 {selected.status === 'Em atendimento' && <><span className="chat-action-divider" aria-hidden="true" /><button className="icon-button end-service-button" title="Encerrar atendimento" aria-label="Encerrar atendimento" onClick={() => setConfirmEndOpen(true)}><Icon name="check" size={18} /></button></>}
               </div>
@@ -1240,6 +1298,21 @@ export default function Inbox({ conversations, contacts, companies = [], departm
         initialPhone={contact?.phone || selected.phone || ''}
         onCancel={() => setAppointmentOpen(false)}
         onSubmit={confirmChatAppointment}
+      />}
+      {ticketOpen && selected && <CreateTicketForm
+        initialSubject={`Atendimento de ${selected.name}`}
+        initialCustomer={selected.name}
+        initialEmail={contact?.email || ''}
+        initialDescription={latestCustomerMessage?.text || selected.preview || ''}
+        onCancel={() => setTicketOpen(false)}
+        onSubmit={submitChatTicket}
+      />}
+      {dealOpen && selected && <CreateDealForm
+        initialName={`Atendimento de ${selected.name}`}
+        initialCompany={contactCompany || selected.name}
+        initialNeed={latestCustomerMessage?.text || selected.preview || 'Oportunidade identificada no atendimento.'}
+        onCancel={() => setDealOpen(false)}
+        onSubmit={submitChatDeal}
       />}
       {nextContactOpen && selected && <ScheduleNextContactModal
         contactName={selected.name}

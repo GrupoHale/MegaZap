@@ -7,6 +7,7 @@ const platforms = [
   { id: 'crm', label: 'CRM', description: 'Contatos e oportunidades', icon: 'layers' },
   { id: 'agenda', label: 'Agenda', description: 'Agendamentos e equipes de campo', icon: 'clock' },
   { id: 'routine', label: 'Rotina', description: 'Tarefas organizadas por data', icon: 'grid' },
+  { id: 'ticket', label: 'Ticket', description: 'Solicitações e suporte', icon: 'ticket' },
 ]
 
 export default function PageHeader({ theme, onToggleTheme, workspace, onWorkspaceChange }) {

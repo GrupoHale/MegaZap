@@ -11,7 +11,10 @@ import ConversationHistoryModal from './components/ConversationHistoryModal.jsx'
 import CRM from './components/CRM.jsx'
 import Agenda from './components/Agenda.jsx'
 import Routine from './components/Routine.jsx'
+import Tickets from './components/Tickets.jsx'
 import { initialData } from './data/initialData.js'
+import { initialDeals } from './data/deals.js'
+import { initialTickets } from './data/tickets.js'
 import { fetchGupshupTemplates, fetchTestInbox } from './services/gupshupTest.js'
 
 import './App.css'
@@ -19,6 +22,7 @@ import './clean-theme.css'
 import './crm.css'
 import './agenda.css'
 import './routine.css'
+import './tickets.css'
 
 const pageConfig = {
   contacts: { title: 'Contatos', subtitle: 'Gerencie os contatos da sua operação.', addLabel: 'Adicionar contato' },
@@ -43,6 +47,8 @@ function App() {
   const [crmSection, setCrmSection] = useState('Visão geral')
   const [agendaSection, setAgendaSection] = useState('Calendário')
   const [data, setData] = useState(initialData)
+  const [deals, setDeals] = useState(initialDeals)
+  const [tickets, setTickets] = useState(initialTickets)
   const [modalOpen, setModalOpen] = useState(false)
   const [chatContact, setChatContact] = useState(null)
   const [inboxContact, setInboxContact] = useState(null)
@@ -215,6 +221,40 @@ function App() {
     setActivePage('inbox')
   }
 
+  function createTicketFromChat(ticketData) {
+    const nextNumber = Math.max(...tickets.map((ticket) => Number(ticket.id.slice(3))), 4820) + 1
+    const initials = ticketData.customer.split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase()
+    const ticket = {
+      ...ticketData,
+      id: `TK-${nextNumber}`,
+      initials,
+      color: 'blue',
+      category: 'Geral',
+      status: 'Aberto',
+      assignee: 'João Vitor',
+      assigneeInitials: 'JV',
+      updated: 'agora',
+      messages: [],
+    }
+    setTickets((current) => [ticket, ...current])
+    return ticket
+  }
+
+  function createDealFromChat(dealData) {
+    const deal = {
+      ...dealData,
+      id: Date.now(),
+      value: dealData.stage === 'Novos leads' ? null : Number(dealData.value),
+      owner: currentOperator?.name || 'João Vitor',
+      initials: currentOperator?.initials || 'JV',
+      color: currentOperator?.color || 'lilac',
+      date: 'Hoje',
+    }
+    setDeals((current) => [deal, ...current])
+    setCrmSection('Negócios')
+    return deal
+  }
+
   function transferConversation({ conversationId, department, operator }) {
     setData((current) => ({
       ...current,
@@ -256,10 +296,10 @@ function App() {
   return (
     <div className="app-shell" data-theme={theme}>
       <Sidebar activePage={activePage === 'crm' ? crmSection : activePage === 'agenda' ? agendaSection : activePage} workspace={workspace} onNavigate={(page) => { if (page.startsWith('crm:')) { setCrmSection(page.slice(4)); setActivePage('crm') } else if (page.startsWith('agenda:')) { setAgendaSection(page.slice(7)); setActivePage('agenda') } else { setActivePage(page) } }} />
-      <PageHeader theme={theme} onToggleTheme={toggleTheme} workspace={workspace} onWorkspaceChange={(next) => { setWorkspace(next); if (next === 'crm') { setActivePage('crm'); setCrmSection('Visão geral') } else if (next === 'agenda') { setActivePage('agenda'); setAgendaSection('Calendário') } else if (next === 'routine') setActivePage('routine'); else if (activePage === 'crm' || activePage === 'agenda' || activePage === 'routine') setActivePage('inbox') }} />
+      <PageHeader theme={theme} onToggleTheme={toggleTheme} workspace={workspace} onWorkspaceChange={(next) => { setWorkspace(next); if (next === 'crm') { setActivePage('crm') } else if (next === 'agenda') { setActivePage('agenda'); setAgendaSection('Calendário') } else if (next === 'routine') setActivePage('routine'); else if (next === 'ticket') setActivePage('ticket'); else if (activePage === 'crm' || activePage === 'agenda' || activePage === 'routine' || activePage === 'ticket') setActivePage('inbox') }} />
       <main className="main-area">
         <div className="page-transition" key={activePage}>
-          {activePage === 'crm' ? <CRM section={crmSection} onSectionChange={setCrmSection} contacts={data.contacts} companies={data.companies} /> : activePage === 'agenda' ? <Agenda section={agendaSection} onSectionChange={setAgendaSection} /> : activePage === 'routine' ? <Routine /> : activePage === 'inbox' ? (
+          {activePage === 'crm' ? <CRM section={crmSection} onSectionChange={setCrmSection} contacts={data.contacts} companies={data.companies} deals={deals} onDealsChange={setDeals} /> : activePage === 'agenda' ? <Agenda section={agendaSection} onSectionChange={setAgendaSection} /> : activePage === 'routine' ? <Routine /> : activePage === 'ticket' ? <Tickets tickets={tickets} onTicketsChange={setTickets} /> : activePage === 'inbox' ? (
             <Inbox
               contacts={data.contacts}
               companies={data.companies}
@@ -275,6 +315,8 @@ function App() {
               onTransfer={transferConversation}
               onEndConversation={endConversation}
               onStartConversation={startConversation}
+              onCreateTicket={createTicketFromChat}
+              onCreateDeal={createDealFromChat}
             />
           ) : (
             <ManagementPage
