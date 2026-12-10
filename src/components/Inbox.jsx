@@ -36,6 +36,16 @@ function normalizePhone(phone) {
   return normalizeValidPhone(phone) || ''
 }
 
+function getSafeExternalUrl(value) {
+  if (typeof value !== 'string' || !value.trim()) return ''
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' ? url.href : ''
+  } catch {
+    return ''
+  }
+}
+
 function getMessagePresentation(message, conversation) {
   const text = message.text || ''
   const operatorPrefixes = [conversation?.assignedOperator, operatorDisplayName]
@@ -246,6 +256,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const contactCompany = contact?.companyId == null
     ? ''
     : companies.find((company) => String(company.id) === String(contact.companyId))?.name || ''
+  const referralUrl = getSafeExternalUrl(selected?.referral?.sourceUrl)
   const selectedPhone = normalizePhone(selected?.phone || contact?.phone)
   const selectedChatPhone = selected?.phone
   const selectedContactName = selected?.name || ''
@@ -895,7 +906,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       `Serviço: ${appointment.service}`,
       `Cliente: ${appointment.client}`,
       `Telefone: ${appointment.phone || selected.phone || contact?.phone || 'Não informado'}`,
-      `Veículo / identificação: ${appointment.vehicle}`,
+      `Veículo: ${appointment.vehicle}`,
       `Endereço: ${appointment.address}`,
       `Data: ${date}`,
       `Horário: ${appointment.time}`,
@@ -1116,6 +1127,15 @@ export default function Inbox({ conversations, contacts, companies = [], departm
               </div>
             </div>
             <div className="chat-context"><span className="context-icon"><Icon name="layers" size={15} /></span><span>Setor: <strong>{selected.departmentName || selected.queue}</strong></span><span className="context-divider" /><span>Responsável: <strong>{selected.assignedOperator === null ? 'Nenhum operador' : selected.assignedOperator || 'João Vitor'}</strong></span></div>
+            {selected.referral && <div className="ad-referral" aria-label="Origem do lead">
+              <span className="ad-referral-icon"><Icon name="layers" size={16} /></span>
+              <div className="ad-referral-copy">
+                <span className="ad-referral-label">{selected.referral.sourceType?.toLowerCase() === 'ad' ? 'Lead vindo de anúncio' : 'Origem do lead'}</span>
+                <strong>{selected.referral.headline || (selected.referral.sourceId ? `Anúncio ${selected.referral.sourceId}` : 'Anúncio do WhatsApp')}</strong>
+                {selected.referral.body && <p>{selected.referral.body}</p>}
+              </div>
+              {referralUrl && <a href={referralUrl} target="_blank" rel="noopener noreferrer">Ver anúncio</a>}
+            </div>}
             <div className="messages-area" ref={messagesAreaRef}>
               {chatMessages.map((item, index) => {
                 const dateInfo = getMessageDateInfo(item)

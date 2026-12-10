@@ -117,6 +117,7 @@ export async function onRequestPost(context) {
       return json({ received: true, duplicate: true })
     }
     const conversation = getOrCreateConversation(state, incoming.phone, incoming.name, 'customer')
+    if (incoming.referral && !conversation.referral) conversation.referral = incoming.referral
     const media = incoming.media
       ? await storeIncomingMedia(env, incoming, new URL(request.url).origin)
       : null

@@ -411,6 +411,16 @@ select:focus-visible {
   color: var(--blue);
 }
 
+.ad-referral {
+  border-bottom-color: var(--line);
+  color: #64746a;
+  background: #f3f8f5;
+}
+
+.ad-referral-copy strong {
+  color: #34483a;
+}
+
 .chat-date {
   padding: 12px 0 8px;
 }
@@ -1721,6 +1731,16 @@ select:focus-visible {
 .app-shell[data-theme="dark"] .chat-context {
   border-color: var(--line);
   background: #14232c;
+}
+
+.app-shell[data-theme="dark"] .ad-referral {
+  border-color: var(--line);
+  color: #a9bac1;
+  background: #172a32;
+}
+
+.app-shell[data-theme="dark"] .ad-referral-copy strong {
+  color: #dce7ec;
 }
 
 .app-shell[data-theme="dark"] .chat-header,

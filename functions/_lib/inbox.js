@@ -432,6 +432,32 @@ export function getOrCreateConversation(state, phone, name, direction) {
   return conversation
 }
 
+function extractReferral(referral) {
+  if (!referral || typeof referral !== 'object' || Array.isArray(referral)) return null
+
+  const sourceUrl = typeof referral.source_url === 'string' ? referral.source_url.trim().slice(0, 2048) : ''
+  let safeSourceUrl = ''
+  if (sourceUrl) {
+    try {
+      const url = new URL(sourceUrl)
+      if (url.protocol === 'https:') safeSourceUrl = url.href
+    } catch {
+      // Ignore malformed optional referral URLs.
+    }
+  }
+  const getText = (key, maxLength) => (
+    typeof referral[key] === 'string' ? referral[key].trim().slice(0, maxLength) : ''
+  )
+  const result = {
+    headline: getText('headline', 300),
+    body: getText('body', 2000),
+    sourceType: getText('source_type', 40),
+    sourceId: getText('source_id', 200),
+    sourceUrl: safeSourceUrl,
+  }
+  return Object.values(result).some(Boolean) ? result : null
+}
+
 export function extractIncomingMessage(event) {
   const metaValue = event.entry?.[0]?.changes?.[0]?.value
   if (metaValue) {
@@ -485,6 +511,7 @@ export function extractIncomingMessage(event) {
     name: sender.name || payload.name || '',
     text,
     providerId: payload.id || payload.messageId || event.id || null,
+    referral: extractReferral(payload.referral),
     media: mediaType && mediaSource
       ? { type: mediaType, sourceUrl: String(mediaSource), fileName, mimeType, caption: mediaCaption }
       : null,

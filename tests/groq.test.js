@@ -131,6 +131,68 @@ test('enables automatic replies only for an explicit true value', () => {
   assert.equal(isAiAutoReplyEnabled({}), false)
 })
 
+test('stores an ad referral on the conversation and keeps it on later messages', async () => {
+  let storedState = {
+    contacts: [],
+    conversations: [],
+    messagesByPhone: {},
+    processedWebhookIds: [],
+  }
+  const env = {
+    GUPSHUP_MODE: 'simulation',
+    MEGAZAP_STORE: {
+      get: async () => structuredClone(storedState),
+      put: async (_key, value) => { storedState = JSON.parse(value) },
+    },
+  }
+
+  async function receiveMessage(id, referral) {
+    const request = new Request('https://example.test/webhooks/gupshup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type: 'message',
+        payload: {
+          id,
+          source: '5585999993333',
+          type: 'text',
+          payload: { text: 'Olá' },
+          sender: { name: 'Cliente' },
+          ...(referral ? { referral } : {}),
+        },
+      }),
+    })
+    return onRequestPost({ request, env })
+  }
+
+  const referral = {
+    headline: 'Converse com a gente',
+    body: 'Saiba mais sobre nossos serviços.',
+    source_type: 'ad',
+    source_id: '6570618339781',
+    source_url: 'https://fb.me/3tkSI06bP',
+  }
+  const firstResponse = await receiveMessage('ad-message', referral)
+  assert.equal(firstResponse.status, 200)
+  assert.deepEqual(storedState.conversations[0].referral, {
+    headline: 'Converse com a gente',
+    body: 'Saiba mais sobre nossos serviços.',
+    sourceType: 'ad',
+    sourceId: '6570618339781',
+    sourceUrl: 'https://fb.me/3tkSI06bP',
+  })
+
+  const nextResponse = await receiveMessage('follow-up-message')
+  assert.equal(nextResponse.status, 200)
+  assert.deepEqual(storedState.conversations[0].referral, {
+    headline: 'Converse com a gente',
+    body: 'Saiba mais sobre nossos serviços.',
+    sourceType: 'ad',
+    sourceId: '6570618339781',
+    sourceUrl: 'https://fb.me/3tkSI06bP',
+  })
+})
+
 test('auto-replies while a conversation is waiting, including existing contacts', async () => {
   const originalFetch = globalThis.fetch
   const waitingPhone = '5585999990000'
