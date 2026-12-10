@@ -110,6 +110,8 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const [dealOpen, setDealOpen] = useState(false)
   const [nextContactOpen, setNextContactOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [recentMessageLimit, setRecentMessageLimit] = useState(20)
+  const [historyFilter, setHistoryFilter] = useState(null)
   const [transferOpen, setTransferOpen] = useState(false)
   const [confirmEndOpen, setConfirmEndOpen] = useState(false)
   const [contactPickerOpen, setContactPickerOpen] = useState(false)
@@ -303,9 +305,25 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     ))
     setEditingContactDetails(false)
   }
-  const chatMessages = useMemo(() => (
+  const allChatMessages = useMemo(() => (
     selectedChatPhone ? getMessagesForPhone(testInbox.messagesByPhone, selectedChatPhone) : []
   ), [selectedChatPhone, testInbox.messagesByPhone])
+
+  const chatMessages = useMemo(() => {
+    let messages = allChatMessages
+
+    if (historyFilter) {
+      const { start, end } = historyFilter
+      messages = messages.filter((message) => {
+        const date = message.date || ''
+        return date >= start && date <= end
+      })
+    } else {
+      messages = messages.slice(-recentMessageLimit)
+    }
+
+    return messages
+  }, [allChatMessages, historyFilter, recentMessageLimit])
   const cachedLeadTemperature = selectedPhone ? leadTemperatureCacheRef.current[selectedPhone] : null
   const leadTemperature = useMemo(() => {
     const result = calculateLeadTemperature({
@@ -334,6 +352,10 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       console.error('Não foi possível salvar a temperatura do lead neste navegador.', error)
     }
   }, [leadTemperature, leadTemperatureNow, selectedPhone])
+
+  useEffect(() => {
+    setHistoryFilter(null)
+  }, [selectedId])
 
   const customerWindowOpen = isWithinCustomerWindow(chatMessages)
   const customerMessages = chatMessages.filter((item) => item.from === 'customer')
@@ -1145,6 +1167,12 @@ export default function Inbox({ conversations, contacts, companies = [], departm
               </div>
               {referralImageUrl && <img className="ad-referral-image" src={referralImageUrl} alt={selected.referral.headline || 'Imagem do anúncio'} loading="lazy" referrerPolicy="no-referrer" />}
             </div>}
+            {historyFilter && (
+              <div className="history-active-banner">
+                <span>Exibindo mensagens de {historyFilter.start} até {historyFilter.end}</span>
+                <button type="button" className="icon-button" onClick={() => setHistoryFilter(null)} aria-label="Limpar filtro de histórico">×</button>
+              </div>
+            )}
             <div className="messages-area" ref={messagesAreaRef}>
               {chatMessages.map((item, index) => {
                 const dateInfo = getMessageDateInfo(item)
@@ -1373,8 +1401,12 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       {historyOpen && selected && (
         <ConversationHistoryModal
           contact={{ ...selected, phone: contact?.phone }}
-          messages={chatMessages}
+          messages={allChatMessages}
           onClose={() => setHistoryOpen(false)}
+          onLoadInChat={(start, end) => {
+            setHistoryFilter({ start, end })
+            setHistoryOpen(false)
+          }}
         />
       )}
       {appointmentOpen && selected && <AppointmentForm

@@ -4,7 +4,7 @@ import Icon from './Icon.jsx'
 import { formatDateInputValue, getLocalDateInputValue } from '../utils/date.js'
 import './ConversationHistoryModal.css'
 
-export default function ConversationHistoryModal({ contact, messages, onClose, loading = false, loadError = '' }) {
+export default function ConversationHistoryModal({ contact, messages, onClose, onLoadInChat, loading = false, loadError = '' }) {
   const today = getLocalDateInputValue()
   const [startDate, setStartDate] = useState(today)
   const [endDate, setEndDate] = useState(today)
@@ -69,7 +69,12 @@ export default function ConversationHistoryModal({ contact, messages, onClose, l
           ))}
           {!loading && !loadError && !filteredMessages.length && <p className="history-empty">{messages.length ? 'Nenhuma mensagem encontrada neste período.' : 'Ainda não há mensagens nesta conversa.'}</p>}
         </div>
-        <footer className="modal-footer"><button type="button" className="secondary-button" onClick={onClose}>Fechar histórico</button></footer>
+        <footer className="modal-footer">
+          {appliedRange && onLoadInChat ? (
+            <button type="button" className="primary-button" onClick={() => { onLoadInChat(appliedRange.start, appliedRange.end); onClose() }}>Carregar no chat</button>
+          ) : null}
+          <button type="button" className="secondary-button" onClick={onClose}>Fechar histórico</button>
+        </footer>
       </section>
     </div>
   )
