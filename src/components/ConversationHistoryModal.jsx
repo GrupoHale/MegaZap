@@ -8,7 +8,7 @@ export default function ConversationHistoryModal({ contact, onClose, onLoadInCha
   const [endDate, setEndDate] = useState(today)
 
   return (
-    <aside className="history-panel" role="dialog" aria-modal="true" aria-labelledby="history-title">
+    <div className="history-panel-content" role="dialog" aria-modal="true" aria-labelledby="history-title">
       <header className="history-panel-heading">
         <div>
           <span className="modal-icon"><Icon name="clock" size={18} /></span>
@@ -35,6 +35,6 @@ export default function ConversationHistoryModal({ contact, onClose, onLoadInCha
           <button type="button" className="secondary-button" onClick={onClose}>Cancelar</button>
         </div>
       </form>
-    </aside>
+    </div>
   )
 }

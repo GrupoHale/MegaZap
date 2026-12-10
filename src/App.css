@@ -1625,6 +1625,7 @@ kbd {
   background: #fff;
   display: flex;
   flex-direction: column;
+  overflow-y: auto;
 }
 
 .history-panel-heading {
@@ -1661,11 +1662,19 @@ kbd {
   font-size: 20px;
 }
 
+.history-panel-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
 .history-period {
+  flex: 1;
   padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  overflow-y: auto;
 }
 
 .history-period-fields {

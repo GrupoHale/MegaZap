@@ -1145,7 +1145,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
               </div>
               <div className="chat-actions">
                 <span className={`status-pill ${statusClass[selected.status]}`}>{selected.status}</span>
-                <button className="icon-button" title="Histórico de conversa" aria-label="Histórico de conversa" onClick={() => setHistoryOpen(true)}><Icon name="clock" size={18} /></button>
+                <button className="icon-button" title="Histórico de conversa" aria-label="Histórico de conversa" onClick={() => { setShowDetails(false); setHistoryOpen(true) }}><Icon name="clock" size={18} /></button>
                 <button className="icon-button" title="Transferir atendimento" aria-label="Transferir atendimento" onClick={() => setTransferOpen(true)} disabled={!canTransfer}><Icon name="transfer" size={18} /></button>
                 <button className="icon-button" title="Criar ticket para este cliente" aria-label={`Criar ticket para ${selected.name}`} onClick={createTicketForSelectedChat} disabled={!isConversationStarted}><Icon name="ticket" size={18} /></button>
                 <button className="icon-button" title="Criar negociação no CRM" aria-label={`Criar negociação para ${selected.name}`} onClick={createDealForSelectedChat} disabled={!isConversationStarted}><Icon name="layers" size={18} /></button>
@@ -1369,7 +1369,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
           )}
         </section>
 
-        {showDetails && <aside className="contact-panel">
+        {showDetails && !historyOpen && <aside className="contact-panel">
           <div className="contact-panel-heading"><h3>Detalhes do contato</h3><button className="icon-button" onClick={() => setShowDetails(false)} aria-label="Fechar detalhes">×</button></div>
           {selected ? <>
             <div className="contact-summary">
@@ -1396,19 +1396,17 @@ export default function Inbox({ conversations, contacts, companies = [], departm
             <button className="view-contact" onClick={() => onNavigate('contacts')}>Ver perfil completo <Icon name="chevron" size={15} /></button>
             <div className="contact-note"><Icon name="file" size={16} /><span><strong>Anotações</strong><small>Adicione uma nota sobre este contato</small></span><Icon name="plus" size={16} /></div>
           </> : <p className="empty-contact-state">Os dados do contato serão exibidos quando uma conversa for selecionada.</p>}
+        {historyOpen && <aside className="history-panel">
+          <ConversationHistoryModal
+            contact={{ ...selected, phone: contact?.phone }}
+            onClose={() => setHistoryOpen(false)}
+            onLoadInChat={(start, end) => {
+              setHistoryFilter({ start, end })
+              setHistoryOpen(false)
+            }}
+          />
         </aside>}
       </div>
-      {historyOpen && selected && (
-        <ConversationHistoryModal
-          contact={{ ...selected, phone: contact?.phone }}
-          messages={allChatMessages}
-          onClose={() => setHistoryOpen(false)}
-          onLoadInChat={(start, end) => {
-            setHistoryFilter({ start, end })
-            setHistoryOpen(false)
-          }}
-        />
-      )}
       {appointmentOpen && selected && <AppointmentForm
         side
         services={readAgendaData()?.services || defaultServices}
