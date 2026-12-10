@@ -1618,6 +1618,95 @@ kbd {
   font-size: 20px;
 }
 
+.history-panel {
+  width: 300px;
+  flex: 0 0 300px;
+  border-left: 1px solid #e9eeeb;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+}
+
+.history-panel-heading {
+  height: 65px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  border-bottom: 1px solid #e9eeeb;
+  background: #fff;
+}
+
+.history-panel-heading > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.history-panel-heading h2,
+.history-panel-heading h3 {
+  margin: 0;
+  color: #344239;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.history-panel-heading p {
+  margin: 2px 0 0;
+  color: #8b9890;
+  font-size: 11px;
+}
+
+.history-panel-heading .icon-button {
+  font-size: 20px;
+}
+
+.history-period {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.history-period-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.history-period-fields .form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.history-period-fields .form-field input {
+  height: 34px;
+  padding: 0 8px;
+  font-size: 13px;
+}
+
+.history-panel-actions {
+  padding: 16px;
+  display: flex;
+  gap: 10px;
+  border-top: 1px solid #e9eeeb;
+  background: #fbfcfd;
+}
+
+.history-panel-actions .primary-button {
+  flex: 1;
+  height: 34px;
+  font-size: 13px;
+  padding: 0 12px;
+}
+
+.history-panel-actions .secondary-button {
+  flex: 1;
+  height: 34px;
+  font-size: 13px;
+}
+
 .contact-summary {
   display: flex;
   flex-direction: column;
