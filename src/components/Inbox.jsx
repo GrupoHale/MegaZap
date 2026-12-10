@@ -27,7 +27,7 @@ const leadTemperatureLabels = { cold: 'Frio', warm: 'Morno', hot: 'Quente' }
 const conversationFilters = [
   { label: 'Em andamento', matches: (conversation) => conversation.status === 'Em atendimento' },
   { label: 'Fila de espera', matches: isWaitingConversation },
-  { label: 'Chatbot', matches: isChatbotConversation },
+  { label: 'IA', matches: isChatbotConversation },
 ]
 const operatorDisplayName = 'João Vitor'
 const composerEmojis = ['😀', '😂', '😊', '😍', '🥰', '😉', '🙌', '👏', '👍', '🙏', '❤️', '🎉', '🤔', '😅', '😢', '🔥', '✅', '✨']
@@ -104,7 +104,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const [showDetails, setShowDetails] = useState(true)
   const [contactEdits, setContactEdits] = useState({})
   const [editingContactDetails, setEditingContactDetails] = useState(false)
-  const [contactForm, setContactForm] = useState({ name: '', email: '' })
+  const [contactForm, setContactForm] = useState({ name: '', email: '', origin: '' })
   const [appointmentOpen, setAppointmentOpen] = useState(false)
   const [ticketOpen, setTicketOpen] = useState(false)
   const [dealOpen, setDealOpen] = useState(false)
@@ -260,12 +260,20 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const selectedPhone = normalizePhone(selected?.phone || contact?.phone)
   const selectedChatPhone = selected?.phone
   const selectedContactName = selected?.name || ''
+  const leadOrigin = contact?.origin
+    ? contact.origin
+    : selected?.referral
+      ? selected.referral.sourceType?.toLowerCase() === 'ad'
+        ? 'Anúncio'
+        : selected.referral.headline || selected.referral.sourceType || 'Não informado'
+      : 'Não informado'
 
   function beginContactEdit() {
     if (!contact) return
     setContactForm({
       name: contact.name || selected?.name || '',
       email: contact.email || '',
+      origin: contact.origin || '',
     })
     setEditingContactDetails(true)
   }
@@ -280,6 +288,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       ...contact,
       name,
       email: contactForm.email.trim(),
+      origin: contactForm.origin,
       initials,
     }
     const editKey = contact.id == null ? `phone:${normalizePhone(contact.phone)}` : `id:${contact.id}`
@@ -1347,11 +1356,13 @@ export default function Inbox({ conversations, contacts, companies = [], departm
                 <label className="form-field"><span>Telefone / WhatsApp</span><input value={contact?.phone || ''} readOnly /></label>
                 <label className="form-field"><span>E-mail</span><input type="email" value={contactForm.email} onChange={(event) => setContactForm({ ...contactForm, email: event.target.value })} /></label>
                 <label className="form-field"><span>Empresa</span><input value={contactCompany} readOnly /></label>
+                <label className="form-field"><span>Origem do lead</span><select value={contactForm.origin} onChange={(event) => setContactForm({ ...contactForm, origin: event.target.value })}><option value="">Selecione</option><option value="Facebook">Facebook</option><option value="Instagram">Instagram</option><option value="Google">Google</option><option value="Influencer">Influencer</option><option value="Indicação">Indicação</option></select></label>
                 <div className="contact-edit-actions"><button type="button" className="secondary-button" onClick={() => setEditingContactDetails(false)}>Cancelar</button><button type="submit" className="primary-button">Salvar</button></div>
               </form> : <>
                 <div className="detail-field"><span>Telefone</span><strong>{contact?.phone || '—'}</strong></div>
                 <div className="detail-field"><span>E-mail</span><strong>{contact?.email || 'Não informado'}</strong></div>
                 <div className="detail-field"><span>Empresa</span><strong>{contactCompany && <span className="company-label">{contactCompany}</span>}</strong></div>
+                <div className="detail-field"><span>Origem do lead</span><strong>{leadOrigin}</strong></div>
               </>}
             </div>
             <button className="view-contact" onClick={() => onNavigate('contacts')}>Ver perfil completo <Icon name="chevron" size={15} /></button>
