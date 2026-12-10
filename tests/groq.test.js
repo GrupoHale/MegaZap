@@ -171,6 +171,7 @@ test('stores an ad referral on the conversation and keeps it on later messages',
     source_type: 'ad',
     source_id: '6570618339781',
     source_url: 'https://fb.me/3tkSI06bP',
+    image_url: 'https://scontent.xx.fbcdn.net/ad.jpg',
   }
   const firstResponse = await receiveMessage('ad-message', referral)
   assert.equal(firstResponse.status, 200)
@@ -180,6 +181,7 @@ test('stores an ad referral on the conversation and keeps it on later messages',
     sourceType: 'ad',
     sourceId: '6570618339781',
     sourceUrl: 'https://fb.me/3tkSI06bP',
+    imageUrl: 'https://scontent.xx.fbcdn.net/ad.jpg',
   })
 
   const nextResponse = await receiveMessage('follow-up-message')
@@ -190,6 +192,7 @@ test('stores an ad referral on the conversation and keeps it on later messages',
     sourceType: 'ad',
     sourceId: '6570618339781',
     sourceUrl: 'https://fb.me/3tkSI06bP',
+    imageUrl: 'https://scontent.xx.fbcdn.net/ad.jpg',
   })
 })
 

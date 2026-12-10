@@ -1058,16 +1058,14 @@
   line-height: 1.4;
 }
 
-.ad-referral>a {
-  flex: 0 0 auto;
-  margin: 1px 0 0 auto;
-  color: #356fb9;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.ad-referral>a:hover {
-  text-decoration: underline;
+.ad-referral-image {
+  width: 96px;
+  height: 72px;
+  flex: 0 0 96px;
+  align-self: center;
+  border: 1px solid #e0e9e3;
+  border-radius: 6px;
+  object-fit: cover;
 }
 
 .chat-date {

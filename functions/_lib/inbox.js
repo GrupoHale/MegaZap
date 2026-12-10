@@ -435,14 +435,13 @@ export function getOrCreateConversation(state, phone, name, direction) {
 function extractReferral(referral) {
   if (!referral || typeof referral !== 'object' || Array.isArray(referral)) return null
 
-  const sourceUrl = typeof referral.source_url === 'string' ? referral.source_url.trim().slice(0, 2048) : ''
-  let safeSourceUrl = ''
-  if (sourceUrl) {
+  const getSafeUrl = (value) => {
+    if (typeof value !== 'string' || !value.trim()) return ''
     try {
-      const url = new URL(sourceUrl)
-      if (url.protocol === 'https:') safeSourceUrl = url.href
+      const url = new URL(value.trim().slice(0, 2048))
+      return url.protocol === 'https:' ? url.href : ''
     } catch {
-      // Ignore malformed optional referral URLs.
+      return ''
     }
   }
   const getText = (key, maxLength) => (
@@ -453,7 +452,8 @@ function extractReferral(referral) {
     body: getText('body', 2000),
     sourceType: getText('source_type', 40),
     sourceId: getText('source_id', 200),
-    sourceUrl: safeSourceUrl,
+    sourceUrl: getSafeUrl(referral.source_url),
+    imageUrl: getSafeUrl(referral.image_url || referral.thumbnail_url),
   }
   return Object.values(result).some(Boolean) ? result : null
 }

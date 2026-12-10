@@ -256,7 +256,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const contactCompany = contact?.companyId == null
     ? ''
     : companies.find((company) => String(company.id) === String(contact.companyId))?.name || ''
-  const referralUrl = getSafeExternalUrl(selected?.referral?.sourceUrl)
+  const referralImageUrl = getSafeExternalUrl(selected?.referral?.imageUrl)
   const selectedPhone = normalizePhone(selected?.phone || contact?.phone)
   const selectedChatPhone = selected?.phone
   const selectedContactName = selected?.name || ''
@@ -1134,7 +1134,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
                 <strong>{selected.referral.headline || (selected.referral.sourceId ? `Anúncio ${selected.referral.sourceId}` : 'Anúncio do WhatsApp')}</strong>
                 {selected.referral.body && <p>{selected.referral.body}</p>}
               </div>
-              {referralUrl && <a href={referralUrl} target="_blank" rel="noopener noreferrer">Ver anúncio</a>}
+              {referralImageUrl && <img className="ad-referral-image" src={referralImageUrl} alt={selected.referral.headline || 'Imagem do anúncio'} loading="lazy" referrerPolicy="no-referrer" />}
             </div>}
             <div className="messages-area" ref={messagesAreaRef}>
               {chatMessages.map((item, index) => {
