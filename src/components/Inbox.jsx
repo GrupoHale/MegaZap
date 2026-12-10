@@ -264,7 +264,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     ? contact.origin
     : selected?.referral
       ? selected.referral.sourceType?.toLowerCase() === 'ad'
-        ? 'Anúncio'
+        ? `Anúncio - ${selected.referral.headline || (selected.referral.sourceId ? `Anúncio ${selected.referral.sourceId}` : 'Anúncio do WhatsApp')}`
         : selected.referral.headline || selected.referral.sourceType || 'Não informado'
       : 'Não informado'
 
