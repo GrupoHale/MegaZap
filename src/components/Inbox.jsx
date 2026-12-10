@@ -1369,43 +1369,55 @@ export default function Inbox({ conversations, contacts, companies = [], departm
           )}
         </section>
 
-        {showDetails && !historyOpen && <aside className="contact-panel">
-          <div className="contact-panel-heading"><h3>Detalhes do contato</h3><button className="icon-button" onClick={() => setShowDetails(false)} aria-label="Fechar detalhes">×</button></div>
-          {selected ? <>
-            <div className="contact-summary">
-              <Avatar name={selected.name} initials={selected.initials} color={selected.color} size="large" />
-              <strong>{selected.name}</strong>
-              {contactCompany && <span className="contact-tag company-label">{contactCompany}</span>}
-            </div>
-            <div className="detail-section">
-              <div className="detail-title">INFORMAÇÕES {!editingContactDetails && <button type="button" aria-label="Editar informações do contato" title="Editar informações" onClick={beginContactEdit}>✎</button>}</div>
-              {editingContactDetails ? <form className="contact-edit-form" onSubmit={saveContactDetails}>
-                <label className="form-field"><span>Nome</span><input required autoFocus value={contactForm.name} onChange={(event) => setContactForm({ ...contactForm, name: event.target.value })} /></label>
-                <label className="form-field"><span>Telefone / WhatsApp</span><input value={contact?.phone || ''} readOnly /></label>
-                <label className="form-field"><span>E-mail</span><input type="email" value={contactForm.email} onChange={(event) => setContactForm({ ...contactForm, email: event.target.value })} /></label>
-                <label className="form-field"><span>Empresa</span><input value={contactCompany} readOnly /></label>
-                <label className="form-field"><span>Origem do lead</span><select value={contactForm.origin} onChange={(event) => setContactForm({ ...contactForm, origin: event.target.value })}><option value="">Selecione</option><option value="Facebook">Facebook</option><option value="Instagram">Instagram</option><option value="Google">Google</option><option value="Influencer">Influencer</option><option value="Indicação">Indicação</option></select></label>
-                <div className="contact-edit-actions"><button type="button" className="secondary-button" onClick={() => setEditingContactDetails(false)}>Cancelar</button><button type="submit" className="primary-button">Salvar</button></div>
-              </form> : <>
-                <div className="detail-field"><span>Telefone</span><strong>{contact?.phone || '—'}</strong></div>
-                <div className="detail-field"><span>E-mail</span><strong>{contact?.email || 'Não informado'}</strong></div>
-                <div className="detail-field"><span>Empresa</span><strong>{contactCompany && <span className="company-label">{contactCompany}</span>}</strong></div>
-                <div className="detail-field"><span>Origem do lead</span><strong>{leadOrigin}</strong></div>
-              </>}
-            </div>
-            <button className="view-contact" onClick={() => onNavigate('contacts')}>Ver perfil completo <Icon name="chevron" size={15} /></button>
-            <div className="contact-note"><Icon name="file" size={16} /><span><strong>Anotações</strong><small>Adicione uma nota sobre este contato</small></span><Icon name="plus" size={16} /></div>
-          </> : <p className="empty-contact-state">Os dados do contato serão exibidos quando uma conversa for selecionada.</p>}
-        {historyOpen && <aside className="history-panel">
-          <ConversationHistoryModal
-            contact={{ ...selected, phone: contact?.phone }}
-            onClose={() => setHistoryOpen(false)}
-            onLoadInChat={(start, end) => {
-              setHistoryFilter({ start, end })
-              setHistoryOpen(false)
-            }}
-          />
-        </aside>}
+        {showDetails && !historyOpen ? (
+          <aside className="contact-panel">
+            <div className="contact-panel-heading"><h3>Detalhes do contato</h3><button className="icon-button" onClick={() => setShowDetails(false)} aria-label="Fechar detalhes">×</button></div>
+            {selected ? (
+              <>
+                <div className="contact-summary">
+                  <Avatar name={selected.name} initials={selected.initials} color={selected.color} size="large" />
+                  <strong>{selected.name}</strong>
+                  {contactCompany && <span className="contact-tag company-label">{contactCompany}</span>}
+                </div>
+                <div className="detail-section">
+                  <div className="detail-title">INFORMAÇÕES {!editingContactDetails && <button type="button" aria-label="Editar informações do contato" title="Editar informações" onClick={beginContactEdit}>✎</button>}</div>
+                  {editingContactDetails ? (
+                    <form className="contact-edit-form" onSubmit={saveContactDetails}>
+                      <label className="form-field"><span>Nome</span><input required autoFocus value={contactForm.name} onChange={(event) => setContactForm({ ...contactForm, name: event.target.value })} /></label>
+                      <label className="form-field"><span>Telefone / WhatsApp</span><input value={contact?.phone || ''} readOnly /></label>
+                      <label className="form-field"><span>E-mail</span><input type="email" value={contactForm.email} onChange={(event) => setContactForm({ ...contactForm, email: event.target.value })} /></label>
+                      <label className="form-field"><span>Empresa</span><input value={contactCompany} readOnly /></label>
+                      <label className="form-field"><span>Origem do lead</span><select value={contactForm.origin} onChange={(event) => setContactForm({ ...contactForm, origin: event.target.value })}><option value="">Selecione</option><option value="Facebook">Facebook</option><option value="Instagram">Instagram</option><option value="Google">Google</option><option value="Influencer">Influencer</option><option value="Indicação">Indicação</option></select></label>
+                      <div className="contact-edit-actions"><button type="button" className="secondary-button" onClick={() => setEditingContactDetails(false)}>Cancelar</button><button type="submit" className="primary-button">Salvar</button></div>
+                    </form>
+                  ) : (
+                    <>
+                      <div className="detail-field"><span>Telefone</span><strong>{contact?.phone || '—'}</strong></div>
+                      <div className="detail-field"><span>E-mail</span><strong>{contact?.email || 'Não informado'}</strong></div>
+                      <div className="detail-field"><span>Empresa</span><strong>{contactCompany && <span className="company-label">{contactCompany}</span>}</strong></div>
+                      <div className="detail-field"><span>Origem do lead</span><strong>{leadOrigin}</strong></div>
+                    </>
+                  )}
+                </div>
+                <button className="view-contact" onClick={() => onNavigate('contacts')}>Ver perfil completo <Icon name="chevron" size={15} /></button>
+                <div className="contact-note"><Icon name="file" size={16} /><span><strong>Anotações</strong><small>Adicione uma nota sobre este contato</small></span><Icon name="plus" size={16} /></div>
+              </>
+            ) : (
+              <p className="empty-contact-state">Os dados do contato serão exibidos quando uma conversa for selecionada.</p>
+            )}
+          </aside>
+        ) : historyOpen ? (
+          <aside className="history-panel">
+            <ConversationHistoryModal
+              contact={{ ...selected, phone: contact?.phone }}
+              onClose={() => setHistoryOpen(false)}
+              onLoadInChat={(start, end) => {
+                setHistoryFilter({ start, end })
+                setHistoryOpen(false)
+              }}
+            />
+          </aside>
+        ) : null}
       </div>
       {appointmentOpen && selected && <AppointmentForm
         side
