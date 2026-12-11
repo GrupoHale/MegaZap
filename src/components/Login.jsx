@@ -7,7 +7,7 @@ export default function Login({ onLogin }) {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault()
     setError('')
 
@@ -21,16 +21,21 @@ export default function Login({ onLogin }) {
     }
 
     setLoading(true)
-    // Simula autenticação - aqui você pode integrar com sua API real
-    setTimeout(() => {
+    try {
+      const response = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Erro no login')
+      
+      localStorage.setItem('megazap-token', data.token)
+      onLogin(data.user.email, password)
+    } catch (err) {
+      setError(err.message || 'Erro ao fazer login')
       setLoading(false)
-      // Para demonstração, aceita qualquer credencial válida
-      if (email && password) {
-        onLogin()
-      } else {
-        setError('Credenciais inválidas.')
-      }
-    }, 800)
+    }
   }
 
   return (

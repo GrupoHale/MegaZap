@@ -11,12 +11,32 @@ import {
 } from './functions/webhooks/gupshup.js'
 import { onRequestGet as getAnalytics } from './functions/api/analytics.js'
 import {
-  onRequestGetContacts, onRequestPostContacts, onRequestPutContacts,
-  onRequestGetConversations, onRequestPutConversations,
-  onRequestGetMessages,
-  onRequestGetOperators, onRequestPostOperators, onRequestPutOperators, onRequestDeleteOperators,
-  onRequestGetTags, onRequestPostTags, onRequestPutTags, onRequestDeleteTags
-} from './functions/api/crm.js'
+  onRequestPost as postAuthLogin,
+  onRequestPost as postAuthLogout,
+  onRequestGet as getAuthMe
+} from './functions/api/auth.js'
+import { onRequestGet as getCrmSync } from './functions/api/crm-sync.js'
+import {
+  onRequestGet as getCrmContacts, onRequestPost as postCrmContacts, onRequestPut as putCrmContacts, onRequestDelete as deleteCrmContacts
+} from './functions/api/crm-contacts.js'
+import {
+  onRequestGet as getCrmOperators, onRequestPost as postCrmOperators, onRequestPut as putCrmOperators, onRequestDelete as deleteCrmOperators
+} from './functions/api/crm-operators.js'
+import {
+  onRequestGet as getCrmDepartments, onRequestPost as postCrmDepartments, onRequestPut as putCrmDepartments, onRequestDelete as deleteCrmDepartments
+} from './functions/api/crm-departments.js'
+import {
+  onRequestGet as getCrmQueues, onRequestPost as postCrmQueues, onRequestPut as putCrmQueues, onRequestDelete as deleteCrmQueues
+} from './functions/api/crm-queues.js'
+import {
+  onRequestGet as getCrmTemplates, onRequestPost as postCrmTemplates, onRequestPut as putCrmTemplates, onRequestDelete as deleteCrmTemplates
+} from './functions/api/crm-templates.js'
+import {
+  onRequestGet as getCrmQuickReplies, onRequestPost as postCrmQuickReplies, onRequestPut as putCrmQuickReplies, onRequestDelete as deleteCrmQuickReplies
+} from './functions/api/crm-quick-replies.js'
+import {
+  onRequestGet as getCrmTags, onRequestPost as postCrmTags, onRequestPut as putCrmTags, onRequestDelete as deleteCrmTags
+} from './functions/api/crm-tags.js'
 import { json, sanitizeMediaFilename } from './functions/_lib/inbox.js'
 import { DurableObject } from 'cloudflare:workers'
 
@@ -204,42 +224,95 @@ export default {
       return getAnalytics(context)
     }
 
+    // ===== AUTH =====
+    if (pathname === '/api/auth/login' && request.method === 'POST') {
+      return postAuthLogin(context)
+    }
+    if (pathname === '/api/auth/logout' && request.method === 'POST') {
+      return postAuthLogout(context)
+    }
+    if (pathname === '/api/auth/me' && request.method === 'GET') {
+      return getAuthMe(context)
+    }
+
+    // ===== CRM SYNC (all data at once) =====
+    if (pathname === '/api/crm/sync' && request.method === 'GET') {
+      return getCrmSync(context)
+    }
+
     // ===== CRM - CONTACTS =====
     if (pathname === '/api/crm/contacts') {
-      if (request.method === 'GET') return onRequestGetContacts(context)
-      if (request.method === 'POST') return onRequestPostContacts(context)
-      if (request.method === 'PUT') return onRequestPutContacts(context)
+      if (request.method === 'GET') return getCrmContacts(context)
+      if (request.method === 'POST') return postCrmContacts(context)
+      if (request.method === 'PUT') return putCrmContacts(context)
+      if (request.method === 'DELETE') return deleteCrmContacts(context)
       return json({ error: 'Método não permitido.' }, 405)
     }
 
-    // ===== CRM - CONVERSATIONS =====
+    // ===== CRM - OPERATORS =====
+    if (pathname === '/api/crm/operators') {
+      if (request.method === 'GET') return getCrmOperators(context)
+      if (request.method === 'POST') return postCrmOperators(context)
+      if (request.method === 'PUT') return putCrmOperators(context)
+      if (request.method === 'DELETE') return deleteCrmOperators(context)
+      return json({ error: 'Método não permitido.' }, 405)
+    }
+
+    // ===== CRM - DEPARTMENTS =====
+    if (pathname === '/api/crm/departments') {
+      if (request.method === 'GET') return getCrmDepartments(context)
+      if (request.method === 'POST') return postCrmDepartments(context)
+      if (request.method === 'PUT') return putCrmDepartments(context)
+      if (request.method === 'DELETE') return deleteCrmDepartments(context)
+      return json({ error: 'Método não permitido.' }, 405)
+    }
+
+    // ===== CRM - QUEUES =====
+    if (pathname === '/api/crm/queues') {
+      if (request.method === 'GET') return getCrmQueues(context)
+      if (request.method === 'POST') return postCrmQueues(context)
+      if (request.method === 'PUT') return putCrmQueues(context)
+      if (request.method === 'DELETE') return deleteCrmQueues(context)
+      return json({ error: 'Método não permitido.' }, 405)
+    }
+
+    // ===== CRM - TEMPLATES =====
+    if (pathname === '/api/crm/templates') {
+      if (request.method === 'GET') return getCrmTemplates(context)
+      if (request.method === 'POST') return postCrmTemplates(context)
+      if (request.method === 'PUT') return putCrmTemplates(context)
+      if (request.method === 'DELETE') return deleteCrmTemplates(context)
+      return json({ error: 'Método não permitido.' }, 405)
+    }
+
+    // ===== CRM - QUICK REPLIES =====
+    if (pathname === '/api/crm/quick-replies') {
+      if (request.method === 'GET') return getCrmQuickReplies(context)
+      if (request.method === 'POST') return postCrmQuickReplies(context)
+      if (request.method === 'PUT') return putCrmQuickReplies(context)
+      if (request.method === 'DELETE') return deleteCrmQuickReplies(context)
+      return json({ error: 'Método não permitido.' }, 405)
+    }
+
+    // ===== CRM - TAGS =====
+    if (pathname === '/api/crm/tags') {
+      if (request.method === 'GET') return getCrmTags(context)
+      if (request.method === 'POST') return postCrmTags(context)
+      if (request.method === 'PUT') return putCrmTags(context)
+      if (request.method === 'DELETE') return deleteCrmTags(context)
+      return json({ error: 'Método não permitido.' }, 405)
+    }
+
+    // ===== CRM - CONVERSATIONS (legacy) =====
     if (pathname === '/api/crm/conversations') {
       if (request.method === 'GET') return onRequestGetConversations(context)
       if (request.method === 'PUT') return onRequestPutConversations(context)
       return json({ error: 'Método não permitido.' }, 405)
     }
 
-    // ===== CRM - MESSAGES =====
+    // ===== CRM - MESSAGES (legacy) =====
     if (pathname === '/api/crm/messages' && request.method === 'GET') {
       return onRequestGetMessages(context)
-    }
-
-    // ===== CRM - OPERATORS =====
-    if (pathname === '/api/crm/operators') {
-      if (request.method === 'GET') return onRequestGetOperators(context)
-      if (request.method === 'POST') return onRequestPostOperators(context)
-      if (request.method === 'PUT') return onRequestPutOperators(context)
-      if (request.method === 'DELETE') return onRequestDeleteOperators(context)
-      return json({ error: 'Método não permitido.' }, 405)
-    }
-
-    // ===== CRM - TAGS =====
-    if (pathname === '/api/crm/tags') {
-      if (request.method === 'GET') return onRequestGetTags(context)
-      if (request.method === 'POST') return onRequestPostTags(context)
-      if (request.method === 'PUT') return onRequestPutTags(context)
-      if (request.method === 'DELETE') return onRequestDeleteTags(context)
-      return json({ error: 'Método não permitido.' }, 405)
     }
 
     return env.ASSETS.fetch(request)

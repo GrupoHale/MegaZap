@@ -1,0 +1,415 @@
+import { useEffect, useState } from 'react'
+import Sidebar from './components/Sidebar.jsx'
+import PageHeader from './components/PageHeader.jsx'
+import Inbox from './components/Inbox.jsx'
+import ManagementPage from './components/ManagementPage.jsx'
+import Modal from './components/Modal.jsx'
+import StartChatModal from './components/StartChatModal.jsx'
+import ConfirmDeleteContactModal from './components/ConfirmDeleteContactModal.jsx'
+import ConfirmDeleteDepartmentModal from './components/ConfirmDeleteDepartmentModal.jsx'
+import ConversationHistoryModal from './components/ConversationHistoryModal.jsx'
+import Login from './components/Login.jsx'
+import CRM from './components/CRM.jsx'
+import Agenda from './components/Agenda.jsx'
+import Routine from './components/Routine.jsx'
+import Tickets from './components/Tickets.jsx'
+import { initialData } from './data/initialData.js'
+import { initialDeals } from './data/deals.js'
+import { initialTickets } from './data/tickets.js'
+import { fetchGupshupTemplates, fetchTestInbox } from './services/gupshupTest.js'
+
+import './App.css'
+import './clean-theme.css'
+import './crm.css'
+import './agenda.css'
+import './routine.css'
+import './tickets.css'
+
+const pageConfig = {
+  contacts: { title: 'Contatos', subtitle: 'Gerencie os contatos da sua operação.', addLabel: 'Adicionar contato' },
+  companies: { title: 'Empresas', subtitle: 'Cadastre empresas e associe os contatos da sua operação.', addLabel: 'Adicionar empresa' },
+  queues: { title: 'Filas de atendimento', subtitle: 'Organize as conversas por fluxo de atendimento.', addLabel: 'Criar fila' },
+  departments: { title: 'Setores', subtitle: 'Estruture sua equipe por áreas de atuação.', addLabel: 'Criar setor' },
+  operators: { title: 'Operadores', subtitle: 'Gerencie quem faz parte da sua equipe.', addLabel: 'Adicionar operador' },
+  quickReplies: { title: 'Mensagens rápidas', subtitle: 'Responda mais rápido com mensagens prontas.', addLabel: 'Nova mensagem' },
+  templates: { title: 'Templates', subtitle: 'Cadastre modelos aprovados na Gupshup para iniciar conversas pelo WhatsApp.', addLabel: 'Novo template' },
+}
+
+function App() {
+  const [theme, setTheme] = useState(() => {
+    try {
+      return window.localStorage.getItem('megazap-theme') === 'dark' ? 'dark' : 'light'
+    } catch {
+      return 'light'
+    }
+  })
+  const [isLoggedIn, setIsLoggedIn] = useState(false)
+  const [activePage, setActivePage] = useState('inbox')
+
+  function handleLogin() {
+    setIsLoggedIn(true)
+  }
+  const [workspace, setWorkspace] = useState('service')
+  const [crmSection, setCrmSection] = useState('Visão geral')
+  const [agendaSection, setAgendaSection] = useState('Calendário')
+  const [data, setData] = useState(initialData)
+  const [deals, setDeals] = useState(initialDeals)
+  const [tickets, setTickets] = useState(initialTickets)
+  const [modalOpen, setModalOpen] = useState(false)
+  const [chatContact, setChatContact] = useState(null)
+  const [inboxContact, setInboxContact] = useState(null)
+  const [editingContact, setEditingContact] = useState(null)
+  const [editingCompany, setEditingCompany] = useState(null)
+  const [editingDepartment, setEditingDepartment] = useState(null)
+  const [editingTemplate, setEditingTemplate] = useState(null)
+  const [deletingContact, setDeletingContact] = useState(null)
+  const [deletingDepartment, setDeletingDepartment] = useState(null)
+  const [historyContact, setHistoryContact] = useState(null)
+  const [historyMessages, setHistoryMessages] = useState([])
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [historyError, setHistoryError] = useState('')
+  const [templatesLoadError, setTemplatesLoadError] = useState('')
+
+  const config = pageConfig[activePage]
+  const currentOperator = data.operators.find((operator) => operator.name === 'João Vitor') || null
+
+  useEffect(() => {
+    let active = true
+    fetchGupshupTemplates()
+      .then((result) => {
+        if (!Array.isArray(result.templates)) {
+          throw new Error('A resposta da Gupshup não contém uma lista de templates.')
+        }
+        if (!active) return
+        if (result.templates.length === 0) {
+          setTemplatesLoadError('A Gupshup não retornou templates para o app configurado. Confira GUPSHUP_APP_ID e GUPSHUP_API_KEY.')
+          return
+        }
+        setTemplatesLoadError('')
+        setData((current) => ({
+          ...current,
+          templates: result.templates,
+        }))
+      })
+      .catch((error) => {
+        if (active) setTemplatesLoadError(error.message)
+      })
+    return () => { active = false }
+  }, [])
+
+  function toggleTheme() {
+    const next = theme === 'dark' ? 'light' : 'dark'
+    setTheme(next)
+    try { window.localStorage.setItem('megazap-theme', next) } catch { /* Theme still changes for this session. */ }
+  }
+
+  function saveRecord(record) {
+    if (activePage === 'departments') {
+      const department = { ...record, id: editingDepartment?.id || Date.now(), queueName: record.queueName || record.name }
+      const operatorIds = (record.operatorIds || []).map(String)
+      setData((current) => ({
+        ...current,
+        departments: editingDepartment
+          ? current.departments.map((item) => item.id === editingDepartment.id ? department : item)
+          : [department, ...current.departments],
+        operators: current.operators.map((operator) => {
+          const departmentIds = (operator.departmentIds || current.departments.filter((item) => item.operatorIds?.includes(String(operator.id))).map((item) => String(item.id)))
+            .filter((id) => String(id) !== String(department.id))
+          if (operatorIds.includes(String(operator.id))) departmentIds.push(String(department.id))
+          return { ...operator, departmentIds, department: current.departments.find((item) => departmentIds.includes(String(item.id)))?.name || (operatorIds.includes(String(operator.id)) ? department.name : '') }
+        }),
+      }))
+      setEditingDepartment(null)
+      setModalOpen(false)
+      return
+    }
+    if (activePage === 'templates' && editingTemplate) {
+      setData((current) => ({
+        ...current,
+        templates: current.templates.map((item) => item.id === editingTemplate.id ? { ...item, ...record, id: item.id } : item),
+      }))
+      setEditingTemplate(null)
+      setModalOpen(false)
+      return
+    }
+    if (activePage === 'companies') {
+      const company = { ...record, id: editingCompany?.id || Date.now() }
+      const contactIds = (record.contactIds || []).map(String)
+      setData((current) => ({
+        ...current,
+        companies: editingCompany
+          ? current.companies.map((item) => item.id === editingCompany.id ? company : item)
+          : [company, ...current.companies],
+        contacts: current.contacts.map((contact) => {
+          const wasInCompany = String(contact.companyId) === String(company.id)
+          const shouldBeInCompany = contactIds.includes(String(contact.id))
+          return shouldBeInCompany
+            ? { ...contact, companyId: company.id }
+            : wasInCompany ? { ...contact, companyId: null } : contact
+        }),
+      }))
+      setEditingCompany(null)
+      setModalOpen(false)
+      return
+    }
+    if (editingContact) {
+      setData((current) => ({
+        ...current,
+        contacts: current.contacts.map((contact) => (
+          contact.id === editingContact.id ? { ...contact, ...record, id: contact.id } : contact
+        )),
+      }))
+      setEditingContact(null)
+      setModalOpen(false)
+      return
+    }
+    setData((current) => ({ ...current, [activePage]: [{ ...record, id: Date.now() }, ...current[activePage]] }))
+    setModalOpen(false)
+  }
+
+  function editContact(contact) {
+    setEditingContact(contact)
+    setModalOpen(true)
+  }
+
+  function updateContactFromChat(updatedContact) {
+    setData((current) => {
+      const phone = String(updatedContact.phone || '').replace(/\D/g, '')
+      let existingIndex = phone
+        ? current.contacts.findIndex((contact) => String(contact.phone || '').replace(/\D/g, '') === phone)
+        : -1
+      if (existingIndex === -1 && updatedContact.id != null) {
+        existingIndex = current.contacts.findIndex((contact) => String(contact.id) === String(updatedContact.id))
+      }
+
+      const existingContact = existingIndex === -1 ? null : current.contacts[existingIndex]
+      const savedContact = {
+        ...existingContact,
+        ...updatedContact,
+        id: existingContact?.id ?? updatedContact.id ?? Date.now(),
+      }
+      const contacts = existingIndex === -1
+        ? [savedContact, ...current.contacts]
+        : current.contacts.map((contact, index) => index === existingIndex ? savedContact : contact)
+
+      return { ...current, contacts }
+    })
+  }
+
+  function deleteContact() {
+    if (!deletingContact) return
+    setData((current) => ({
+      ...current,
+      contacts: current.contacts.filter((contact) => contact.id !== deletingContact.id),
+    }))
+    setDeletingContact(null)
+  }
+
+  function deleteDepartment() {
+    if (!deletingDepartment) return
+    setData((current) => {
+      const remainingDepartments = current.departments.filter((department) => department.id !== deletingDepartment.id)
+      return {
+        ...current,
+        departments: remainingDepartments,
+        operators: current.operators.map((operator) => {
+          const departmentIds = (operator.departmentIds || current.departments
+            .filter((department) => department.operatorIds?.map(String).includes(String(operator.id)))
+            .map((department) => String(department.id)))
+            .filter((id) => String(id) !== String(deletingDepartment.id))
+          return { ...operator, departmentIds, department: remainingDepartments.find((department) => departmentIds.includes(String(department.id)))?.name || '' }
+        }),
+        conversations: current.conversations.map((conversation) => (
+          String(conversation.departmentId) === String(deletingDepartment.id)
+            ? { ...conversation, departmentId: null, departmentName: '' }
+            : conversation
+        )),
+      }
+    })
+    setDeletingDepartment(null)
+  }
+
+  async function openContactHistory(contact) {
+    setHistoryContact(contact)
+    setHistoryMessages([])
+    setHistoryError('')
+    setHistoryLoading(true)
+    try {
+      const snapshot = await fetchTestInbox()
+      const phone = String(contact.phone || '').replace(/\D/g, '')
+      setHistoryMessages(snapshot.messagesByPhone?.[phone] || [])
+    } catch (error) {
+      setHistoryError(`Não foi possível carregar o histórico: ${error.message}`)
+    } finally {
+      setHistoryLoading(false)
+    }
+  }
+
+  async function startContactChat(contact) {
+    setChatContact(null)
+    setInboxContact(contact)
+    setActivePage('inbox')
+  }
+
+  function createTicketFromChat(ticketData) {
+    const nextNumber = Math.max(...tickets.map((ticket) => Number(ticket.id.slice(3))), 4820) + 1
+    const initials = ticketData.customer.split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase()
+    const ticket = {
+      ...ticketData,
+      id: `TK-${nextNumber}`,
+      initials,
+      color: 'blue',
+      category: 'Geral',
+      status: 'Aberto',
+      assignee: 'João Vitor',
+      assigneeInitials: 'JV',
+      updated: 'agora',
+      messages: [],
+    }
+    setTickets((current) => [ticket, ...current])
+    return ticket
+  }
+
+  function createDealFromChat(dealData) {
+    const deal = {
+      ...dealData,
+      id: Date.now(),
+      value: dealData.stage === 'Novos leads' ? null : Number(dealData.value),
+      owner: currentOperator?.name || 'João Vitor',
+      initials: currentOperator?.initials || 'JV',
+      color: currentOperator?.color || 'lilac',
+      date: 'Hoje',
+    }
+    setDeals((current) => [deal, ...current])
+    setCrmSection('Negócios')
+    return deal
+  }
+
+  function transferConversation({ conversationId, department, operator }) {
+    setData((current) => ({
+      ...current,
+      conversations: current.conversations.map((conversation) => (
+        conversation.id === conversationId
+          ? {
+            ...conversation,
+            queue: department.queueName || department.name,
+            departmentId: String(department.id),
+            departmentName: department.name,
+            assignedOperator: operator?.name || null,
+            status: operator ? 'Em atendimento' : 'Aguardando',
+          }
+          : conversation
+      )),
+    }))
+  }
+
+  function endConversation(conversationId) {
+    setData((current) => ({
+      ...current,
+      conversations: current.conversations.map((conversation) => (
+        conversation.id === conversationId ? { ...conversation, status: 'Resolvido' } : conversation
+      )),
+    }))
+  }
+
+  function startConversation(conversationId, operator = currentOperator) {
+    setData((current) => ({
+      ...current,
+      conversations: current.conversations.map((conversation) => (
+        conversation.id === conversationId
+          ? { ...conversation, status: 'Em atendimento', assignedOperator: operator?.name || null }
+          : conversation
+      )),
+    }))
+  }
+
+  return (
+    <div className="app-shell" data-theme={theme}>
+      {!isLoggedIn ? (
+        <Login onLogin={handleLogin} />
+      ) : (
+        <>
+          <Sidebar activePage={activePage === 'crm' ? crmSection : activePage === 'agenda' ? agendaSection : activePage} workspace={workspace} onNavigate={(page) => { if (page.startsWith('crm:')) { setCrmSection(page.slice(4)); setActivePage('crm') } else if (page.startsWith('agenda:')) { setAgendaSection(page.slice(7)); setActivePage('agenda') } else { setActivePage(page) } }} />
+          <PageHeader theme={theme} onToggleTheme={toggleTheme} workspace={workspace} onWorkspaceChange={(next) => { setWorkspace(next); if (next === 'crm') { setActivePage('crm') } else if (next === 'agenda') { setActivePage('agenda'); setAgendaSection('Calendário') } else if (next === 'routine') setActivePage('routine'); else if (next === 'ticket') setActivePage('ticket'); else if (activePage === 'crm' || activePage === 'agenda' || activePage === 'routine' || activePage === 'ticket') setActivePage('inbox') }} />
+          <main className="main-area">
+            <div className="page-transition" key={activePage}>
+              {activePage === 'crm' ? <CRM section={crmSection} onSectionChange={setCrmSection} contacts={data.contacts} companies={data.companies} deals={deals} onDealsChange={setDeals} /> : activePage === 'agenda' ? <Agenda section={agendaSection} onSectionChange={setAgendaSection} /> : activePage === 'routine' ? <Routine /> : activePage === 'ticket' ? <Tickets tickets={tickets} onTicketsChange={setTickets} /> : activePage === 'inbox' ? (
+                <Inbox
+                  contacts={data.contacts}
+                  companies={data.companies}
+                  conversations={data.conversations}
+                  departments={data.departments}
+                  operators={data.operators}
+                  currentOperator={currentOperator}
+                  quickReplies={data.quickReplies}
+                  templates={data.templates}
+                  initialContact={inboxContact}
+                  onInitialContactHandled={() => setInboxContact(null)}
+                  onNavigate={setActivePage}
+                  onTransfer={transferConversation}
+                  onEndConversation={endConversation}
+                  onStartConversation={startConversation}
+                  onCreateTicket={createTicketFromChat}
+                  onCreateDeal={createDealFromChat}
+                  onContactUpdate={updateContactFromChat}
+                />
+              ) : (
+                <ManagementPage
+                  page={activePage}
+                  config={config}
+                  records={data[activePage]}
+                  companies={data.companies}
+                  contacts={data.contacts}
+                  onAdd={() => { setEditingContact(null); setEditingCompany(null); setEditingDepartment(null); setEditingTemplate(null); setModalOpen(true) }}
+                  onStartChat={activePage === 'contacts' ? startContactChat : undefined}
+                  onEditContact={editContact}
+                  onDeleteContact={setDeletingContact}
+                  onContactHistory={openContactHistory}
+                  onEditCompany={(company) => { setEditingCompany({ ...company, contactIds: data.contacts.filter((contact) => String(contact.companyId) === String(company.id)).map((contact) => contact.id) }); setModalOpen(true) }}
+                  onEditDepartment={(department) => { setEditingDepartment({ ...department, operatorIds: department.operatorIds || data.operators.filter((operator) => operator.department === department.name).map((operator) => operator.id) }); setModalOpen(true) }}
+                  onDeleteDepartment={setDeletingDepartment}
+                  onEditTemplate={(template) => { setEditingTemplate(template); setModalOpen(true) }}
+                />
+              )}
+            </div>
+          </main>
+          {modalOpen && config && (
+            <Modal
+              key={`record-modal-${activePage}-${editingContact?.id || editingCompany?.id || editingDepartment?.id || editingTemplate?.id || 'new'}`}
+              page={activePage}
+              title={editingContact || editingCompany || editingDepartment || editingTemplate ? `Editar ${activePage === 'companies' ? 'empresa' : activePage === 'departments' ? 'setor' : activePage === 'templates' ? 'template' : 'contato'}` : config.addLabel}
+              initialValues={editingContact || editingCompany || editingDepartment || editingTemplate || {}}
+              contacts={data.contacts}
+              operators={data.operators}
+              departments={data.departments}
+              onClose={() => { setModalOpen(false); setEditingContact(null); setEditingCompany(null); setEditingDepartment(null); setEditingTemplate(null) }}
+              onSubmit={saveRecord}
+            />
+          )}
+          {deletingContact && <ConfirmDeleteContactModal contact={deletingContact} onCancel={() => setDeletingContact(null)} onConfirm={deleteContact} />}
+          {deletingDepartment && <ConfirmDeleteDepartmentModal department={deletingDepartment} onCancel={() => setDeletingDepartment(null)} onConfirm={deleteDepartment} />}
+          {historyContact && <ConversationHistoryModal
+            contact={historyContact}
+            messages={historyMessages}
+            loading={historyLoading}
+            loadError={historyError}
+            onClose={() => setHistoryContact(null)}
+          />}
+          {chatContact && (
+            <StartChatModal
+              contact={chatContact}
+              templates={data.templates}
+              templatesLoadError={templatesLoadError}
+              departments={data.departments}
+              onClose={() => setChatContact(null)}
+              onManageTemplates={() => { setChatContact(null); setActivePage('templates') }}
+              onSent={() => { setChatContact(null); setActivePage('inbox') }}
+            />
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+export default App

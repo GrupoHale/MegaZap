@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+﻿import { useEffect, useState } from 'react'
 import Sidebar from './components/Sidebar.jsx'
 import PageHeader from './components/PageHeader.jsx'
 import Inbox from './components/Inbox.jsx'
@@ -26,12 +26,12 @@ import './routine.css'
 import './tickets.css'
 
 const pageConfig = {
-  contacts: { title: 'Contatos', subtitle: 'Gerencie os contatos da sua operação.', addLabel: 'Adicionar contato' },
-  companies: { title: 'Empresas', subtitle: 'Cadastre empresas e associe os contatos da sua operação.', addLabel: 'Adicionar empresa' },
+  contacts: { title: 'Contatos', subtitle: 'Gerencie os contatos da sua operaÃ§Ã£o.', addLabel: 'Adicionar contato' },
+  companies: { title: 'Empresas', subtitle: 'Cadastre empresas e associe os contatos da sua operaÃ§Ã£o.', addLabel: 'Adicionar empresa' },
   queues: { title: 'Filas de atendimento', subtitle: 'Organize as conversas por fluxo de atendimento.', addLabel: 'Criar fila' },
-  departments: { title: 'Setores', subtitle: 'Estruture sua equipe por áreas de atuação.', addLabel: 'Criar setor' },
+  departments: { title: 'Setores', subtitle: 'Estruture sua equipe por Ã¡reas de atuaÃ§Ã£o.', addLabel: 'Criar setor' },
   operators: { title: 'Operadores', subtitle: 'Gerencie quem faz parte da sua equipe.', addLabel: 'Adicionar operador' },
-  quickReplies: { title: 'Mensagens rápidas', subtitle: 'Responda mais rápido com mensagens prontas.', addLabel: 'Nova mensagem' },
+  quickReplies: { title: 'Mensagens rÃ¡pidas', subtitle: 'Responda mais rÃ¡pido com mensagens prontas.', addLabel: 'Nova mensagem' },
   templates: { title: 'Templates', subtitle: 'Cadastre modelos aprovados na Gupshup para iniciar conversas pelo WhatsApp.', addLabel: 'Novo template' },
 }
 
@@ -50,8 +50,8 @@ function App() {
     setIsLoggedIn(true)
   }
   const [workspace, setWorkspace] = useState('service')
-  const [crmSection, setCrmSection] = useState('Visão geral')
-  const [agendaSection, setAgendaSection] = useState('Calendário')
+  const [crmSection, setCrmSection] = useState('VisÃ£o geral')
+  const [agendaSection, setAgendaSection] = useState('CalendÃ¡rio')
   const [data, setData] = useState(initialData)
   const [deals, setDeals] = useState(initialDeals)
   const [tickets, setTickets] = useState(initialTickets)
@@ -71,18 +71,18 @@ function App() {
   const [templatesLoadError, setTemplatesLoadError] = useState('')
 
   const config = pageConfig[activePage]
-  const currentOperator = data.operators.find((operator) => operator.name === 'João Vitor') || null
+  const currentOperator = data.operators.find((operator) => operator.name === 'JoÃ£o Vitor') || null
 
   useEffect(() => {
     let active = true
     fetchGupshupTemplates()
       .then((result) => {
         if (!Array.isArray(result.templates)) {
-          throw new Error('A resposta da Gupshup não contém uma lista de templates.')
+          throw new Error('A resposta da Gupshup nÃ£o contÃ©m uma lista de templates.')
         }
         if (!active) return
         if (result.templates.length === 0) {
-          setTemplatesLoadError('A Gupshup não retornou templates para o app configurado. Confira GUPSHUP_APP_ID e GUPSHUP_API_KEY.')
+          setTemplatesLoadError('A Gupshup nÃ£o retornou templates para o app configurado. Confira GUPSHUP_APP_ID e GUPSHUP_API_KEY.')
           return
         }
         setTemplatesLoadError('')
@@ -239,7 +239,7 @@ function App() {
       const phone = String(contact.phone || '').replace(/\D/g, '')
       setHistoryMessages(snapshot.messagesByPhone?.[phone] || [])
     } catch (error) {
-      setHistoryError(`Não foi possível carregar o histórico: ${error.message}`)
+      setHistoryError(`NÃ£o foi possÃ­vel carregar o histÃ³rico: ${error.message}`)
     } finally {
       setHistoryLoading(false)
     }
@@ -261,7 +261,7 @@ function App() {
       color: 'blue',
       category: 'Geral',
       status: 'Aberto',
-      assignee: 'João Vitor',
+      assignee: 'JoÃ£o Vitor',
       assigneeInitials: 'JV',
       updated: 'agora',
       messages: [],
@@ -275,13 +275,13 @@ function App() {
       ...dealData,
       id: Date.now(),
       value: dealData.stage === 'Novos leads' ? null : Number(dealData.value),
-      owner: currentOperator?.name || 'João Vitor',
+      owner: currentOperator?.name || 'JoÃ£o Vitor',
       initials: currentOperator?.initials || 'JV',
       color: currentOperator?.color || 'lilac',
       date: 'Hoje',
     }
     setDeals((current) => [deal, ...current])
-    setCrmSection('Negócios')
+    setCrmSection('NegÃ³cios')
     return deal
   }
 
@@ -330,7 +330,7 @@ function App() {
       ) : (
         <>
           <Sidebar activePage={activePage === 'crm' ? crmSection : activePage === 'agenda' ? agendaSection : activePage} workspace={workspace} onNavigate={(page) => { if (page.startsWith('crm:')) { setCrmSection(page.slice(4)); setActivePage('crm') } else if (page.startsWith('agenda:')) { setAgendaSection(page.slice(7)); setActivePage('agenda') } else { setActivePage(page) } }} />
-          <PageHeader theme={theme} onToggleTheme={toggleTheme} workspace={workspace} onWorkspaceChange={(next) => { setWorkspace(next); if (next === 'crm') { setActivePage('crm') } else if (next === 'agenda') { setActivePage('agenda'); setAgendaSection('Calendário') } else if (next === 'routine') setActivePage('routine'); else if (next === 'ticket') setActivePage('ticket'); else if (activePage === 'crm' || activePage === 'agenda' || activePage === 'routine' || activePage === 'ticket') setActivePage('inbox') }} />
+          <PageHeader theme={theme} onToggleTheme={toggleTheme} workspace={workspace} onWorkspaceChange={(next) => { setWorkspace(next); if (next === 'crm') { setActivePage('crm') } else if (next === 'agenda') { setActivePage('agenda'); setAgendaSection('CalendÃ¡rio') } else if (next === 'routine') setActivePage('routine'); else if (next === 'ticket') setActivePage('ticket'); else if (activePage === 'crm' || activePage === 'agenda' || activePage === 'routine' || activePage === 'ticket') setActivePage('inbox') }} />
           <main className="main-area">
             <div className="page-transition" key={activePage}>
               {activePage === 'crm' ? <CRM section={crmSection} onSectionChange={setCrmSection} contacts={data.contacts} companies={data.companies} deals={deals} onDealsChange={setDeals} /> : activePage === 'agenda' ? <Agenda section={agendaSection} onSectionChange={setAgendaSection} /> : activePage === 'routine' ? <Routine /> : activePage === 'ticket' ? <Tickets tickets={tickets} onTicketsChange={setTickets} /> : activePage === 'inbox' ? (
