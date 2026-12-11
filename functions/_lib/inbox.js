@@ -1,9 +1,10 @@
 import { normalizePhone, samePhone, toWhatsAppDestination } from '../../src/utils/phone.js'
+import { getDB } from './db.js'
 
 const STORE_KEY = 'inbox-state'
 const DEFAULT_GUPSHUP_APP_ID = 'bf00ce26-a6aa-4b5a-96d3-7c70be307dba'
 
-export { normalizePhone, toWhatsAppDestination }
+export { normalizePhone, toWhatsAppDestination, getDB }
 
 export function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -131,10 +132,37 @@ export async function saveState(env, state) {
       body: JSON.stringify(state),
     })
     if (!response.ok) throw new Error('Não foi possível salvar o estado da caixa de entrada.')
-    return
+  } else {
+    await env.MEGAZAP_STORE.put(STORE_KEY, JSON.stringify(state))
   }
 
-  await env.MEGAZAP_STORE.put(STORE_KEY, JSON.stringify(state))
+  // Sync to D1 asynchronously (non-blocking)
+  if (env.DB) {
+    syncToD1(env, state).catch(err => console.error('D1 sync error:', err))
+  }
+}
+
+async function syncToD1(env, state) {
+  const db = getDB(env)
+  
+  // Sync contacts
+  for (const contact of state.contacts) {
+    await db.syncContactFromState(contact)
+  }
+  
+  // Sync conversations
+  for (const conv of state.conversations) {
+    await db.syncConversationFromState(conv)
+  }
+  
+  // Sync messages (only new ones - using INSERT OR IGNORE)
+  for (const [phone, messages] of Object.entries(state.messagesByPhone)) {
+    const conversation = state.conversations.find(c => c.phone === phone)
+    const conversationId = conversation?.id || phone
+    for (const msg of messages) {
+      await db.syncMessageFromState(msg, phone, conversationId)
+    }
+  }
 }
 
 export async function notifyInboxSubscribers(env) {

@@ -8,6 +8,7 @@ import StartChatModal from './components/StartChatModal.jsx'
 import ConfirmDeleteContactModal from './components/ConfirmDeleteContactModal.jsx'
 import ConfirmDeleteDepartmentModal from './components/ConfirmDeleteDepartmentModal.jsx'
 import ConversationHistoryModal from './components/ConversationHistoryModal.jsx'
+import Login from './components/Login.jsx'
 import CRM from './components/CRM.jsx'
 import Agenda from './components/Agenda.jsx'
 import Routine from './components/Routine.jsx'
@@ -42,7 +43,12 @@ function App() {
       return 'light'
     }
   })
+  const [isLoggedIn, setIsLoggedIn] = useState(false)
   const [activePage, setActivePage] = useState('inbox')
+
+  function handleLogin() {
+    setIsLoggedIn(true)
+  }
   const [workspace, setWorkspace] = useState('service')
   const [crmSection, setCrmSection] = useState('Visão geral')
   const [agendaSection, setAgendaSection] = useState('Calendário')
@@ -319,82 +325,88 @@ function App() {
 
   return (
     <div className="app-shell" data-theme={theme}>
-      <Sidebar activePage={activePage === 'crm' ? crmSection : activePage === 'agenda' ? agendaSection : activePage} workspace={workspace} onNavigate={(page) => { if (page.startsWith('crm:')) { setCrmSection(page.slice(4)); setActivePage('crm') } else if (page.startsWith('agenda:')) { setAgendaSection(page.slice(7)); setActivePage('agenda') } else { setActivePage(page) } }} />
-      <PageHeader theme={theme} onToggleTheme={toggleTheme} workspace={workspace} onWorkspaceChange={(next) => { setWorkspace(next); if (next === 'crm') { setActivePage('crm') } else if (next === 'agenda') { setActivePage('agenda'); setAgendaSection('Calendário') } else if (next === 'routine') setActivePage('routine'); else if (next === 'ticket') setActivePage('ticket'); else if (activePage === 'crm' || activePage === 'agenda' || activePage === 'routine' || activePage === 'ticket') setActivePage('inbox') }} />
-      <main className="main-area">
-        <div className="page-transition" key={activePage}>
-          {activePage === 'crm' ? <CRM section={crmSection} onSectionChange={setCrmSection} contacts={data.contacts} companies={data.companies} deals={deals} onDealsChange={setDeals} /> : activePage === 'agenda' ? <Agenda section={agendaSection} onSectionChange={setAgendaSection} /> : activePage === 'routine' ? <Routine /> : activePage === 'ticket' ? <Tickets tickets={tickets} onTicketsChange={setTickets} /> : activePage === 'inbox' ? (
-            <Inbox
-              contacts={data.contacts}
-              companies={data.companies}
-              conversations={data.conversations}
-              departments={data.departments}
-              operators={data.operators}
-              currentOperator={currentOperator}
-              quickReplies={data.quickReplies}
-              templates={data.templates}
-              initialContact={inboxContact}
-              onInitialContactHandled={() => setInboxContact(null)}
-              onNavigate={setActivePage}
-              onTransfer={transferConversation}
-              onEndConversation={endConversation}
-              onStartConversation={startConversation}
-              onCreateTicket={createTicketFromChat}
-              onCreateDeal={createDealFromChat}
-              onContactUpdate={updateContactFromChat}
-            />
-          ) : (
-            <ManagementPage
+      {!isLoggedIn ? (
+        <Login onLogin={handleLogin} />
+      ) : (
+        <>
+          <Sidebar activePage={activePage === 'crm' ? crmSection : activePage === 'agenda' ? agendaSection : activePage} workspace={workspace} onNavigate={(page) => { if (page.startsWith('crm:')) { setCrmSection(page.slice(4)); setActivePage('crm') } else if (page.startsWith('agenda:')) { setAgendaSection(page.slice(7)); setActivePage('agenda') } else { setActivePage(page) } }} />
+          <PageHeader theme={theme} onToggleTheme={toggleTheme} workspace={workspace} onWorkspaceChange={(next) => { setWorkspace(next); if (next === 'crm') { setActivePage('crm') } else if (next === 'agenda') { setActivePage('agenda'); setAgendaSection('Calendário') } else if (next === 'routine') setActivePage('routine'); else if (next === 'ticket') setActivePage('ticket'); else if (activePage === 'crm' || activePage === 'agenda' || activePage === 'routine' || activePage === 'ticket') setActivePage('inbox') }} />
+          <main className="main-area">
+            <div className="page-transition" key={activePage}>
+              {activePage === 'crm' ? <CRM section={crmSection} onSectionChange={setCrmSection} contacts={data.contacts} companies={data.companies} deals={deals} onDealsChange={setDeals} /> : activePage === 'agenda' ? <Agenda section={agendaSection} onSectionChange={setAgendaSection} /> : activePage === 'routine' ? <Routine /> : activePage === 'ticket' ? <Tickets tickets={tickets} onTicketsChange={setTickets} /> : activePage === 'inbox' ? (
+                <Inbox
+                  contacts={data.contacts}
+                  companies={data.companies}
+                  conversations={data.conversations}
+                  departments={data.departments}
+                  operators={data.operators}
+                  currentOperator={currentOperator}
+                  quickReplies={data.quickReplies}
+                  templates={data.templates}
+                  initialContact={inboxContact}
+                  onInitialContactHandled={() => setInboxContact(null)}
+                  onNavigate={setActivePage}
+                  onTransfer={transferConversation}
+                  onEndConversation={endConversation}
+                  onStartConversation={startConversation}
+                  onCreateTicket={createTicketFromChat}
+                  onCreateDeal={createDealFromChat}
+                  onContactUpdate={updateContactFromChat}
+                />
+              ) : (
+                <ManagementPage
+                  page={activePage}
+                  config={config}
+                  records={data[activePage]}
+                  companies={data.companies}
+                  contacts={data.contacts}
+                  onAdd={() => { setEditingContact(null); setEditingCompany(null); setEditingDepartment(null); setEditingTemplate(null); setModalOpen(true) }}
+                  onStartChat={activePage === 'contacts' ? startContactChat : undefined}
+                  onEditContact={editContact}
+                  onDeleteContact={setDeletingContact}
+                  onContactHistory={openContactHistory}
+                  onEditCompany={(company) => { setEditingCompany({ ...company, contactIds: data.contacts.filter((contact) => String(contact.companyId) === String(company.id)).map((contact) => contact.id) }); setModalOpen(true) }}
+                  onEditDepartment={(department) => { setEditingDepartment({ ...department, operatorIds: department.operatorIds || data.operators.filter((operator) => operator.department === department.name).map((operator) => operator.id) }); setModalOpen(true) }}
+                  onDeleteDepartment={setDeletingDepartment}
+                  onEditTemplate={(template) => { setEditingTemplate(template); setModalOpen(true) }}
+                />
+              )}
+            </div>
+          </main>
+          {modalOpen && config && (
+            <Modal
+              key={`record-modal-${activePage}-${editingContact?.id || editingCompany?.id || editingDepartment?.id || editingTemplate?.id || 'new'}`}
               page={activePage}
-              config={config}
-              records={data[activePage]}
-              companies={data.companies}
+              title={editingContact || editingCompany || editingDepartment || editingTemplate ? `Editar ${activePage === 'companies' ? 'empresa' : activePage === 'departments' ? 'setor' : activePage === 'templates' ? 'template' : 'contato'}` : config.addLabel}
+              initialValues={editingContact || editingCompany || editingDepartment || editingTemplate || {}}
               contacts={data.contacts}
-              onAdd={() => { setEditingContact(null); setEditingCompany(null); setEditingDepartment(null); setEditingTemplate(null); setModalOpen(true) }}
-              onStartChat={activePage === 'contacts' ? startContactChat : undefined}
-              onEditContact={editContact}
-              onDeleteContact={setDeletingContact}
-              onContactHistory={openContactHistory}
-              onEditCompany={(company) => { setEditingCompany({ ...company, contactIds: data.contacts.filter((contact) => String(contact.companyId) === String(company.id)).map((contact) => contact.id) }); setModalOpen(true) }}
-              onEditDepartment={(department) => { setEditingDepartment({ ...department, operatorIds: department.operatorIds || data.operators.filter((operator) => operator.department === department.name).map((operator) => operator.id) }); setModalOpen(true) }}
-              onDeleteDepartment={setDeletingDepartment}
-              onEditTemplate={(template) => { setEditingTemplate(template); setModalOpen(true) }}
+              operators={data.operators}
+              departments={data.departments}
+              onClose={() => { setModalOpen(false); setEditingContact(null); setEditingCompany(null); setEditingDepartment(null); setEditingTemplate(null) }}
+              onSubmit={saveRecord}
             />
           )}
-        </div>
-      </main>
-      {modalOpen && config && (
-        <Modal
-          key={`record-modal-${activePage}-${editingContact?.id || editingCompany?.id || editingDepartment?.id || editingTemplate?.id || 'new'}`}
-          page={activePage}
-          title={editingContact || editingCompany || editingDepartment || editingTemplate ? `Editar ${activePage === 'companies' ? 'empresa' : activePage === 'departments' ? 'setor' : activePage === 'templates' ? 'template' : 'contato'}` : config.addLabel}
-          initialValues={editingContact || editingCompany || editingDepartment || editingTemplate || {}}
-          contacts={data.contacts}
-          operators={data.operators}
-          departments={data.departments}
-          onClose={() => { setModalOpen(false); setEditingContact(null); setEditingCompany(null); setEditingDepartment(null); setEditingTemplate(null) }}
-          onSubmit={saveRecord}
-        />
-      )}
-      {deletingContact && <ConfirmDeleteContactModal contact={deletingContact} onCancel={() => setDeletingContact(null)} onConfirm={deleteContact} />}
-      {deletingDepartment && <ConfirmDeleteDepartmentModal department={deletingDepartment} onCancel={() => setDeletingDepartment(null)} onConfirm={deleteDepartment} />}
-      {historyContact && <ConversationHistoryModal
-        contact={historyContact}
-        messages={historyMessages}
-        loading={historyLoading}
-        loadError={historyError}
-        onClose={() => setHistoryContact(null)}
-      />}
-      {chatContact && (
-        <StartChatModal
-          contact={chatContact}
-          templates={data.templates}
-          templatesLoadError={templatesLoadError}
-          departments={data.departments}
-          onClose={() => setChatContact(null)}
-          onManageTemplates={() => { setChatContact(null); setActivePage('templates') }}
-          onSent={() => { setChatContact(null); setActivePage('inbox') }}
-        />
+          {deletingContact && <ConfirmDeleteContactModal contact={deletingContact} onCancel={() => setDeletingContact(null)} onConfirm={deleteContact} />}
+          {deletingDepartment && <ConfirmDeleteDepartmentModal department={deletingDepartment} onCancel={() => setDeletingDepartment(null)} onConfirm={deleteDepartment} />}
+          {historyContact && <ConversationHistoryModal
+            contact={historyContact}
+            messages={historyMessages}
+            loading={historyLoading}
+            loadError={historyError}
+            onClose={() => setHistoryContact(null)}
+          />}
+          {chatContact && (
+            <StartChatModal
+              contact={chatContact}
+              templates={data.templates}
+              templatesLoadError={templatesLoadError}
+              departments={data.departments}
+              onClose={() => setChatContact(null)}
+              onManageTemplates={() => { setChatContact(null); setActivePage('templates') }}
+              onSent={() => { setChatContact(null); setActivePage('inbox') }}
+            />
+          )}
+        </>
       )}
     </div>
   )

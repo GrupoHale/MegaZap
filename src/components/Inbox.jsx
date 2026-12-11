@@ -472,7 +472,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       'Seu ticket foi criado com sucesso.',
       `Protocolo: ${ticket.id}`,
       `Assunto: ${ticket.subject}`,
-      `Prioridade: ${ticket.priority}`,
+      `Prioridade: ${ticket.priority}\n`,
       'Nossa equipe acompanhará sua solicitação e responderá por aqui.',
     ].join('\n')
 

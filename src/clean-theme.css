@@ -1917,6 +1917,42 @@ select:focus-visible {
   background: #14232c;
 }
 
+.app-shell[data-theme="dark"] .login-backdrop {
+  background: #0a161fcc;
+}
+
+.app-shell[data-theme="dark"] .login-card {
+  border-color: #354751;
+  background: #14232c;
+}
+
+.app-shell[data-theme="dark"] .login-header {
+  border-color: #30424c;
+  background: #1a2b36;
+}
+
+.app-shell[data-theme="dark"] .login-icon {
+  color: #7abfff;
+  background: #1e3a4e;
+}
+
+.app-shell[data-theme="dark"] .login-header h2 {
+  color: #e0e9ed;
+}
+
+.app-shell[data-theme="dark"] .login-header p {
+  color: #9aabb4;
+}
+
+.app-shell[data-theme="dark"] .login-error {
+  color: #ffaaa2;
+}
+
+.app-shell[data-theme="dark"] .login-footer {
+  border-color: #30424c;
+  background: #192a33;
+}
+
 .app-shell[data-theme="dark"] .modal-header,
 .app-shell[data-theme="dark"] .modal-footer,
 .app-shell[data-theme="dark"] .history-summary,

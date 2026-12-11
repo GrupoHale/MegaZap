@@ -9,6 +9,14 @@ import {
   onRequestGet as getWebhookStatus,
   onRequestPost as receiveWebhook,
 } from './functions/webhooks/gupshup.js'
+import { onRequestGet as getAnalytics } from './functions/api/analytics.js'
+import {
+  onRequestGetContacts, onRequestPostContacts, onRequestPutContacts,
+  onRequestGetConversations, onRequestPutConversations,
+  onRequestGetMessages,
+  onRequestGetOperators, onRequestPostOperators, onRequestPutOperators, onRequestDeleteOperators,
+  onRequestGetTags, onRequestPostTags, onRequestPutTags, onRequestDeleteTags
+} from './functions/api/crm.js'
 import { json, sanitizeMediaFilename } from './functions/_lib/inbox.js'
 import { DurableObject } from 'cloudflare:workers'
 
@@ -189,6 +197,49 @@ export default {
 
     if (pathname === '/api/conversation/status' && request.method === 'POST') {
       return postConversationStatus(context)
+    }
+
+    // ===== ANALYTICS =====
+    if (pathname === '/api/analytics' && request.method === 'GET') {
+      return getAnalytics(context)
+    }
+
+    // ===== CRM - CONTACTS =====
+    if (pathname === '/api/crm/contacts') {
+      if (request.method === 'GET') return onRequestGetContacts(context)
+      if (request.method === 'POST') return onRequestPostContacts(context)
+      if (request.method === 'PUT') return onRequestPutContacts(context)
+      return json({ error: 'Método não permitido.' }, 405)
+    }
+
+    // ===== CRM - CONVERSATIONS =====
+    if (pathname === '/api/crm/conversations') {
+      if (request.method === 'GET') return onRequestGetConversations(context)
+      if (request.method === 'PUT') return onRequestPutConversations(context)
+      return json({ error: 'Método não permitido.' }, 405)
+    }
+
+    // ===== CRM - MESSAGES =====
+    if (pathname === '/api/crm/messages' && request.method === 'GET') {
+      return onRequestGetMessages(context)
+    }
+
+    // ===== CRM - OPERATORS =====
+    if (pathname === '/api/crm/operators') {
+      if (request.method === 'GET') return onRequestGetOperators(context)
+      if (request.method === 'POST') return onRequestPostOperators(context)
+      if (request.method === 'PUT') return onRequestPutOperators(context)
+      if (request.method === 'DELETE') return onRequestDeleteOperators(context)
+      return json({ error: 'Método não permitido.' }, 405)
+    }
+
+    // ===== CRM - TAGS =====
+    if (pathname === '/api/crm/tags') {
+      if (request.method === 'GET') return onRequestGetTags(context)
+      if (request.method === 'POST') return onRequestPostTags(context)
+      if (request.method === 'PUT') return onRequestPutTags(context)
+      if (request.method === 'DELETE') return onRequestDeleteTags(context)
+      return json({ error: 'Método não permitido.' }, 405)
     }
 
     return env.ASSETS.fetch(request)
