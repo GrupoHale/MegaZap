@@ -120,6 +120,65 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const [standaloneContact, setStandaloneContact] = useState(null)
   const [previewOnly, setPreviewOnly] = useState(false)
   const [templateReplyCheckpoint, setTemplateReplyCheckpoint] = useState(null)
+
+  // Helper function to manage modal states - closes all modals and opens the specified one
+  // If the modal is already open, it closes it (toggle behavior)
+  const openModal = (modalName) => {
+    const isOpening = modalName === 'history' && !historyOpen
+      || modalName === 'transfer' && !transferOpen
+      || modalName === 'appointment' && !appointmentOpen
+      || modalName === 'confirmEnd' && !confirmEndOpen
+      || modalName === 'nextContact' && !nextContactOpen
+      || modalName === 'ticket' && !ticketOpen
+      || modalName === 'deal' && !dealOpen
+      || modalName === 'contactPicker' && !contactPickerOpen
+      || modalName === 'startChat' && !startChatContact
+
+    // Close all modals first
+    setHistoryOpen(false)
+    setTransferOpen(false)
+    setAppointmentOpen(false)
+    setConfirmEndOpen(false)
+    setNextContactOpen(false)
+    setTicketOpen(false)
+    setDealOpen(false)
+    setContactPickerOpen(false)
+    setStartChatContact(null)
+    setShowDetails(false)
+
+    // Open the requested modal if it wasn't already open (toggle)
+    if (isOpening) {
+      switch (modalName) {
+        case 'history':
+          setHistoryOpen(true)
+          break
+        case 'transfer':
+          setTransferOpen(true)
+          break
+        case 'appointment':
+          setAppointmentOpen(true)
+          break
+        case 'confirmEnd':
+          setConfirmEndOpen(true)
+          break
+        case 'nextContact':
+          setNextContactOpen(true)
+          break
+        case 'ticket':
+          setTicketOpen(true)
+          break
+        case 'deal':
+          setDealOpen(true)
+          break
+        case 'contactPicker':
+          setContactPickerOpen(true)
+          break
+        case 'startChat':
+          setStartChatContact(selected)
+          break
+      }
+    }
+  }
   const [audioRecordingState, setAudioRecordingState] = useState('idle')
   const [audioRecordingSeconds, setAudioRecordingSeconds] = useState(0)
   const [audioRecordingUrl, setAudioRecordingUrl] = useState('')
@@ -381,13 +440,13 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const isConversationStarted = selected?.status === 'Em atendimento'
   const canTransfer = selected?.status !== 'Resolvido'
   function createTicketForSelectedChat() {
-    setTicketOpen(true)
+    openModal('ticket')
   }
 
   function createDealForSelectedChat() {
     setSendError('')
     setSendFeedback('')
-    setDealOpen(true)
+    openModal('deal')
   }
 
   function submitChatDeal(dealData) {
@@ -1100,7 +1159,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
         <section className="conversation-list">
           <div className="list-heading">
             <div><h2>Conversas</h2><span className="conversation-count">{allConversations.length}</span></div>
-            <button className="new-conversation" aria-label="Abrir conversa" title="Abrir conversa" onClick={() => { setContactSearch(''); setContactPickerOpen(true) }}><Icon name="plus" size={17} /></button>
+            <button className="new-conversation" aria-label="Abrir conversa" title="Abrir conversa" onClick={() => { setContactSearch(''); openModal('contactPicker') }}><Icon name="plus" size={17} /></button>
           </div>
           <label className="search-field"><Icon name="search" size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar conversa..." /></label>
           <div className="filter-row">
@@ -1145,16 +1204,16 @@ export default function Inbox({ conversations, contacts, companies = [], departm
               </div>
               <div className="chat-actions">
                 <span className={`status-pill ${statusClass[selected.status]}`}>{selected.status}</span>
-                <button className="icon-button" title="Histórico de conversa" aria-label="Histórico de conversa" onClick={() => { setShowDetails(false); setHistoryOpen(true) }}><Icon name="clock" size={18} /></button>
-                <button className="icon-button" title="Transferir atendimento" aria-label="Transferir atendimento" onClick={() => setTransferOpen(true)} disabled={!canTransfer}><Icon name="transfer" size={18} /></button>
-                <button className="icon-button" title="Criar ticket para este cliente" aria-label={`Criar ticket para ${selected.name}`} onClick={createTicketForSelectedChat} disabled={!isConversationStarted}><Icon name="ticket" size={18} /></button>
-                <button className="icon-button" title="Criar negociação no CRM" aria-label={`Criar negociação para ${selected.name}`} onClick={createDealForSelectedChat} disabled={!isConversationStarted}><Icon name="layers" size={18} /></button>
-                <button className="icon-button" title="Agendar próximo contato na rotina" aria-label="Agendar próximo contato na rotina" onClick={() => setNextContactOpen(true)} disabled={!isConversationStarted}><Icon name="clock" size={18} /></button>
-                <button className="icon-button" title="Agendar serviço para este contato" aria-label="Agendar serviço para este contato" onClick={() => { setShowDetails(false); setAppointmentOpen(true) }} disabled={!isConversationStarted}><Icon name="calendar" size={18} /></button>
+                <button className="icon-button" title="Histórico de conversa" aria-label="Histórico de conversa" onClick={() => openModal('history')}> <Icon name="clock" size={18} /></button>
+                <button className="icon-button" title="Transferir atendimento" aria-label="Transferir atendimento" onClick={() => openModal('transfer')} disabled={!canTransfer}><Icon name="transfer" size={18} /></button>
+                <button className="icon-button" title="Criar ticket para este cliente" aria-label={`Criar ticket para ${selected.name}`} onClick={() => openModal('ticket')} disabled={!isConversationStarted}><Icon name="ticket" size={18} /></button>
+                <button className="icon-button" title="Criar negociação no CRM" aria-label={`Criar negociação para ${selected.name}`} onClick={() => openModal('deal')} disabled={!isConversationStarted}><Icon name="layers" size={18} /></button>
+                <button className="icon-button" title="Agendar próximo contato na rotina" aria-label="Agendar próximo contato na rotina" onClick={() => openModal('nextContact')} disabled={!isConversationStarted}><Icon name="clock" size={18} /></button>
+                <button className="icon-button" title="Agendar serviço para este contato" aria-label="Agendar serviço para este contato" onClick={() => openModal('appointment')} disabled={!isConversationStarted}><Icon name="calendar" size={18} /></button>
                 <button className="icon-button" title="Ver dados do contato" onClick={() => setShowDetails((value) => !value)}><Icon name="users" size={18} /></button>
                 <button className="icon-button" aria-label="Mais opções" disabled={!isConversationStarted}><Icon name="more" size={19} /></button>
                 {(previewOnly || selected.requiresOperatorStart || (selected.status !== 'Em atendimento' && !hasOperatorSent)) && <button className="icon-button start-service-button" title="Iniciar atendimento" aria-label="Iniciar atendimento" onClick={requestStartConversation} disabled={sending}><Icon name="play" size={18} /></button>}
-                {selected.status === 'Em atendimento' && <><span className="chat-action-divider" aria-hidden="true" /><button className="icon-button end-service-button" title="Encerrar atendimento" aria-label="Encerrar atendimento" onClick={() => setConfirmEndOpen(true)}><Icon name="check" size={18} /></button></>}
+                {selected.status === 'Em atendimento' && <><span className="chat-action-divider" aria-hidden="true" /><button className="icon-button end-service-button" title="Encerrar atendimento" aria-label="Encerrar atendimento" onClick={() => openModal('confirmEnd')}><Icon name="check" size={18} /></button></>}
               </div>
             </div>
             <div className="chat-context"><span className="context-icon"><Icon name="layers" size={15} /></span><span>Setor: <strong>{selected.departmentName || selected.queue}</strong></span><span className="context-divider" /><span>Responsável: <strong>{selected.assignedOperator === null ? 'Nenhum operador' : selected.assignedOperator || 'João Vitor'}</strong></span></div>
@@ -1259,7 +1318,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
               <button
                 type="button"
                 className="primary-button"
-                onClick={() => setStartChatContact(contact || selected)}
+                onClick={() => openModal('startChat')}
               >
                 <Icon name="file" size={16} />Enviar template
               </button>
@@ -1406,18 +1465,17 @@ export default function Inbox({ conversations, contacts, companies = [], departm
               <p className="empty-contact-state">Os dados do contato serão exibidos quando uma conversa for selecionada.</p>
             )}
           </aside>
-        ) : historyOpen ? (
-          <aside className="history-panel">
-            <ConversationHistoryModal
-              contact={{ ...selected, phone: contact?.phone }}
-              onClose={() => setHistoryOpen(false)}
-              onLoadInChat={(start, end) => {
-                setHistoryFilter({ start, end })
-                setHistoryOpen(false)
-              }}
-            />
-          </aside>
         ) : null}
+      {historyOpen && selected && (
+        <ConversationHistoryModal
+          contact={{ ...selected, phone: contact?.phone }}
+          onClose={() => setHistoryOpen(false)}
+          onLoadInChat={(start, end) => {
+            setHistoryFilter({ start, end })
+            setHistoryOpen(false)
+          }}
+        />
+      )}
       </div>
       {appointmentOpen && selected && <AppointmentForm
         side
