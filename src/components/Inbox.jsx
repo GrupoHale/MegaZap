@@ -12,6 +12,7 @@ import CreateTicketForm from './CreateTicketForm.jsx'
 import CreateDealForm from './CreateDealForm.jsx'
 import { fetchTestInbox, sendMediaMessage, sendTestMessage, updateConversationStatus } from '../services/gupshupTest.js'
 import { defaultServices, defaultTechnicians, readAgendaData, saveAgendaData } from '../services/agendaStore.js'
+import { readLegacyRoutineCards, readPersistentData, writePersistentData } from '../services/persistentStore.js'
 import { normalizePhone as normalizeValidPhone, samePhone } from '../utils/phone.js'
 import { createRecordedAudioFile, MAX_AUDIO_RECORDING_SECONDS } from '../utils/audioRecording.js'
 import { isChatbotConversation, isWaitingConversation } from '../utils/conversationQueue.js'
@@ -201,6 +202,12 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const audioDestinationRef = useRef('')
   const seenIncomingMessagesRef = useRef(null)
   const previousConversationStatesRef = useRef(null)
+  const inboxContactsRef = useRef(new Map(contacts.map((contact) => [
+    normalizePhone(contact.phone) || String(contact.id),
+    contact,
+  ])))
+  const onContactUpdateRef = useRef(onContactUpdate)
+  onContactUpdateRef.current = onContactUpdate
   const leadTemperatureCacheRef = useRef(leadTemperatureCache)
 
   useEffect(() => {
@@ -627,6 +634,17 @@ export default function Inbox({ conversations, contacts, companies = [], departm
           }
           seenIncomingMessagesRef.current = nextSeenMessages
           previousConversationStatesRef.current = currentConversationStates
+          const nextContacts = new Map((snapshot.contacts || []).map((contact) => [
+            normalizePhone(contact.phone) || String(contact.id),
+            contact,
+          ]))
+          for (const [key, contact] of nextContacts) {
+            const previousContact = inboxContactsRef.current.get(key)
+            if (!previousContact || JSON.stringify(previousContact) !== JSON.stringify(contact)) {
+              onContactUpdateRef.current?.(contact)
+            }
+          }
+          inboxContactsRef.current = nextContacts
           setTestInbox(snapshot)
           setConnectionError('')
         }
@@ -980,10 +998,24 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   }
 
   async function confirmChatAppointment(appointment) {
-    const data = readAgendaData() || { appointments: [], services: defaultServices, technicians: defaultTechnicians }
     const savedAppointment = { ...appointment, id: Date.now() }
-    const nextAppointments = [...(data.appointments || []), savedAppointment]
-    saveAgendaData({ ...data, appointments: nextAppointments })
+    let agenda
+    try {
+      agenda = await readPersistentData('agenda-data')
+      const currentAppointments = Array.isArray(agenda?.appointments)
+        ? agenda.appointments
+        : readAgendaData()?.appointments || []
+      agenda = {
+        appointments: [...currentAppointments, savedAppointment],
+        services: Array.isArray(agenda?.services) ? agenda.services : readAgendaData()?.services || defaultServices,
+      }
+      await writePersistentData('agenda-data', agenda)
+    } catch (error) {
+      setSendError(`Não foi possível salvar o agendamento no D1: ${error.message}`)
+      return
+    }
+    const nextAppointments = agenda.appointments
+    saveAgendaData({ ...readAgendaData(), ...agenda, technicians: readAgendaData()?.technicians || defaultTechnicians })
     setAgendaAppointments(nextAppointments)
     setAppointmentOpen(false)
     if (!selectedPhone) {
@@ -1018,14 +1050,14 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     }
   }
 
-  function scheduleNextContact(schedule) {
-    const storageKey = 'megazap-routine-cards'
+  async function scheduleNextContact(schedule) {
     let cards
     try {
-      const saved = JSON.parse(window.localStorage.getItem(storageKey) || '[]')
-      cards = Array.isArray(saved) ? saved : []
-    } catch {
-      cards = []
+      const saved = await readPersistentData('routine-cards')
+      cards = Array.isArray(saved) ? saved : readLegacyRoutineCards()
+    } catch (error) {
+      setSendError(`Não foi possível carregar a rotina do D1: ${error.message}`)
+      return
     }
 
     const details = [
@@ -1047,9 +1079,9 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     }
 
     try {
-      window.localStorage.setItem(storageKey, JSON.stringify([...cards, nextCard]))
-    } catch {
-      setSendError('Não foi possível salvar o próximo contato na rotina.')
+      await writePersistentData('routine-cards', [...cards, nextCard])
+    } catch (error) {
+      setSendError(`Não foi possível salvar o próximo contato no D1: ${error.message}`)
       return
     }
 

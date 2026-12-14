@@ -1,10 +1,9 @@
 import { normalizePhone, samePhone, toWhatsAppDestination } from '../../src/utils/phone.js'
-import { getDB } from './db.js'
 
 const STORE_KEY = 'inbox-state'
 const DEFAULT_GUPSHUP_APP_ID = 'bf00ce26-a6aa-4b5a-96d3-7c70be307dba'
 
-export { normalizePhone, toWhatsAppDestination, getDB }
+export { normalizePhone, toWhatsAppDestination }
 
 export function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -93,6 +92,43 @@ function deduplicateStatePhones(state) {
 }
 
 export async function getState(env) {
+  if (env.DB) {
+    const stored = await env.DB.prepare('SELECT value FROM app_data WHERE key = ?').bind(STORE_KEY).first()
+    if (stored) {
+      const state = JSON.parse(stored.value)
+      if (deduplicateStatePhones(state)) await saveState(env, state)
+      return state
+    }
+
+    const [legacyState, workspaceRecord] = await Promise.all([
+      getLegacyState(env),
+      env.DB.prepare('SELECT value FROM app_data WHERE key = ?').bind('workspace').first(),
+    ])
+    const initialState = legacyState || createEmptyState()
+    if (workspaceRecord) {
+      const workspace = JSON.parse(workspaceRecord.value)
+      const workspaceContacts = workspace.data?.contacts
+      if (Array.isArray(workspaceContacts)) {
+        const contactsByPhone = new Map(initialState.contacts.map((contact) => [
+          normalizePhone(contact.phone) || String(contact.id),
+          contact,
+        ]))
+        for (const contact of workspaceContacts) {
+          const key = normalizePhone(contact.phone) || String(contact.id)
+          contactsByPhone.set(key, { ...contactsByPhone.get(key), ...contact })
+        }
+        initialState.contacts = [...contactsByPhone.values()]
+      }
+    }
+    deduplicateStatePhones(initialState)
+    await saveState(env, initialState)
+    return initialState
+  }
+
+  return getLegacyState(env)
+}
+
+async function getLegacyState(env) {
   if (env.MEGAZAP_STATE) {
     const id = env.MEGAZAP_STATE.idFromName('megazap-inbox')
     const stub = env.MEGAZAP_STATE.get(id)
@@ -117,12 +153,21 @@ export async function getState(env) {
     return initialState
   }
 
+  if (!env.MEGAZAP_STORE) return null
   const state = await env.MEGAZAP_STORE.get(STORE_KEY, 'json') || createEmptyState()
   if (deduplicateStatePhones(state)) await env.MEGAZAP_STORE.put(STORE_KEY, JSON.stringify(state))
   return state
 }
 
 export async function saveState(env, state) {
+  if (env.DB) {
+    await env.DB.prepare(`
+      INSERT INTO app_data (key, value, updated_at) VALUES (?, ?, ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+    `).bind(STORE_KEY, JSON.stringify(state), Date.now()).run()
+    return
+  }
+
   if (env.MEGAZAP_STATE) {
     const id = env.MEGAZAP_STATE.idFromName('megazap-inbox')
     const stub = env.MEGAZAP_STATE.get(id)
@@ -132,37 +177,10 @@ export async function saveState(env, state) {
       body: JSON.stringify(state),
     })
     if (!response.ok) throw new Error('Não foi possível salvar o estado da caixa de entrada.')
-  } else {
-    await env.MEGAZAP_STORE.put(STORE_KEY, JSON.stringify(state))
+    return
   }
 
-  // Sync to D1 asynchronously (non-blocking)
-  if (env.DB) {
-    syncToD1(env, state).catch(err => console.error('D1 sync error:', err))
-  }
-}
-
-async function syncToD1(env, state) {
-  const db = getDB(env)
-  
-  // Sync contacts
-  for (const contact of state.contacts) {
-    await db.syncContactFromState(contact)
-  }
-  
-  // Sync conversations
-  for (const conv of state.conversations) {
-    await db.syncConversationFromState(conv)
-  }
-  
-  // Sync messages (only new ones - using INSERT OR IGNORE)
-  for (const [phone, messages] of Object.entries(state.messagesByPhone)) {
-    const conversation = state.conversations.find(c => c.phone === phone)
-    const conversationId = conversation?.id || phone
-    for (const msg of messages) {
-      await db.syncMessageFromState(msg, phone, conversationId)
-    }
-  }
+  await env.MEGAZAP_STORE.put(STORE_KEY, JSON.stringify(state))
 }
 
 export async function notifyInboxSubscribers(env) {

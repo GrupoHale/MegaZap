@@ -5,6 +5,7 @@ import AgendaBoard from './AgendaBoard.jsx'
 import AgendaTeam from './AgendaTeam.jsx'
 import AppointmentForm from './AppointmentForm.jsx'
 import { readAgendaData, saveAgendaData } from '../services/agendaStore.js'
+import { readPersistentData, writePersistentData } from '../services/persistentStore.js'
 
 const initialServices = [
   { name: 'Instalação', detail: 'Instalação de rastreador e configuração', duration: '1h 30min', color: 'install', icon: 'plus' },
@@ -51,7 +52,8 @@ export default function Agenda({ section = 'Calendário', onSectionChange }) {
   const [selectedWeek, setSelectedWeek] = useState(() => weekStart(new Date()))
   const [appointments, setAppointments] = useState(() => readAgendaData()?.appointments || initialAppointments(new Date()))
   const [technicians, setTechnicians] = useState(() => readAgendaData()?.technicians || initialTechnicians)
-  const [services, setServices] = useState(() => readAgendaData()?.services || initialServices)
+  const [services, setServices] = useState(initialServices)
+  const [servicesLoaded, setServicesLoaded] = useState(false)
   const [filter, setFilter] = useState('Todos os serviços')
   const [showForm, setShowForm] = useState(false)
   const [showServiceForm, setShowServiceForm] = useState(false)
@@ -62,7 +64,30 @@ export default function Agenda({ section = 'Calendário', onSectionChange }) {
   const weekDates = useMemo(() => Array.from({ length: 7 }, (_, index) => { const date = new Date(selectedWeek); date.setDate(date.getDate() + index); return date }), [selectedWeek])
   const visibleAppointments = useMemo(() => appointments.filter((appointment) => (filter === 'Todos os serviços' || appointment.service === filter) && weekDates.some((date) => idFor(date) === appointment.date)), [appointments, filter, weekDates])
   const todayId = idFor(new Date())
-  useEffect(() => saveAgendaData({ appointments, technicians, services }), [appointments, technicians, services])
+  useEffect(() => {
+    let active = true
+    readPersistentData('agenda-data')
+      .then((saved) => {
+        if (!active) return
+        const legacyData = readAgendaData()
+        setAppointments(Array.isArray(saved?.appointments) ? saved.appointments : legacyData?.appointments || initialAppointments(new Date()))
+        setServices(Array.isArray(saved?.services) ? saved.services : legacyData?.services || initialServices)
+        setServicesLoaded(true)
+      })
+      .catch((error) => {
+        if (active) setNotice(`Não foi possível carregar os serviços do D1: ${error.message}`)
+      })
+    return () => { active = false }
+  }, [])
+  useEffect(() => {
+    if (!servicesLoaded) return
+    saveAgendaData({ appointments, technicians, services })
+  }, [appointments, services, servicesLoaded, technicians])
+  useEffect(() => {
+    if (!servicesLoaded) return
+    writePersistentData('agenda-data', { appointments, services })
+      .catch((error) => setNotice(`Não foi possível salvar os serviços no D1: ${error.message}`))
+  }, [appointments, services, servicesLoaded])
   const completeForm = (form) => {
     setAppointments((current) => [...current, { ...form, id: Date.now() }])
     setShowForm(false)

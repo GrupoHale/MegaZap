@@ -1,421 +1,598 @@
-export class Database {
-  constructor(env) {
-    this.db = env.DB;
-    this.env = env;
+/**
+ * Cloudflare D1 Database Layer for MegaZap
+ * Provides persistent storage for conversations, contacts, companies, operators, messages, etc.
+ */
+
+// ===== SCHEMA =====
+/*
+-- Run this in D1 console or via wrangler d1 execute:
+CREATE TABLE IF NOT EXISTS companies (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  description TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS contacts (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  phone TEXT,
+  email TEXT,
+  company_id TEXT,
+  initials TEXT,
+  color TEXT DEFAULT 'blue',
+  origin TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_contacts_phone ON contacts(phone);
+CREATE INDEX IF NOT EXISTS idx_contacts_company ON contacts(company_id);
+
+CREATE TABLE IF NOT EXISTS operators (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  email TEXT,
+  department_id TEXT,
+  role TEXT DEFAULT 'Operador',
+  initials TEXT,
+  color TEXT DEFAULT 'blue',
+  is_active INTEGER DEFAULT 1,
+  department_ids TEXT, -- JSON array of department IDs
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS departments (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  description TEXT,
+  color TEXT DEFAULT 'blue',
+  queue_name TEXT,
+  operator_ids TEXT, -- JSON array of operator IDs
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS conversations (
+  id TEXT PRIMARY KEY,
+  phone TEXT NOT NULL,
+  name TEXT NOT NULL,
+  initials TEXT,
+  color TEXT DEFAULT 'blue',
+  preview TEXT DEFAULT '',
+  time TEXT DEFAULT '',
+  unread INTEGER DEFAULT 0,
+  queue TEXT,
+  department_id TEXT,
+  department_name TEXT,
+  status TEXT DEFAULT 'Aguardando', -- 'Aguardando', 'Em atendimento', 'Resolvido'
+  online INTEGER DEFAULT 1,
+  assigned_operator TEXT,
+  requires_operator_start INTEGER DEFAULT 0,
+  ai_handoff INTEGER DEFAULT 0,
+  referral TEXT, -- JSON
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_conversations_phone ON conversations(phone);
+CREATE INDEX IF NOT EXISTS idx_conversations_status ON conversations(status);
+CREATE INDEX IF NOT EXISTS idx_conversations_assigned ON conversations(assigned_operator);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id TEXT PRIMARY KEY,
+  conversation_id TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  from_type TEXT NOT NULL, -- 'customer', 'agent', 'system'
+  text TEXT DEFAULT '',
+  media TEXT, -- JSON: {type, url, fileName, mimeType, caption, size}
+  provider_id TEXT,
+  source TEXT, -- 'ai', 'gemini', etc.
+  timestamp INTEGER NOT NULL,
+  date TEXT NOT NULL,
+  time TEXT NOT NULL,
+  type TEXT, -- 'conversation_event'
+  action TEXT, -- 'started', 'ended'
+  operator TEXT,
+  created_at INTEGER NOT NULL,
+  FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id);
+CREATE INDEX IF NOT EXISTS idx_messages_phone ON messages(phone);
+CREATE INDEX IF NOT EXISTS idx_messages_timestamp ON messages(timestamp);
+
+CREATE TABLE IF NOT EXISTS quick_replies (
+  id TEXT PRIMARY KEY,
+  shortcut TEXT NOT NULL,
+  title TEXT NOT NULL,
+  message TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS templates (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  gupshup_id TEXT,
+  category TEXT DEFAULT 'UTILITY',
+  language TEXT DEFAULT 'Português (BR)',
+  status TEXT DEFAULT 'Rascunho', -- 'Rascunho', 'Aprovado'
+  message TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS queues (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  description TEXT,
+  color TEXT DEFAULT 'blue',
+  operators INTEGER DEFAULT 0,
+  active INTEGER DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS conversation_tags (
+  conversation_id TEXT NOT NULL,
+  tag_id TEXT NOT NULL,
+  PRIMARY KEY (conversation_id, tag_id),
+  FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE,
+  FOREIGN KEY (tag_id) REFERENCES tags(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS tags (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  color TEXT DEFAULT '#3B82F6',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS deals (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  company TEXT,
+  value REAL,
+  need TEXT,
+  owner TEXT,
+  initials TEXT,
+  color TEXT,
+  stage TEXT DEFAULT 'Novos leads',
+  date TEXT,
+  source TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS tickets (
+  id TEXT PRIMARY KEY,
+  subject TEXT NOT NULL,
+  customer TEXT NOT NULL,
+  email TEXT,
+  initials TEXT,
+  color TEXT,
+  channel TEXT,
+  category TEXT,
+  priority TEXT,
+  status TEXT,
+  assignee TEXT,
+  assignee_initials TEXT,
+  updated TEXT,
+  description TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+*/
+
+export function getDB(env) {
+  if (!env.DB) {
+    throw new Error('D1 binding "DB" not configured. Add [[d1_databases]] binding in wrangler.toml')
   }
+  return env.DB
+}
 
-  // ===== CONTACTS =====
-  async upsertContact(contact) {
-    const now = Date.now();
-    await this.db.prepare(`
-      INSERT INTO contacts (id, phone, name, email, company, initials, color, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(phone) DO UPDATE SET
-        name = excluded.name,
-        email = excluded.email,
-        company = excluded.company,
-        initials = excluded.initials,
-        color = excluded.color,
-        updated_at = excluded.updated_at
-    `).bind(
-      contact.id, contact.phone, contact.name,
-      contact.email || '', contact.company || '',
-      contact.initials, contact.color,
-      contact.created_at || now, now
-    ).run();
+// ===== HELPERS =====
+function now() { return Date.now() }
+function jsonParse(value, fallback) { try { return JSON.parse(value) } catch { return fallback } }
+function jsonStringify(value) { return JSON.stringify(value) }
+
+// ===== COMPANIES =====
+export async function getAllCompanies(db) {
+  const result = await db.prepare('SELECT * FROM companies ORDER BY name').all()
+  return result.results || []
+}
+
+export async function getCompanyById(db, id) {
+  const result = await db.prepare('SELECT * FROM companies WHERE id = ?').bind(id).first()
+  return result || null
+}
+
+export async function upsertCompany(db, company) {
+  const timestamp = now()
+  const exists = await getCompanyById(db, company.id)
+  if (exists) {
+    await db.prepare(`UPDATE companies SET name = ?, description = ?, updated_at = ? WHERE id = ?`)
+      .bind(company.name, company.description || '', timestamp, company.id).run()
+  } else {
+    await db.prepare(`INSERT INTO companies (id, name, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`)
+      .bind(company.id, company.name, company.description || '', timestamp, timestamp).run()
   }
+  return getCompanyById(db, company.id)
+}
 
-  async getContactByPhone(phone) {
-    return this.db.prepare('SELECT * FROM contacts WHERE phone = ?').bind(phone).first();
+export async function deleteCompany(db, id) {
+  await db.prepare('DELETE FROM companies WHERE id = ?').bind(id).run()
+  await db.prepare('UPDATE contacts SET company_id = NULL, updated_at = ? WHERE company_id = ?').bind(now(), id).run()
+}
+
+// ===== CONTACTS =====
+export async function getAllContacts(db) {
+  const result = await db.prepare('SELECT * FROM contacts ORDER BY name').all()
+  return result.results || []
+}
+
+export async function getContactById(db, id) {
+  const result = await db.prepare('SELECT * FROM contacts WHERE id = ?').bind(id).first()
+  return result || null
+}
+
+export async function getContactByPhone(db, phone) {
+  if (!phone) return null
+  const result = await db.prepare('SELECT * FROM contacts WHERE phone = ?').bind(phone).first()
+  return result || null
+}
+
+export async function upsertContact(db, contact) {
+  const timestamp = now()
+  const exists = contact.id ? await getContactById(db, contact.id) : null
+  const id = contact.id || crypto.randomUUID()
+  const initials = contact.initials || contact.name.split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0].toUpperCase()).join('')
+  const color = contact.color || 'blue'
+
+  if (exists) {
+    await db.prepare(`UPDATE contacts SET name = ?, phone = ?, email = ?, company_id = ?, initials = ?, color = ?, origin = ?, updated_at = ? WHERE id = ?`)
+      .bind(contact.name, contact.phone || '', contact.email || '', contact.company_id || null, initials, color, contact.origin || '', timestamp, id).run()
+  } else {
+    await db.prepare(`INSERT INTO contacts (id, name, phone, email, company_id, initials, color, origin, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(id, contact.name, contact.phone || '', contact.email || '', contact.company_id || null, initials, color, contact.origin || '', timestamp, timestamp).run()
   }
+  return getContactById(db, id)
+}
 
-  async getAllContacts() {
-    return this.db.prepare('SELECT * FROM contacts ORDER BY name').all();
+export async function deleteContact(db, id) {
+  await db.prepare('DELETE FROM contacts WHERE id = ?').bind(id).run()
+}
+
+// ===== OPERATORS =====
+export async function getAllOperators(db) {
+  const result = await db.prepare('SELECT * FROM operators WHERE is_active = 1 ORDER BY name').all()
+  const rows = result.results || []
+  return rows.map(row => ({ ...row, departmentIds: jsonParse(row.department_ids, []) }))
+}
+
+export async function getOperatorById(db, id) {
+  const result = await db.prepare('SELECT * FROM operators WHERE id = ?').bind(id).first()
+  if (!result) return null
+  return { ...result, departmentIds: jsonParse(result.department_ids, []) }
+}
+
+export async function upsertOperator(db, operator) {
+  const timestamp = now()
+  const exists = operator.id ? await getOperatorById(db, operator.id) : null
+  const id = operator.id || crypto.randomUUID()
+  const departmentIds = jsonStringify(operator.department_ids || operator.departmentIds || [])
+
+  if (exists) {
+    await db.prepare(`UPDATE operators SET name = ?, email = ?, department_id = ?, role = ?, initials = ?, color = ?, is_active = ?, department_ids = ?, updated_at = ? WHERE id = ?`)
+      .bind(operator.name, operator.email || '', operator.department_id || '', operator.role || 'Operador', operator.initials || '', operator.color || 'blue', operator.is_active !== false ? 1 : 0, departmentIds, timestamp, id).run()
+  } else {
+    await db.prepare(`INSERT INTO operators (id, name, email, department_id, role, initials, color, is_active, department_ids, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(id, operator.name, operator.email || '', operator.department_id || '', operator.role || 'Operador', operator.initials || '', operator.color || 'blue', operator.is_active !== false ? 1 : 0, departmentIds, timestamp, timestamp).run()
   }
+  return getOperatorById(db, id)
+}
 
-  async getContactById(id) {
-    return this.db.prepare('SELECT * FROM contacts WHERE id = ?').bind(id).first();
+export async function deleteOperator(db, id) {
+  await db.prepare('DELETE FROM operators WHERE id = ?').bind(id).run()
+}
+
+// ===== DEPARTMENTS =====
+export async function getAllDepartments(db) {
+  const result = await db.prepare('SELECT * FROM departments ORDER BY name').all()
+  const rows = result.results || []
+  return rows.map(row => ({ ...row, operatorIds: jsonParse(row.operator_ids, []) }))
+}
+
+export async function getDepartmentById(db, id) {
+  const result = await db.prepare('SELECT * FROM departments WHERE id = ?').bind(id).first()
+  if (!result) return null
+  return { ...result, operatorIds: jsonParse(result.operator_ids, []) }
+}
+
+export async function upsertDepartment(db, department) {
+  const timestamp = now()
+  const exists = department.id ? await getDepartmentById(db, department.id) : null
+  const id = department.id || crypto.randomUUID()
+  const operatorIds = jsonStringify(department.operatorIds || department.operator_ids || [])
+
+  if (exists) {
+    await db.prepare(`UPDATE departments SET name = ?, description = ?, color = ?, queue_name = ?, operator_ids = ?, updated_at = ? WHERE id = ?`)
+      .bind(department.name, department.description || '', department.color || 'blue', department.queueName || department.queue_name || '', operatorIds, timestamp, id).run()
+  } else {
+    await db.prepare(`INSERT INTO departments (id, name, description, color, queue_name, operator_ids, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(id, department.name, department.description || '', department.color || 'blue', department.queueName || department.queue_name || '', operatorIds, timestamp, timestamp).run()
   }
+  return getDepartmentById(db, id)
+}
 
-  // ===== CONVERSATIONS =====
-  async upsertConversation(conv) {
-    const now = Date.now();
-    await this.db.prepare(`
-      INSERT INTO conversations (
-        id, contact_id, phone, name, initials, color, preview, time, unread,
-        queue, department_id, department_name, status, online, assigned_operator,
-        requires_operator_start, ai_handoff, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(id) DO UPDATE SET
-        contact_id = excluded.contact_id,
-        phone = excluded.phone,
-        name = excluded.name,
-        initials = excluded.initials,
-        color = excluded.color,
-        preview = excluded.preview,
-        time = excluded.time,
-        unread = excluded.unread,
-        queue = excluded.queue,
-        department_id = excluded.department_id,
-        department_name = excluded.department_name,
-        status = excluded.status,
-        online = excluded.online,
-        assigned_operator = excluded.assigned_operator,
-        requires_operator_start = excluded.requires_operator_start,
-        ai_handoff = excluded.ai_handoff,
-        updated_at = excluded.updated_at
-    `).bind(
-      conv.id, conv.contact_id || conv.id, conv.phone, conv.name,
-      conv.initials, conv.color, conv.preview || '', conv.time || '',
-      conv.unread || 0, conv.queue || '', conv.department_id || '',
-      conv.department_name || '', conv.status, conv.online ? 1 : 0,
-      conv.assigned_operator || '', conv.requires_operator_start ? 1 : 0,
-      conv.ai_handoff ? 1 : 0, conv.created_at || now, now
-    ).run();
-  }
-
-  async getConversationByPhone(phone, status = null) {
-    let query = 'SELECT * FROM conversations WHERE phone = ?';
-    const params = [phone];
-    if (status) {
-      query += ' AND status = ?';
-      params.push(status);
-    }
-    query += ' ORDER BY updated_at DESC LIMIT 1';
-    return this.db.prepare(query).bind(...params).first();
-  }
-
-  async getConversationById(id) {
-    return this.db.prepare('SELECT * FROM conversations WHERE id = ?').bind(id).first();
-  }
-  async getAllConversations(filters = {}) {
-    let query = `
-      SELECT c.*, co.name as contact_name, co.email as contact_email
-      FROM conversations c
-      LEFT JOIN contacts co ON c.contact_id = co.id
-    `;
-    const conditions = [];
-    const params = [];
-
-    if (filters.status) {
-      conditions.push('c.status = ?');
-      params.push(filters.status);
-    }
-    if (filters.assigned_operator) {
-      conditions.push('c.assigned_operator = ?');
-      params.push(filters.assigned_operator);
-    }
-    if (filters.queue) {
-      conditions.push('c.queue = ?');
-      params.push(filters.queue);
-    }
-    if (filters.search) {
-      conditions.push('(c.name LIKE ? OR c.phone LIKE ? OR co.name LIKE ? OR co.email LIKE ?)');
-      const searchTerm = `%${filters.search}%`;
-      params.push(searchTerm, searchTerm, searchTerm, searchTerm);
-    }
-
-    if (conditions.length) {
-      query += ' WHERE ' + conditions.join(' AND ');
-    }
-
-    query += ' ORDER BY c.updated_at DESC';
-
-    if (filters.limit) {
-      query += ' LIMIT ?';
-      params.push(filters.limit);
-    }
-    if (filters.offset) {
-      query += ' OFFSET ?';
-      params.push(filters.offset);
-    }
-
-    return this.db.prepare(query).bind(...params).all();
-  }
-
-  async updateConversationStatus(id, status, operator = null) {
-    const now = Date.now();
-    let query = 'UPDATE conversations SET status = ?, updated_at = ?';
-    const params = [status, now];
-    if (operator) {
-      query += ', assigned_operator = ?';
-      params.push(operator);
-    }
-    if (status === 'Em atendimento') {
-      query += ', requires_operator_start = 0';
-    }
-    if (status === 'Resolvido') {
-      query += ', requires_operator_start = 1, assigned_operator = NULL';
-    }
-    query += ' WHERE id = ?';
-    params.push(id);
-    return this.db.prepare(query).bind(...params).run();
-  }
-
-  async updateConversation(id, updates) {
-    const now = Date.now();
-    const allowedFields = [
-      'name', 'initials', 'color', 'preview', 'time', 'unread',
-      'queue', 'department_id', 'department_name', 'status', 'online',
-      'assigned_operator', 'requires_operator_start', 'ai_handoff'
-    ];
-    const setClause = [];
-    const params = [];
-    for (const [key, value] of Object.entries(updates)) {
-      if (allowedFields.includes(key)) {
-        setClause.push(`${key} = ?`);
-        params.push(value);
-      }
-    }
-    if (!setClause.length) return;
-    setClause.push('updated_at = ?');
-    params.push(now);
-    params.push(id);
-    await this.db.prepare(`UPDATE conversations SET ${setClause.join(', ')} WHERE id = ?`).bind(...params).run();
-  }
-  // ===== MESSAGES =====
-  async insertMessage(message) {
-    await this.db.prepare(`
-      INSERT INTO messages (
-        id, conversation_id, phone, direction, text, type,
-        media_url, media_type, media_filename, media_mime_type, media_size,
-        provider_id, timestamp, date, time, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(id) DO NOTHING
-    `).bind(
-      message.id, message.conversation_id, message.phone,
-      message.direction, message.text || '', message.type || 'text',
-      message.media_url || '', message.media_type || '',
-      message.media_filename || '', message.media_mime_type || '',
-      message.media_size || 0, message.provider_id || '',
-      message.timestamp, message.date, message.time, Date.now()
-    ).run();
-  }
-
-  async getMessagesByPhone(phone, limit = 100, offset = 0) {
-    return this.db.prepare(`
-      SELECT * FROM messages WHERE phone = ?
-      ORDER BY timestamp DESC LIMIT ? OFFSET ?
-    `).bind(phone, limit, offset).all();
-  }
-
-  async getMessagesByConversation(conversationId, limit = 100, offset = 0) {
-    return this.db.prepare(`
-      SELECT * FROM messages WHERE conversation_id = ?
-      ORDER BY timestamp ASC LIMIT ? OFFSET ?
-    `).bind(conversationId, limit, offset).all();
-  }
-
-  async getMessageById(id) {
-    return this.db.prepare('SELECT * FROM messages WHERE id = ?').bind(id).first();
-  }
-
-  async getMessageByProviderId(providerId) {
-    return this.db.prepare('SELECT * FROM messages WHERE provider_id = ?').bind(providerId).first();
-  }
-
-  // ===== WEBHOOKS =====
-  async isWebhookProcessed(id) {
-    const result = await this.db.prepare('SELECT 1 FROM processed_webhooks WHERE id = ?').bind(id).first();
-    return !!result;
-  }
-
-  async markWebhookProcessed(id) {
-    await this.db.prepare('INSERT OR IGNORE INTO processed_webhooks (id) VALUES (?)').bind(id).run();
-  }
-
-  // ===== OPERATORS =====
-  async getOperators(activeOnly = true) {
-    let query = 'SELECT * FROM operators';
-    if (activeOnly) query += ' WHERE is_active = 1';
-    query += ' ORDER BY name';
-    return this.db.prepare(query).all();
-  }
-
-  async getOperatorById(id) {
-    return this.db.prepare('SELECT * FROM operators WHERE id = ?').bind(id).first();
-  }
-
-  async upsertOperator(operator) {
-    const now = Date.now();
-    await this.db.prepare(`
-      INSERT INTO operators (id, name, email, department_id, is_active, created_at)
-      VALUES (?, ?, ?, ?, ?, ?)
-      ON CONFLICT(id) DO UPDATE SET
-        name = excluded.name,
-        email = excluded.email,
-        department_id = excluded.department_id,
-        is_active = excluded.is_active
-    `).bind(operator.id, operator.name, operator.email || '', operator.department_id || '', operator.is_active ? 1 : 0, now).run();
-  }
-
-  async deleteOperator(id) {
-    await this.db.prepare('DELETE FROM operators WHERE id = ?').bind(id).run();
-  }
-
-  // ===== TAGS =====
-  async getTags() {
-    return this.db.prepare('SELECT * FROM tags ORDER BY name').all();
-  }
-
-  async upsertTag(tag) {
-    const now = Date.now();
-    await this.db.prepare(`
-      INSERT INTO tags (id, name, color, created_at)
-      VALUES (?, ?, ?, ?)
-      ON CONFLICT(id) DO UPDATE SET
-        name = excluded.name,
-        color = excluded.color
-    `).bind(tag.id, tag.name, tag.color || '#3B82F6', now).run();
-  }
-
-  async deleteTag(id) {
-    await this.db.prepare('DELETE FROM tags WHERE id = ?').bind(id).run();
-  }
-
-  async setConversationTags(conversationId, tagIds) {
-    await this.db.prepare('DELETE FROM conversation_tags WHERE conversation_id = ?').bind(conversationId).run();
-    if (tagIds.length) {
-      for (const tagId of tagIds) {
-        await this.db.prepare(`
-          INSERT OR IGNORE INTO conversation_tags (conversation_id, tag_id) VALUES (?, ?)
-        `).bind(conversationId, tagId).run();
-      }
-    }
-  }
-
-  async getConversationTags(conversationId) {
-    return this.db.prepare(`
-      SELECT t.* FROM tags t
-      JOIN conversation_tags ct ON t.id = ct.tag_id
-      WHERE ct.conversation_id = ?
-    `).bind(conversationId).all();
-  }
-  // ===== ANALYTICS =====
-  async getOverviewStats() {
-    const [totalContacts, totalConversations, totalMessages, openConversations] = await Promise.all([
-      this.db.prepare('SELECT COUNT(*) as count FROM contacts').first(),
-      this.db.prepare('SELECT COUNT(*) as count FROM conversations').first(),
-      this.db.prepare('SELECT COUNT(*) as count FROM messages').first(),
-      this.db.prepare("SELECT COUNT(*) as count FROM conversations WHERE status != 'Resolvido'").first()
-    ]);
-    return {
-      totalContacts: totalContacts?.count || 0,
-      totalConversations: totalConversations?.count || 0,
-      totalMessages: totalMessages?.count || 0,
-      openConversations: openConversations?.count || 0
-    };
-  }
-
-  async getConversationsByStatus() {
-    return this.db.prepare(`
-      SELECT status, COUNT(*) as count 
-      FROM conversations 
-      GROUP BY status
-    `).all();
-  }
-
-  async getMessagesByDay(days = 30) {
-    return this.db.prepare(`
-      SELECT date, COUNT(*) as count 
-      FROM messages 
-      WHERE timestamp > ?
-      GROUP BY date 
-      ORDER BY date DESC
-    `).bind(Date.now() - days * 24 * 60 * 60 * 1000).all();
-  }
-
-  async getOperatorWorkload() {
-    return this.db.prepare(`
-      SELECT assigned_operator as operator, COUNT(*) as count 
-      FROM conversations 
-      WHERE assigned_operator IS NOT NULL AND status = 'Em atendimento'
-      GROUP BY assigned_operator
-    `).all();
-  }
-
-  async getConversationCountByQueue() {
-    return this.db.prepare(`
-      SELECT queue, COUNT(*) as count 
-      FROM conversations 
-      WHERE queue IS NOT NULL AND queue != ''
-      GROUP BY queue
-    `).all();
-  }
-
-  async getResponseTimeStats(days = 7) {
-    return this.db.prepare(`
-      SELECT 
-        c.assigned_operator as operator,
-        AVG(m.timestamp - c.created_at) as avg_first_response_ms,
-        COUNT(*) as conversations_count
-      FROM conversations c
-      JOIN messages m ON m.conversation_id = c.id
-      WHERE c.status != 'Aguardando' 
-        AND m.direction = 'operator'
-        AND c.created_at > ?
-      GROUP BY c.assigned_operator
-    `).bind(Date.now() - days * 24 * 60 * 60 * 1000).all();
-  }
-
-  // ===== SYNC HELPERS =====
-  async syncContactFromState(contact) {
-    await this.upsertContact({
-      id: contact.id,
-      phone: contact.phone,
-      name: contact.name,
-      email: contact.email || '',
-      company: contact.company || 'Pessoa física',
-      initials: contact.initials,
-      color: contact.color,
-      created_at: contact.created_at
-    });
-  }
-
-  async syncConversationFromState(conv) {
-    await this.upsertConversation({
-      id: conv.id,
-      contact_id: conv.id,
-      phone: conv.phone,
-      name: conv.name,
-      initials: conv.initials,
-      color: conv.color,
-      preview: conv.preview,
-      time: conv.time,
-      unread: conv.unread,
-      queue: conv.queue,
-      department_id: conv.departmentId,
-      department_name: conv.departmentName,
-      status: conv.status,
-      online: conv.online,
-      assigned_operator: conv.assignedOperator,
-      requires_operator_start: conv.requiresOperatorStart,
-      ai_handoff: conv.aiHandoff,
-      created_at: conv.created_at
-    });
-  }
-
-  async syncMessageFromState(message, phone, conversationId) {
-    await this.insertMessage({
-      id: message.id,
-      conversation_id: conversationId,
-      phone: phone,
-      direction: message.from,
-      text: message.text,
-      type: message.type || (message.media ? message.media.type : 'text'),
-      media_url: message.media?.url,
-      media_type: message.media?.type,
-      media_filename: message.media?.fileName,
-      media_mime_type: message.media?.mimeType,
-      media_size: message.media?.size,
-      provider_id: message.providerId,
-      timestamp: message.timestamp,
-      date: message.date,
-      time: message.time
-    });
+export async function deleteDepartment(db, id) {
+  await db.prepare('DELETE FROM departments WHERE id = ?').bind(id).run()
+  await db.prepare('UPDATE conversations SET department_id = NULL, department_name = \'\', updated_at = ? WHERE department_id = ?').bind(now(), id).run()
+  const operators = await getAllOperators(db)
+  for (const op of operators) {
+    const newIds = op.departmentIds.filter(d => d !== id)
+    if (newIds.length !== op.departmentIds.length) await upsertOperator(db, { ...op, departmentIds: newIds })
   }
 }
 
-export function getDB(env) {
-  return new Database(env);
+// ===== QUEUES =====
+export async function getAllQueues(db) {
+  const result = await db.prepare('SELECT * FROM queues ORDER BY name').all()
+  return result.results || []
+}
+
+export async function upsertQueue(db, queue) {
+  const timestamp = now()
+  const exists = queue.id ? await db.prepare('SELECT * FROM queues WHERE id = ?').bind(queue.id).first() : null
+  const id = queue.id || crypto.randomUUID()
+
+  if (exists) {
+    await db.prepare(`UPDATE queues SET name = ?, description = ?, color = ?, operators = ?, active = ?, updated_at = ? WHERE id = ?`)
+      .bind(queue.name, queue.description || '', queue.color || 'blue', queue.operators || 0, queue.active || 0, timestamp, id).run()
+  } else {
+    await db.prepare(`INSERT INTO queues (id, name, description, color, operators, active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(id, queue.name, queue.description || '', queue.color || 'blue', queue.operators || 0, queue.active || 0, timestamp, timestamp).run()
+  }
+  return db.prepare('SELECT * FROM queues WHERE id = ?').bind(id).first()
+}
+
+// ===== CONVERSATIONS =====
+export async function getAllConversations(db, filters = {}) {
+  let sql = 'SELECT * FROM conversations WHERE 1=1'
+  const params = []
+
+  if (filters.status) { sql += ' AND status = ?'; params.push(filters.status) }
+  if (filters.assigned_operator) { sql += ' AND assigned_operator = ?'; params.push(filters.assigned_operator) }
+  if (filters.queue) { sql += ' AND queue = ?'; params.push(filters.queue) }
+  if (filters.search) { sql += ' AND (name LIKE ? OR phone LIKE ?)'; params.push(`%${filters.search}%`, `%${filters.search}%`) }
+  if (filters.phone) { sql += ' AND phone = ?'; params.push(filters.phone) }
+  if (filters.id) { sql += ' AND id = ?'; params.push(filters.id) }
+
+  sql += ' ORDER BY updated_at DESC'
+  if (filters.limit) { sql += ' LIMIT ?'; params.push(filters.limit) }
+  if (filters.offset) { sql += ' OFFSET ?'; params.push(filters.offset) }
+
+  const result = await db.prepare(sql).bind(...params).all()
+  return result.results || []
+}
+
+export async function getConversationById(db, id) {
+  const result = await db.prepare('SELECT * FROM conversations WHERE id = ?').bind(id).first()
+  return result || null
+}
+
+export async function getConversationByPhone(db, phone, status = null) {
+  let sql = 'SELECT * FROM conversations WHERE phone = ?'
+  const params = [phone]
+  if (status) { sql += ' AND status = ?'; params.push(status) }
+  sql += ' ORDER BY updated_at DESC LIMIT 1'
+  const result = await db.prepare(sql).bind(...params).first()
+  return result || null
+}
+
+export async function upsertConversation(db, conversation) {
+  const timestamp = now()
+  const exists = conversation.id ? await getConversationById(db, conversation.id) : null
+  const id = conversation.id || `gupshup-${conversation.phone}`
+  const referral = conversation.referral ? jsonStringify(conversation.referral) : null
+
+  if (exists) {
+    await db.prepare(`UPDATE conversations SET phone = ?, name = ?, initials = ?, color = ?, preview = ?, time = ?, unread = ?, queue = ?, department_id = ?, department_name = ?, status = ?, online = ?, assigned_operator = ?, requires_operator_start = ?, ai_handoff = ?, referral = ?, updated_at = ? WHERE id = ?`)
+      .bind(conversation.phone, conversation.name, conversation.initials || '', conversation.color || 'blue', conversation.preview || '', conversation.time || '', conversation.unread || 0, conversation.queue || '', conversation.department_id || null, conversation.department_name || '', conversation.status || 'Aguardando', conversation.online !== false ? 1 : 0, conversation.assigned_operator || null, conversation.requires_operator_start ? 1 : 0, conversation.ai_handoff ? 1 : 0, referral, timestamp, id).run()
+  } else {
+    await db.prepare(`INSERT INTO conversations (id, phone, name, initials, color, preview, time, unread, queue, department_id, department_name, status, online, assigned_operator, requires_operator_start, ai_handoff, referral, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(id, conversation.phone, conversation.name, conversation.initials || '', conversation.color || 'blue', conversation.preview || '', conversation.time || '', conversation.unread || 0, conversation.queue || '', conversation.department_id || null, conversation.department_name || '', conversation.status || 'Aguardando', conversation.online !== false ? 1 : 0, conversation.assigned_operator || null, conversation.requires_operator_start ? 1 : 0, conversation.ai_handoff ? 1 : 0, referral, timestamp, timestamp).run()
+  }
+  return getConversationById(db, id)
+}
+
+export async function updateConversationStatus(db, phone, status, assignedOperator = null, operatorName = null) {
+  const timestamp = now()
+  const conversation = await getConversationByPhone(db, phone)
+  if (!conversation) return null
+
+  const updates = { ...conversation, status, updated_at: timestamp }
+  if (status === 'Em atendimento') {
+    updates.assigned_operator = assignedOperator || operatorName || 'Ana Carolina'
+    updates.requires_operator_start = 0
+    updates.ai_handoff = 0
+    if (updates.queue === 'Chatbot') updates.queue = updates.department_name || 'Suporte'
+  } else if (status === 'Aguardando') {
+    updates.assigned_operator = null
+    updates.requires_operator_start = 1
+  } else if (status === 'Resolvido') {
+    updates.assigned_operator = null
+    updates.requires_operator_start = 0
+  }
+  return upsertConversation(db, updates)
+}
+
+// ===== MESSAGES =====
+export async function getMessagesByConversation(db, conversationId, limit = 100, offset = 0) {
+  const result = await db.prepare(`SELECT * FROM messages WHERE conversation_id = ? ORDER BY timestamp ASC LIMIT ? OFFSET ?`).bind(conversationId, limit, offset).all()
+  return result.results || []
+}
+
+export async function getMessagesByPhone(db, phone, limit = 100, offset = 0) {
+  const result = await db.prepare(`SELECT * FROM messages WHERE phone = ? ORDER BY timestamp ASC LIMIT ? OFFSET ?`).bind(phone, limit, offset).all()
+  return result.results || []
+}
+
+export async function getMessageById(db, id) {
+  const result = await db.prepare('SELECT * FROM messages WHERE id = ?').bind(id).first()
+  return result || null
+}
+
+export async function getMessageByProviderId(db, providerId) {
+  const result = await db.prepare('SELECT * FROM messages WHERE provider_id = ?').bind(providerId).first()
+  return result || null
+}
+
+export async function addMessage(db, message) {
+  const timestamp = now()
+  const id = message.id || crypto.randomUUID()
+  const media = message.media ? jsonStringify(message.media) : null
+
+  await db.prepare(`INSERT INTO messages (id, conversation_id, phone, from_type, text, media, provider_id, source, timestamp, date, time, type, action, operator, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(id, message.conversation_id, message.phone, message.from, message.text || '', media, message.provider_id || null, message.source || null, message.timestamp || timestamp, message.date || '', message.time || '', message.type || null, message.action || null, message.operator || null, timestamp).run()
+
+  await db.prepare(`UPDATE conversations SET preview = ?, time = ?, unread = unread + ?, updated_at = ? WHERE id = ?`).bind(message.text || '', message.time || '', message.from === 'customer' ? 1 : 0, timestamp, message.conversation_id).run()
+
+  return getMessageById(db, id)
+}
+
+export async function appendConversationEvent(db, messages, previousStatus, nextStatus, operatorName) {
+  const action = nextStatus === 'Em atendimento' && previousStatus !== 'Em atendimento' ? 'started' : nextStatus === 'Resolvido' && previousStatus === 'Em atendimento' ? 'ended' : null
+  if (!action) return null
+
+  const operator = typeof operatorName === 'string' && operatorName.trim() ? operatorName.trim().slice(0, 100) : 'Um operador'
+  const now = new Date()
+  const message = { id: `event-${crypto.randomUUID()}`, conversation_id: messages[0]?.conversation_id || '', phone: messages[0]?.phone || '', from_type: 'system', text: `${operator} ${action === 'started' ? 'iniciou' : 'encerrou'} o atendimento`, type: 'conversation_event', action, operator, timestamp: now.getTime(), date: now.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }), time: now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }) }
+  return addMessage(db, message)
+}
+
+// ===== QUICK REPLIES =====
+export async function getAllQuickReplies(db) {
+  const result = await db.prepare('SELECT * FROM quick_replies ORDER BY shortcut').all()
+  return result.results || []
+}
+
+export async function upsertQuickReply(db, reply) {
+  const timestamp = now()
+  const exists = reply.id ? await db.prepare('SELECT * FROM quick_replies WHERE id = ?').bind(reply.id).first() : null
+  const id = reply.id || crypto.randomUUID()
+
+  if (exists) {
+    await db.prepare('UPDATE quick_replies SET shortcut = ?, title = ?, message = ?, updated_at = ? WHERE id = ?').bind(reply.shortcut, reply.title, reply.message, timestamp, id).run()
+  } else {
+    await db.prepare('INSERT INTO quick_replies (id, shortcut, title, message, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)').bind(id, reply.shortcut, reply.title, reply.message, timestamp, timestamp).run()
+  }
+  return db.prepare('SELECT * FROM quick_replies WHERE id = ?').bind(id).first()
+}
+
+// ===== TEMPLATES =====
+export async function getAllTemplates(db) {
+  const result = await db.prepare('SELECT * FROM templates ORDER BY name').all()
+  return result.results || []
+}
+
+export async function getTemplateById(db, id) {
+  const result = await db.prepare('SELECT * FROM templates WHERE id = ?').bind(id).first()
+  return result || null
+}
+
+export async function upsertTemplate(db, template) {
+  const timestamp = now()
+  const exists = template.id ? await getTemplateById(db, template.id) : null
+  const id = template.id || crypto.randomUUID()
+
+  if (exists) {
+    await db.prepare(`UPDATE templates SET name = ?, gupshup_id = ?, category = ?, language = ?, status = ?, message = ?, updated_at = ? WHERE id = ?`).bind(template.name, template.gupshup_id || template.gupshupId || '', template.category || 'UTILITY', template.language || 'Português (BR)', template.status || 'Rascunho', template.message, timestamp, id).run()
+  } else {
+    await db.prepare(`INSERT INTO templates (id, name, gupshup_id, category, language, status, message, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(id, template.name, template.gupshup_id || template.gupshupId || '', template.category || 'UTILITY', template.language || 'Português (BR)', template.status || 'Rascunho', template.message, timestamp, timestamp).run()
+  }
+  return getTemplateById(db, id)
+}
+
+export async function deleteTemplate(db, id) {
+  await db.prepare('DELETE FROM templates WHERE id = ?').bind(id).run()
+}
+
+// ===== TAGS =====
+export async function getAllTags(db) {
+  const result = await db.prepare('SELECT * FROM tags ORDER BY name').all()
+  return result.results || []
+}
+
+export async function getConversationTags(db, conversationId) {
+  const result = await db.prepare(`SELECT t.* FROM tags t JOIN conversation_tags ct ON t.id = ct.tag_id WHERE ct.conversation_id = ?`).bind(conversationId).all()
+  return result.results || []
+}
+
+export async function setConversationTags(db, conversationId, tagIds) {
+  await db.prepare('DELETE FROM conversation_tags WHERE conversation_id = ?').bind(conversationId).run()
+  for (const tagId of tagIds) {
+    await db.prepare('INSERT OR IGNORE INTO conversation_tags (conversation_id, tag_id) VALUES (?, ?)').bind(conversationId, tagId).run()
+  }
+}
+
+export async function upsertTag(db, tag) {
+  const timestamp = now()
+  const exists = tag.id ? await db.prepare('SELECT * FROM tags WHERE id = ?').bind(tag.id).first() : null
+  const id = tag.id || crypto.randomUUID()
+
+  if (exists) {
+    await db.prepare('UPDATE tags SET name = ?, color = ?, updated_at = ? WHERE id = ?').bind(tag.name, tag.color || '#3B82F6', timestamp, id).run()
+  } else {
+    await db.prepare('INSERT INTO tags (id, name, color, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').bind(id, tag.name, tag.color || '#3B82F6', timestamp, timestamp).run()
+  }
+  return db.prepare('SELECT * FROM tags WHERE id = ?').bind(id).first()
+}
+
+export async function deleteTag(db, id) {
+  await db.prepare('DELETE FROM tags WHERE id = ?').bind(id).run()
+}
+
+// ===== DEALS =====
+export async function getAllDeals(db) {
+  const result = await db.prepare('SELECT * FROM deals ORDER BY date DESC').all()
+  return result.results || []
+}
+
+export async function upsertDeal(db, deal) {
+  const timestamp = now()
+  const exists = deal.id ? await db.prepare('SELECT * FROM deals WHERE id = ?').bind(deal.id).first() : null
+  const id = deal.id || String(Date.now())
+
+  if (exists) {
+    await db.prepare(`UPDATE deals SET name = ?, company = ?, value = ?, need = ?, owner = ?, initials = ?, color = ?, stage = ?, date = ?, source = ?, updated_at = ? WHERE id = ?`).bind(deal.name, deal.company || '', deal.value || null, deal.need || '', deal.owner || '', deal.initials || '', deal.color || 'blue', deal.stage || 'Novos leads', deal.date || '', deal.source || '', timestamp, id).run()
+  } else {
+    await db.prepare(`INSERT INTO deals (id, name, company, value, need, owner, initials, color, stage, date, source, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(id, deal.name, deal.company || '', deal.value || null, deal.need || '', deal.owner || '', deal.initials || '', deal.color || 'blue', deal.stage || 'Novos leads', deal.date || '', deal.source || '', timestamp, timestamp).run()
+  }
+  return db.prepare('SELECT * FROM deals WHERE id = ?').bind(id).first()
+}
+
+// ===== TICKETS =====
+export async function getAllTickets(db) {
+  const result = await db.prepare('SELECT * FROM tickets ORDER BY updated DESC').all()
+  return result.results || []
+}
+
+export async function upsertTicket(db, ticket) {
+  const timestamp = now()
+  const exists = ticket.id ? await db.prepare('SELECT * FROM tickets WHERE id = ?').bind(ticket.id).first() : null
+  const id = ticket.id || `TK-${Date.now()}`
+
+  if (exists) {
+    await db.prepare(`UPDATE tickets SET subject = ?, customer = ?, email = ?, initials = ?, color = ?, channel = ?, category = ?, priority = ?, status = ?, assignee = ?, assignee_initials = ?, updated = ?, description = ?, updated_at = ? WHERE id = ?`).bind(ticket.subject, ticket.customer, ticket.email || '', ticket.initials || '', ticket.color || 'blue', ticket.channel || '', ticket.category || '', ticket.priority || '', ticket.status || '', ticket.assignee || '', ticket.assigneeInitials || ticket.assignee_initials || '', ticket.updated || '', ticket.description || '', timestamp, id).run()
+  } else {
+    await db.prepare(`INSERT INTO tickets (id, subject, customer, email, initials, color, channel, category, priority, status, assignee, assignee_initials, updated, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(id, ticket.subject, ticket.customer, ticket.email || '', ticket.initials || '', ticket.color || 'blue', ticket.channel || '', ticket.category || '', ticket.priority || '', ticket.status || '', ticket.assignee || '', ticket.assigneeInitials || ticket.assignee_initials || '', ticket.updated || '', ticket.description || '', timestamp, timestamp).run()
+  }
+  return db.prepare('SELECT * FROM tickets WHERE id = ?').bind(id).first()
 }

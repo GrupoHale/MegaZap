@@ -4,6 +4,21 @@
   background: #f5f7fa;
 }
 
+.app-store-error {
+  position: fixed;
+  z-index: 20;
+  top: 12px;
+  right: 16px;
+  max-width: min(520px, calc(100vw - 32px));
+  padding: 10px 14px;
+  border: 1px solid #e8a7a7;
+  border-radius: 8px;
+  color: #8d2929;
+  background: #fff1f1;
+  box-shadow: 0 4px 16px #14213b1a;
+  font-size: 13px;
+}
+
 .sidebar {
   width: 252px;
   flex: 0 0 252px;

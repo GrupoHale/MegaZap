@@ -1,22 +1,17 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Icon from './Icon.jsx'
+import { readLegacyRoutineCards, readPersistentData, writePersistentData } from '../services/persistentStore.js'
 
-const storageKey = 'megazap-routine-cards'
 const dateId = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 const weekStart = (value) => {
   const date = new Date(value.getFullYear(), value.getMonth(), value.getDate())
   date.setDate(date.getDate() - ((date.getDay() + 6) % 7))
   return date
 }
-const initialCards = () => {
-  try {
-    const saved = JSON.parse(window.localStorage.getItem(storageKey) || '[]')
-    return Array.isArray(saved) ? saved : []
-  } catch { return [] }
-}
-
 export default function Routine() {
-  const [cards, setCards] = useState(initialCards)
+  const [cards, setCards] = useState([])
+  const [cardsLoaded, setCardsLoaded] = useState(false)
+  const [storageError, setStorageError] = useState('')
   const [week, setWeek] = useState(() => weekStart(new Date()))
   const [showForm, setShowForm] = useState(false)
   const [selectedCard, setSelectedCard] = useState(null)
@@ -27,6 +22,27 @@ export default function Routine() {
   const boardRef = useRef(null)
   const boardPan = useRef(null)
 
+  useEffect(() => {
+    let active = true
+    readPersistentData('routine-cards')
+      .then((saved) => {
+        if (!active) return
+        setCards(Array.isArray(saved) ? saved : readLegacyRoutineCards())
+        setCardsLoaded(true)
+      })
+      .catch((error) => {
+        if (active) setStorageError(`Não foi possível carregar as tarefas do D1: ${error.message}`)
+      })
+    return () => { active = false }
+  }, [])
+
+  useEffect(() => {
+    if (!cardsLoaded) return
+    writePersistentData('routine-cards', cards)
+      .then(() => setStorageError(''))
+      .catch((error) => setStorageError(`Não foi possível salvar as tarefas no D1: ${error.message}`))
+  }, [cards, cardsLoaded])
+
   const days = useMemo(() => Array.from({ length: 7 }, (_, index) => {
     const date = new Date(week)
     date.setDate(week.getDate() + index)
@@ -36,7 +52,6 @@ export default function Routine() {
 
   function saveCards(next) {
     setCards(next)
-    try { window.localStorage.setItem(storageKey, JSON.stringify(next)) } catch { /* storage may be unavailable */ }
   }
 
   function createCard(event) {
@@ -92,7 +107,8 @@ export default function Routine() {
   }
 
   return <div className="routine-page">
-    <div className="routine-heading"><div><div className="routine-eyebrow">ORGANIZAÇÃO <span>/</span> ROTINA</div><h1>Rotina da equipe</h1><p>Planeje tarefas por dia e mova os cartões conforme a rotina avança.</p></div><button className="routine-primary" onClick={() => { setForm({ title: '', description: '', date: dateId(new Date()) }); setShowForm(true) }}><Icon name="plus" size={17}/> Criar cartão</button></div>
+    <div className="routine-heading"><div><div className="routine-eyebrow">ORGANIZAÇÃO <span>/</span> ROTINA</div><h1>Rotina</h1><p>Planeje tarefas por dia e mova os cartões conforme a rotina avança.</p></div><button className="routine-primary" onClick={() => { setForm({ title: '', description: '', date: dateId(new Date()) }); setShowForm(true) }}><Icon name="plus" size={17}/> Criar cartão</button></div>
+    {storageError && <div role="alert" className="agenda-notice">{storageError}</div>}
     <div className="routine-content">
       <div className="routine-toolbar"><div className="routine-date-controls"><button onClick={() => setWeek((current) => new Date(current.getFullYear(), current.getMonth(), current.getDate() - 7))} aria-label="Semana anterior"><Icon name="chevron" size={15} className="routine-prev"/></button><button onClick={() => setWeek(weekStart(new Date()))}>Hoje</button><button onClick={() => setWeek((current) => new Date(current.getFullYear(), current.getMonth(), current.getDate() + 7))} aria-label="Próxima semana"><Icon name="chevron" size={15}/></button><strong>{weekLabel}</strong></div><span className="routine-toolbar-spacer"/><span className="routine-hint"><Icon name="transfer" size={14}/> Arraste cartões para mudar a data</span></div>
       <div className={`routine-board ${isPanning ? 'is-panning' : ''}`} ref={boardRef} onPointerDown={startBoardPan} onPointerMove={panBoard} onPointerUp={stopBoardPan} onPointerCancel={stopBoardPan}>{days.map((day) => {

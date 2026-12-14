@@ -12,9 +12,6 @@ GROQ_MODEL = "openai/gpt-oss-120b"
 AI_AUTO_REPLY_ENABLED = "true"
 AI_OPEN_KNOWLEDGE_TEST_MODE = "true"
 
-[[kv_namespaces]]
-binding = "MEGAZAP_STORE"
-
 [[durable_objects.bindings]]
 name = "MEGAZAP_STATE"
 class_name = "InboxState"
@@ -23,7 +20,6 @@ class_name = "InboxState"
 tag = "v1"
 new_sqlite_classes = ["InboxState"]
 
-# D1 Database
 [[d1_databases]]
 binding = "DB"
 database_name = "megazap-db"

@@ -1,6 +1,6 @@
 # MegaZap
 
-Interface de uma plataforma de atendimento multicanal, com uma primeira estrutura local para testar a API e o webhook da Gupshup. Os dados das conversas ainda são demonstrativos e ficam em memória no navegador.
+Plataforma de atendimento, CRM, agenda, rotina e tickets. No Cloudflare, os dados de atendimento, cadastros compartilhados, negócios e atividades do CRM, catálogo de serviços e cartões de rotina são persistidos no D1 configurado no Wrangler. Tickets começam vazios e permanecem apenas na sessão atual.
 
 ## Executar localmente
 
@@ -8,12 +8,14 @@ Interface de uma plataforma de atendimento multicanal, com uma primeira estrutur
 npm install
 ```
 
-Inicie o backend de teste e o front-end em terminais separados:
+Para usar o banco D1 local, aplique as migrações e inicie o Worker:
 
 ```bash
-npm run api
+npm run db:migrate:local
 npm run dev
 ```
+
+O Wrangler mantém o banco local em `.wrangler/state`. O comando compila os assets antes de iniciar o Worker; execute `npm run build` novamente depois de alterar o front-end. Para usar o front-end Vite com o backend de teste em memória (sem D1), execute `npm run api` e `npm run dev:vite` em terminais separados.
 
 Sem credenciais completas, `GUPSHUP_MODE=simulation` registra mensagens localmente. Com `GUPSHUP_API_KEY`, `GUPSHUP_SOURCE` e `GUPSHUP_APP_NAME` configurados, o envio usa produção por padrão; `GUPSHUP_MODE=sandbox` seleciona explicitamente o sandbox.
 
@@ -39,7 +41,14 @@ O chat permite enviar e receber imagens JPEG/PNG, áudios compatíveis e documen
 
 Na página **Templates**, cadastre o ID retornado pela Gupshup, o conteúdo com variáveis `{{1}}`, `{{2}}` e marque **Aprovado** somente após a aprovação real. A lista do seletor é consultada na API da Gupshup pelo `GUPSHUP_APP_ID`; se a consulta falhar ou retornar vazia, o seletor mostra o erro para diferenciar problemas de credenciais/app ID de uma conta sem templates. Na página **Contatos**, o botão de chat solicita os parâmetros e envia o template para o telefone do contato por `POST /api/template-messages`; após a aceitação da Gupshup, a conversa aparece na caixa de entrada.
 
-Para que a caixa de entrada e o webhook compartilhem mensagens entre requisições, crie um namespace **Workers KV** e adicione ao projeto Pages em **Settings → Bindings → Add → KV namespace**. Use `MEGAZAP_STORE` como nome do binding e selecione o namespace. Faça um novo deploy após configurar o binding. Sem ele, as rotas de API não conseguem armazenar o estado.
+Crie o banco D1 uma vez e configure o ID retornado em `wrangler.toml` no binding `DB` (o arquivo contém um valor de exemplo que deve ser substituído):
+
+```bash
+npx wrangler d1 create megazap-db
+npm run db:migrate:remote
+```
+
+Use o ID retornado pelo primeiro comando como `database_id` antes de aplicar as migrações ou publicar. O binding D1 guarda o estado das conversas e mensagens, contatos, empresas, setores, operadores e filas, além dos negócios e atividades do CRM, cartões de serviços/agendamentos e cartões da rotina. Se o Durable Object antigo ainda tiver estado, ele é importado para D1 na primeira leitura. `MEGAZAP_STATE` continua sendo usado para WebSocket e mídias temporárias; KV não é necessário para a persistência normal.
 
 Em **Settings → Variables and Secrets**, configure `GUPSHUP_MODE` como `production`, `GUPSHUP_APP_ID` com o ID UUID do app que contém os templates, e `GUPSHUP_SOURCE` e `GUPSHUP_APP_NAME` com os dados do app de produção. Cadastre a chave de produção como secret `GUPSHUP_API_KEY` (em Workers, use `npx wrangler secret put GUPSHUP_API_KEY`). Para sandbox, use `GUPSHUP_MODE=sandbox` e as credenciais correspondentes. Nunca coloque a chave no código do front-end ou em arquivos versionados. Para apenas receber webhooks, mantenha o modo `simulation`; as credenciais de envio não são necessárias.
 
@@ -53,7 +62,7 @@ Atualizacoes em tempo real usam o Durable Object `MEGAZAP_STATE` e o WebSocket `
 
 Se o projeto foi criado no fluxo novo de Workers e a URL pública termina em `workers.dev`, publique também o Worker de roteamento deste repositório. O arquivo `wrangler.toml` aponta para `worker.js`, que encaminha `/webhooks/gupshup` e `/api/*` às Functions e serve o front-end pelos assets de `dist`.
 
-Na raiz deste projeto, execute `npm run deploy:cloudflare` após autenticar o Wrangler com `npx wrangler login`. O deploy exige que o projeto Workers possa publicar o Worker `megazap`. O estado da caixa de entrada fica em um Durable Object para que uma mensagem recebida apareça logo após o webhook gravá-la; a primeira leitura importa automaticamente o estado anterior do KV. O endpoint GET do webhook deve responder `{"status":"ok","endpoint":"gupshup-webhook"}`.
+Na raiz deste projeto, execute `npm run deploy:cloudflare` após autenticar o Wrangler com `npx wrangler login` e preencher o ID do banco. O deploy exige que o projeto Workers possa publicar o Worker `megazap`. O endpoint GET do webhook deve responder `{"status":"ok","endpoint":"gupshup-webhook"}`.
 
 ## Teste inicial da Gupshup
 
@@ -71,7 +80,7 @@ Na raiz deste projeto, execute `npm run deploy:cloudflare` após autenticar o Wr
    npm run gupshup:test
    ```
 
-Mensagens enviadas pela caixa de entrada e recebidas como eventos `message` no webhook criam/atualizam conversas e ficam em memória enquanto o backend estiver ativo. A interface consulta o backend periodicamente. Eventos de status são reconhecidos e ignorados; o conteúdo não é persistido em disco nem registrado em logs. A confirmação de envio da API indica que a Gupshup aceitou a mensagem para processamento; a entrega deve ser verificada pelo webhook. O teste de envio fixo só é executado quando `npm run gupshup:test` é chamado explicitamente.
+Mensagens enviadas pela caixa de entrada e recebidas como eventos `message` no webhook criam/atualizam conversas no D1. Eventos de status são reconhecidos e ignorados; o conteúdo não é registrado em logs. A confirmação de envio da API indica que a Gupshup aceitou a mensagem para processamento; a entrega deve ser verificada pelo webhook. O teste de envio fixo só é executado quando `npm run gupshup:test` é chamado explicitamente.
 
 Para validar a aplicação:
 
