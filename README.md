@@ -12,10 +12,13 @@ Para usar o banco D1 local, aplique as migrações e inicie o Worker:
 
 ```bash
 npm run db:migrate:local
+npm run admin:create
 npm run dev
 ```
 
-O Wrangler mantém o banco local em `.wrangler/state`. O comando compila os assets antes de iniciar o Worker; execute `npm run build` novamente depois de alterar o front-end. Para usar o front-end Vite com o backend de teste em memória (sem D1), execute `npm run api` e `npm run dev:vite` em terminais separados.
+O Wrangler mantém o banco local em `.wrangler/state`. O comando compila os assets antes de iniciar o Worker; execute `npm run build` novamente depois de alterar o front-end. Para usar o front-end Vite com o backend de teste em memória (sem D1), execute `npm run api` e `npm run dev:vite` em terminais separados; esse modo não oferece autenticação persistida, então use `npm run dev` para validar login e D1.
+
+O primeiro administrador é criado uma única vez pelo terminal, sem senha padrão nem rota pública de cadastro. `npm run admin:create` solicita nome, e-mail e senha sem exibi-la; para o D1 remoto, use `npm run admin:create:remote` depois de aplicar as migrações. O terminal informa qual banco será usado. Após entrar, administradores podem cadastrar usuários e outros administradores na opção **Usuários**. As senhas são armazenadas como hashes bcrypt e as sessões usam cookies HttpOnly.
 
 Sem credenciais completas, `GUPSHUP_MODE=simulation` registra mensagens localmente. Com `GUPSHUP_API_KEY`, `GUPSHUP_SOURCE` e `GUPSHUP_APP_NAME` configurados, o envio usa produção por padrão; `GUPSHUP_MODE=sandbox` seleciona explicitamente o sandbox.
 
@@ -62,6 +65,8 @@ Atualizacoes em tempo real usam o Durable Object `MEGAZAP_STATE` e o WebSocket `
 Se o projeto foi criado no fluxo novo de Workers e a URL pública termina em `workers.dev`, publique também o Worker de roteamento deste repositório. O arquivo `wrangler.toml` aponta para `worker.js`, que encaminha `/webhooks/gupshup` e `/api/*` às Functions e serve o front-end pelos assets de `dist`.
 
 Na raiz deste projeto, execute `npm run deploy:cloudflare` após autenticar o Wrangler com `npx wrangler login` e preencher o ID do banco. O deploy exige que o projeto Workers possa publicar o Worker `megazap`. O endpoint GET do webhook deve responder `{"status":"ok","endpoint":"gupshup-webhook"}`.
+
+Depois do primeiro deploy e da migração remota, crie o administrador inicial com `npm run admin:create:remote`. O comando exige uma sessão autenticada do Wrangler e não grava a senha em arquivos do repositório.
 
 ## Teste inicial da Gupshup
 

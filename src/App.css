@@ -2420,6 +2420,26 @@ kbd {
   text-align: center;
 }
 
+.login-setup-notice {
+  margin: 0;
+  color: #77857c;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.user-management-success {
+  margin: 0 0 14px;
+  color: #15714d;
+  font-size: 13px;
+}
+
+.user-management-form {
+  margin-bottom: 20px;
+  border: 1px solid #e5ece7;
+  border-radius: 9px;
+  background: #fff;
+}
+
 .login-footer {
   display: flex;
   justify-content: center;

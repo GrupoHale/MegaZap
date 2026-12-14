@@ -15,11 +15,10 @@ import { defaultServices, defaultTechnicians, readAgendaData, saveAgendaData } f
 import { readLegacyRoutineCards, readPersistentData, writePersistentData } from '../services/persistentStore.js'
 import { normalizePhone as normalizeValidPhone, samePhone } from '../utils/phone.js'
 import { createRecordedAudioFile, MAX_AUDIO_RECORDING_SECONDS } from '../utils/audioRecording.js'
-import { isChatbotConversation, isWaitingConversation } from '../utils/conversationQueue.js'
+import { filterConversationsForOperator, isChatbotConversation, isWaitingConversation } from '../utils/conversationQueue.js'
 import { canSendFreeformMessage, isCustomerWindowOpen } from '../utils/customerMessagingWindow.js'
 import {
   getConversationOperatorName, getMessageDateInfo, getMessageOperatorName, getMessagesForPhone,
-  isHumanAgentMessage,
 } from '../utils/messageHistory.js'
 import { calculateLeadTemperature, refreshCachedLeadTemperature } from '../utils/leadTemperature.js'
 
@@ -282,17 +281,9 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       return { ...combined, departmentId: combined.departmentId || (department ? String(department.id) : null), departmentName: combined.departmentName || department?.name || '' }
     })
   }, [contacts, conversations, conversationOverrides, departments, testInbox.conversations])
-  const allConversations = useMemo(() => {
-    if (!currentOperator) return []
-    if (!/operador/i.test(currentOperator.role || '')) return mergedConversations
-    const allowedDepartmentIds = new Set((currentOperator.departmentIds || departments
-      .filter((department) => department.operatorIds?.map(String).includes(String(currentOperator.id)))
-      .map((department) => String(department.id))).map(String))
-    return mergedConversations.filter((conversation) => (
-      allowedDepartmentIds.has(String(conversation.departmentId))
-      || conversation.assignedOperator === currentOperator.name
-    ))
-  }, [currentOperator, departments, mergedConversations])
+  const allConversations = useMemo(() => (
+    filterConversationsForOperator(mergedConversations, currentOperator, departments)
+  ), [currentOperator, departments, mergedConversations])
   const standaloneConversation = standaloneContact
     ? { ...standaloneContact, id: `contact-${standaloneContact.id || normalizePhone(standaloneContact.phone)}`, status: 'Resolvido', queue: '', preview: '' }
     : null
@@ -423,7 +414,6 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     && (templateReplyCheckpoint.messageCount !== undefined
       ? templateReplyCheckpoint.messageCount === customerMessages.length
       : (templateReplyCheckpoint.messageId ?? null) === (latestIncomingMessageId ?? null))
-  const hasOperatorSent = chatMessages.some(isHumanAgentMessage)
   const requiresInitialTemplate = selected?.status === 'Em atendimento'
     && !previewOnly
     && !customerWindowOpen
@@ -1254,7 +1244,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
                 <button className="icon-button" title="Agendar serviço para este contato" aria-label="Agendar serviço para este contato" onClick={() => openModal('appointment')} disabled={!isConversationStarted}><Icon name="calendar" size={18} /></button>
                 <button className="icon-button" title="Ver dados do contato" onClick={() => setShowDetails((value) => !value)}><Icon name="users" size={18} /></button>
                 <button className="icon-button" aria-label="Mais opções" disabled={!isConversationStarted}><Icon name="more" size={19} /></button>
-                {(previewOnly || selected.requiresOperatorStart || (selected.status !== 'Em atendimento' && !hasOperatorSent)) && <button className="icon-button start-service-button" title="Iniciar atendimento" aria-label="Iniciar atendimento" onClick={requestStartConversation} disabled={sending}><Icon name="play" size={18} /></button>}
+                {(previewOnly || selected.requiresOperatorStart || (selected.status !== 'Em atendimento' && !selected.assignedOperator)) && <button className="icon-button start-service-button" title="Iniciar atendimento" aria-label="Iniciar atendimento" onClick={requestStartConversation} disabled={sending}><Icon name="play" size={18} /></button>}
                 {selected.status === 'Em atendimento' && <><span className="chat-action-divider" aria-hidden="true" /><button className="icon-button end-service-button" title="Encerrar atendimento" aria-label="Encerrar atendimento" onClick={() => openModal('confirmEnd')}><Icon name="check" size={18} /></button></>}
               </div>
             </div>

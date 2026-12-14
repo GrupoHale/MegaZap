@@ -18,7 +18,7 @@ export function json(data, status = 200) {
 export function errorResponse(error) {
   if (error instanceof RequestError) return json({ error: error.message }, error.status)
   console.error('Falha interna na API:', error)
-  if (/no such table:\s*app_data/i.test(error?.message || '')) {
+  if (/no such table:\s*(?:app_data|users|user_sessions)\b/i.test(error?.message || '')) {
     return json({
       error: 'O banco D1 ainda não tem o esquema da aplicação. Execute npm run db:migrate:remote e publique novamente.',
     }, 503)

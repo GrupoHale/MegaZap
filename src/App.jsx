@@ -14,9 +14,11 @@ import CRM from './components/CRM.jsx'
 import Agenda from './components/Agenda.jsx'
 import Routine from './components/Routine.jsx'
 import Tickets from './components/Tickets.jsx'
+import UserManagementPage from './components/UserManagementPage.jsx'
 import { initialData } from './data/initialData.js'
 import { initialDeals } from './data/deals.js'
 import { fetchGupshupTemplates, fetchTestInbox } from './services/gupshupTest.js'
+import { getSession, logout } from './services/auth.js'
 import { readPersistentData, writePersistentData } from './services/persistentStore.js'
 
 import './App.css'
@@ -44,11 +46,26 @@ function App() {
       return 'light'
     }
   })
-  const [isLoggedIn, setIsLoggedIn] = useState(false)
+  const [authUser, setAuthUser] = useState(null)
+  const [authLoaded, setAuthLoaded] = useState(false)
+  const [authError, setAuthError] = useState('')
+  const [setupRequired, setSetupRequired] = useState(false)
   const [activePage, setActivePage] = useState('inbox')
 
-  function handleLogin() {
-    setIsLoggedIn(true)
+  function handleLogin(user) {
+    setAuthUser(user)
+    setAuthError('')
+  }
+
+  async function handleLogout() {
+    try {
+      await logout()
+      setAuthUser(null)
+      setWorkspaceLoaded(false)
+      setActivePage('inbox')
+    } catch (error) {
+      setStoreError(`Não foi possível encerrar a sessão: ${error.message}`)
+    }
   }
   const [workspace, setWorkspace] = useState('service')
   const [crmSection, setCrmSection] = useState('Visão geral')
@@ -81,6 +98,24 @@ function App() {
 
   useEffect(() => {
     let active = true
+    getSession()
+      .then((result) => {
+        if (!active) return
+        setAuthUser(result.user)
+        setSetupRequired(result.setupRequired)
+      })
+      .catch((error) => {
+        if (active) setAuthError(error.message)
+      })
+      .finally(() => {
+        if (active) setAuthLoaded(true)
+      })
+    return () => { active = false }
+  }, [])
+
+  useEffect(() => {
+    if (!authUser) return undefined
+    let active = true
     readPersistentData('workspace')
       .then((saved) => {
         if (!active) return
@@ -95,16 +130,17 @@ function App() {
         if (active) setStoreError(`Não foi possível carregar os dados do D1: ${error.message}`)
       })
     return () => { active = false }
-  }, [])
+  }, [authUser])
 
   useEffect(() => {
-    if (!workspaceLoaded) return
+    if (!authUser || !workspaceLoaded) return
     writePersistentData('workspace', { data, deals, activities })
       .then(() => setStoreError(''))
       .catch((error) => setStoreError(`Não foi possível salvar os dados no D1: ${error.message}`))
-  }, [activities, data, deals, workspaceLoaded])
+  }, [activities, authUser, data, deals, workspaceLoaded])
 
   useEffect(() => {
+    if (!authUser) return undefined
     let active = true
     fetchGupshupTemplates()
       .then((result) => {
@@ -126,7 +162,7 @@ function App() {
         if (active) setTemplatesLoadError(error.message)
       })
     return () => { active = false }
-  }, [])
+  }, [authUser])
 
   function toggleTheme() {
     const next = theme === 'dark' ? 'light' : 'dark'
@@ -450,16 +486,22 @@ function App() {
 
   return (
     <div className="app-shell" data-theme={theme}>
-      {!isLoggedIn ? (
-        <Login onLogin={handleLogin} />
+      {!authUser ? (
+        <Login
+          key={authError || 'login'}
+          onLogin={handleLogin}
+          isCheckingSession={!authLoaded}
+          initialError={authError}
+          setupRequired={setupRequired}
+        />
       ) : (
         <>
-          <Sidebar activePage={activePage === 'crm' ? crmSection : activePage === 'agenda' ? agendaSection : activePage} workspace={workspace} onNavigate={(page) => { if (page.startsWith('crm:')) { setCrmSection(page.slice(4)); setActivePage('crm') } else if (page.startsWith('agenda:')) { setAgendaSection(page.slice(7)); setActivePage('agenda') } else { setActivePage(page) } }} />
+          <Sidebar user={authUser} onLogout={handleLogout} activePage={activePage === 'crm' ? crmSection : activePage === 'agenda' ? agendaSection : activePage} workspace={workspace} onNavigate={(page) => { if (page.startsWith('crm:')) { setCrmSection(page.slice(4)); setActivePage('crm') } else if (page.startsWith('agenda:')) { setAgendaSection(page.slice(7)); setActivePage('agenda') } else { setActivePage(page) } }} />
           <PageHeader theme={theme} onToggleTheme={toggleTheme} workspace={workspace} onWorkspaceChange={(next) => { setWorkspace(next); if (next === 'crm') { setActivePage('crm') } else if (next === 'agenda') { setActivePage('agenda'); setAgendaSection('Calendário') } else if (next === 'routine') setActivePage('routine'); else if (next === 'ticket') setActivePage('ticket'); else if (activePage === 'crm' || activePage === 'agenda' || activePage === 'routine' || activePage === 'ticket') setActivePage('inbox') }} />
           {storeError && <div role="alert" className="app-store-error">{storeError}</div>}
           <main className="main-area">
             <div className="page-transition" key={activePage}>
-              {activePage === 'crm' ? <CRM section={crmSection} onSectionChange={setCrmSection} contacts={data.contacts} companies={data.companies} deals={deals} onDealsChange={setDeals} activities={activities} onActivity={recordCrmActivity} operator={currentOperator} dataLoaded={workspaceLoaded} /> : activePage === 'agenda' ? <Agenda section={agendaSection} onSectionChange={setAgendaSection} /> : activePage === 'routine' ? <Routine /> : activePage === 'ticket' ? <Tickets tickets={tickets} onTicketsChange={setTickets} /> : activePage === 'inbox' ? (
+              {activePage === 'users' && authUser.role === 'admin' ? <UserManagementPage /> : activePage === 'crm' ? <CRM section={crmSection} onSectionChange={setCrmSection} contacts={data.contacts} companies={data.companies} deals={deals} onDealsChange={setDeals} activities={activities} onActivity={recordCrmActivity} operator={currentOperator} dataLoaded={workspaceLoaded} /> : activePage === 'agenda' ? <Agenda section={agendaSection} onSectionChange={setAgendaSection} /> : activePage === 'routine' ? <Routine /> : activePage === 'ticket' ? <Tickets tickets={tickets} onTicketsChange={setTickets} /> : activePage === 'inbox' ? (
                 <Inbox
                   contacts={data.contacts}
                   companies={data.companies}

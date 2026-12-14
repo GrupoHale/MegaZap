@@ -8,7 +8,9 @@
     "dev:vite": "vite",
     "api": "node backend/server.js",
     "gupshup:test": "node scripts/send-gupshup-test.js",
-    "test": "node --test tests/phone.test.js tests/media-filename.test.js tests/audio-recording.test.js tests/message-history.test.js tests/conversation-queue.test.js tests/conversation-status.test.js tests/lead-temperature.test.js tests/groq.test.js tests/gupshup-templates.test.js tests/currency.test.js tests/store.test.js",
+    "admin:create": "node scripts/create-admin.js",
+    "admin:create:remote": "node scripts/create-admin.js --remote",
+    "test": "node --test tests/auth.test.js tests/phone.test.js tests/media-filename.test.js tests/audio-recording.test.js tests/message-history.test.js tests/conversation-queue.test.js tests/conversation-status.test.js tests/lead-temperature.test.js tests/groq.test.js tests/gupshup-templates.test.js tests/currency.test.js tests/store.test.js",
     "build": "vite build",
     "deploy:cloudflare": "npm run db:migrate:remote && npm run build && npx wrangler deploy",
     "db:create": "npx wrangler d1 create megazap-db",
@@ -19,6 +21,8 @@
   },
   "dependencies": {
     "@breezystack/lamejs": "^1.2.7",
+    "bcrypt": "^6.0.0",
+    "bcryptjs": "^3.0.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

@@ -1,0 +1,182 @@
+import assert from 'node:assert/strict'
+import bcrypt from 'bcryptjs'
+import test from 'node:test'
+import {
+  onRequestGetSession,
+  onRequestGetUsers,
+  onRequestPostLogin,
+  onRequestPostLogout,
+  onRequestPostUsers,
+} from '../functions/api/auth.js'
+
+function createDatabase(initialUsers = []) {
+  const users = new Map(initialUsers.map((user) => [user.id, user]))
+  const sessions = new Map()
+  return {
+    users,
+    sessions,
+    prepare(query) {
+      const statement = query.replace(/\s+/g, ' ').trim().toLowerCase()
+      function bind(values = []) {
+        return {
+          async first() {
+            if (statement.includes('select count(*) as count from users')) return { count: users.size }
+            if (statement.includes('from users where email =')) {
+              return [...users.values()].find((user) => user.email.toLowerCase() === String(values[0]).toLowerCase()) || null
+            }
+            if (statement.includes('from user_sessions') && statement.includes('join users')) {
+              const session = sessions.get(values[0])
+              if (!session || session.expires_at <= values[1]) return null
+              const user = users.get(session.user_id)
+              return user?.is_active === 1 ? user : null
+            }
+            return null
+          },
+          async all() {
+            return { results: [...users.values()] }
+          },
+          async run() {
+            if (statement.startsWith('insert into user_sessions')) {
+              sessions.set(values[0], {
+                token_hash: values[0],
+                user_id: values[1],
+                expires_at: values[2],
+                created_at: values[3],
+              })
+            } else if (statement.startsWith('insert into users')) {
+              const [id, name, email, password_hash, role, , created_at, updated_at] = values
+              users.set(id, { id, name, email, password_hash, role, is_active: 1, created_at, updated_at })
+            } else if (statement.startsWith('delete from user_sessions')) {
+              sessions.delete(values[0])
+            }
+            return { success: true }
+          },
+        }
+      }
+      return {
+        bind(...values) {
+          return bind(values)
+        },
+        first() {
+          return bind().first()
+        },
+        all() {
+          return bind().all()
+        },
+      }
+    },
+  }
+}
+
+function jsonRequest(url, method, value, headers = {}) {
+  return new Request(url, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: value === undefined ? undefined : JSON.stringify(value),
+  })
+}
+
+async function loginAs(DB, email, password) {
+  const response = await onRequestPostLogin({
+    env: { DB },
+    request: jsonRequest('https://megazap.test/api/auth/login', 'POST', { email, password }),
+  })
+  return {
+    response,
+    cookie: response.headers.get('Set-Cookie')?.split(';')[0],
+  }
+}
+
+test('authenticates against the bcrypt hash and revokes sessions on logout', async () => {
+  const password = 'safe-password-123'
+  const DB = createDatabase([{
+    id: 'admin-1',
+    name: 'Admin',
+    email: 'admin@example.com',
+    password_hash: await bcrypt.hash(password, 4),
+    role: 'admin',
+    is_active: 1,
+    created_at: 1,
+  }])
+
+  const { response, cookie } = await loginAs(DB, 'ADMIN@example.com', password)
+  assert.equal(response.status, 200)
+  assert.match(response.headers.get('Set-Cookie'), /HttpOnly; SameSite=Lax; Max-Age=/)
+  assert.match(response.headers.get('Set-Cookie'), /; Secure/)
+  assert.deepEqual((await response.json()).user, {
+    id: 'admin-1',
+    name: 'Admin',
+    email: 'admin@example.com',
+    role: 'admin',
+    createdAt: 1,
+  })
+
+  const sessionRequest = new Request('https://megazap.test/api/auth/session', { headers: { Cookie: cookie } })
+  assert.equal((await (await onRequestGetSession({ env: { DB }, request: sessionRequest })).json()).user.id, 'admin-1')
+
+  await onRequestPostLogout({ env: { DB }, request: new Request('https://megazap.test/api/auth/logout', { method: 'POST', headers: { Cookie: cookie } }) })
+  assert.equal((await (await onRequestGetSession({ env: { DB }, request: sessionRequest })).json()).user, null)
+})
+
+test('rejects invalid credentials with the same response', async () => {
+  const DB = createDatabase()
+  const response = await onRequestPostLogin({
+    env: { DB },
+    request: jsonRequest('https://megazap.test/api/auth/login', 'POST', {
+      email: 'missing@example.com',
+      password: 'some-password-123',
+    }),
+  })
+
+  assert.equal(response.status, 401)
+  assert.deepEqual(await response.json(), { error: 'E-mail ou senha inválidos.' })
+})
+
+test('administrators can create users while other roles cannot', async () => {
+  const adminPassword = 'admin-password-123'
+  const DB = createDatabase([{
+    id: 'admin-1',
+    name: 'Admin',
+    email: 'admin@example.com',
+    password_hash: await bcrypt.hash(adminPassword, 4),
+    role: 'admin',
+    is_active: 1,
+    created_at: 1,
+  }])
+  const { cookie } = await loginAs(DB, 'admin@example.com', adminPassword)
+  const createdResponse = await onRequestPostUsers({
+    env: { DB },
+    request: jsonRequest('https://megazap.test/api/auth/users', 'POST', {
+      name: 'Operador',
+      email: 'operator@example.com',
+      password: 'operator-password-123',
+      role: 'user',
+    }, { Cookie: cookie }),
+  })
+  const created = await createdResponse.json()
+
+  assert.equal(createdResponse.status, 201)
+  assert.equal(created.role, 'user')
+  assert.equal(await bcrypt.compare('operator-password-123', DB.users.get(created.id).password_hash), true)
+  assert.equal(Object.hasOwn(created, 'password_hash'), false)
+
+  const usersResponse = await onRequestGetUsers({
+    env: { DB },
+    request: new Request('https://megazap.test/api/auth/users', { headers: { Cookie: cookie } }),
+  })
+  const listedUsers = await usersResponse.json()
+  assert.equal(usersResponse.status, 200)
+  assert.equal(listedUsers.length, 2)
+  assert.equal(Object.hasOwn(listedUsers[0], 'password_hash'), false)
+
+  const { cookie: operatorCookie } = await loginAs(DB, 'operator@example.com', 'operator-password-123')
+  const deniedResponse = await onRequestPostUsers({
+    env: { DB },
+    request: jsonRequest('https://megazap.test/api/auth/users', 'POST', {
+      name: 'Outro',
+      email: 'other@example.com',
+      password: 'other-password-123',
+    }, { Cookie: operatorCookie }),
+  })
+  assert.equal(deniedResponse.status, 403)
+})

@@ -7,10 +7,18 @@ import { onRequestPost as postConversationStatus } from './functions/api/convers
 import { onRequestGet as getStoredData, onRequestPut as putStoredData } from './functions/api/store.js'
 import { onRequestGet as getTemplates } from './functions/api/templates.js'
 import {
+  getAuthenticatedUser,
+  onRequestGetSession,
+  onRequestGetUsers,
+  onRequestPostLogin,
+  onRequestPostLogout,
+  onRequestPostUsers,
+} from './functions/api/auth.js'
+import {
   onRequestGet as getWebhookStatus,
   onRequestPost as receiveWebhook,
 } from './functions/webhooks/gupshup.js'
-import { json, sanitizeMediaFilename } from './functions/_lib/inbox.js'
+import { errorResponse, json, sanitizeMediaFilename } from './functions/_lib/inbox.js'
 import { DurableObject } from 'cloudflare:workers'
 
 const INBOX_STATE_KEY = 'inbox-state'
@@ -155,6 +163,24 @@ export default {
       if (request.method === 'GET') return getWebhookStatus(context)
       if (request.method === 'POST') return receiveWebhook(context)
       return json({ error: 'Método não permitido.' }, 405)
+    }
+
+    if (pathname.startsWith('/api/auth/')) {
+      if (pathname === '/api/auth/session' && request.method === 'GET') return onRequestGetSession(context)
+      if (pathname === '/api/auth/login' && request.method === 'POST') return onRequestPostLogin(context)
+      if (pathname === '/api/auth/logout' && request.method === 'POST') return onRequestPostLogout(context)
+      if (pathname === '/api/auth/users' && request.method === 'GET') return onRequestGetUsers(context)
+      if (pathname === '/api/auth/users' && request.method === 'POST') return onRequestPostUsers(context)
+      return json({ error: 'Rota de autenticação não encontrada ou método não permitido.' }, 404)
+    }
+
+    if (pathname.startsWith('/api/')) {
+      try {
+        context.user = await getAuthenticatedUser(request, env)
+        if (!context.user) return json({ error: 'Faça login para continuar.' }, 401)
+      } catch (error) {
+        return errorResponse(error)
+      }
     }
 
     if (pathname === '/api/inbox' && request.method === 'GET') {

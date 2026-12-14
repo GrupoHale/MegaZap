@@ -45,9 +45,13 @@ const ticketNavigation = [
   { section: 'SUPORTE', items: [{ id: 'ticket', label: 'Todos os tickets', icon: 'ticket' }] },
 ]
 
-export default function Sidebar({ activePage, onNavigate, workspace = 'service' }) {
-  const currentNavigation = workspace === 'crm' ? crmNavigation : workspace === 'agenda' ? agendaNavigation : workspace === 'routine' ? routineNavigation : workspace === 'ticket' ? ticketNavigation : navigation
+export default function Sidebar({ activePage, onNavigate, onLogout, user, workspace = 'service' }) {
+  const baseNavigation = workspace === 'crm' ? crmNavigation : workspace === 'agenda' ? agendaNavigation : workspace === 'routine' ? routineNavigation : workspace === 'ticket' ? ticketNavigation : navigation
+  const currentNavigation = workspace === 'service' && user?.role === 'admin'
+    ? [...baseNavigation, { section: 'ADMINISTRAÇÃO', items: [{ id: 'users', label: 'Usuários', icon: 'users' }] }]
+    : baseNavigation
   const currentId = workspace === 'crm' ? `crm:${activePage === 'crm' ? 'Negócios' : activePage}` : workspace === 'agenda' ? `agenda:${activePage}` : activePage
+  const userInitials = String(user?.name || '').split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase()
   return (
     <aside className="sidebar">
       <a className="brand" href="#" onClick={(event) => { event.preventDefault(); onNavigate(workspace === 'crm' ? 'crm:Visão geral' : workspace === 'agenda' ? 'agenda:Calendário' : workspace === 'ticket' ? 'ticket' : 'inbox') }}>
@@ -82,9 +86,9 @@ export default function Sidebar({ activePage, onNavigate, workspace = 'service' 
           <Icon name="settings" size={18} /><span>Configurações</span>
         </button>
         <div className="profile">
-          <Avatar initials="JV" color="lilac" />
-          <span className="profile-copy"><strong>João Vitor</strong></span>
-          <Icon name="more" size={18} />
+          <Avatar initials={userInitials || 'U'} color="lilac" />
+          <span className="profile-copy"><strong>{user?.name || 'Usuário'}</strong></span>
+          <button type="button" className="icon-button" aria-label="Sair" title="Sair" onClick={onLogout}><Icon name="login" size={17} /></button>
         </div>
         </>}
       </div>
