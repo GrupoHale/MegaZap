@@ -4,6 +4,7 @@ import {
   getConversationOperatorName, getMessageDateInfo, getMessageOperatorName, getMessagesForPhone,
   isHumanAgentMessage,
 } from '../src/utils/messageHistory.js'
+import { canSendFreeformMessage, isCustomerWindowOpen } from '../src/utils/customerMessagingWindow.js'
 
 test('labels message dates like WhatsApp relative to the current day', () => {
   const now = new Date(2026, 10, 26, 12)
@@ -63,4 +64,25 @@ test('merges equivalent phone histories in chronological order', () => {
   }, '5585999990000')
 
   assert.deepEqual(messages.map(({ id }) => id), ['earlier', 'later', 'no-timestamp'])
+})
+
+test('requires a customer message within 24 hours for freeform replies', () => {
+  const now = 1_700_000_000_000
+  const activeConversation = { status: 'Em atendimento' }
+
+  assert.equal(isCustomerWindowOpen([{ from: 'customer', timestamp: now - 1 }], now), true)
+  assert.equal(isCustomerWindowOpen([{ from: 'customer', timestamp: now - 86400000 }], now), false)
+  assert.equal(isCustomerWindowOpen([{ from: 'agent', timestamp: now - 1 }], now), false)
+  assert.equal(canSendFreeformMessage({
+    conversation: activeConversation,
+    previewOnly: false,
+    awaitingTemplateReply: false,
+    customerWindowOpen: false,
+  }), false)
+  assert.equal(canSendFreeformMessage({
+    conversation: activeConversation,
+    previewOnly: false,
+    awaitingTemplateReply: false,
+    customerWindowOpen: true,
+  }), true)
 })

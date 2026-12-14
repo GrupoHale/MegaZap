@@ -7,6 +7,7 @@ import Modal from './components/Modal.jsx'
 import StartChatModal from './components/StartChatModal.jsx'
 import ConfirmDeleteContactModal from './components/ConfirmDeleteContactModal.jsx'
 import ConfirmDeleteDepartmentModal from './components/ConfirmDeleteDepartmentModal.jsx'
+import ConfirmDeleteOperatorModal from './components/ConfirmDeleteOperatorModal.jsx'
 import ConversationHistoryModal from './components/ConversationHistoryModal.jsx'
 import Login from './components/Login.jsx'
 import CRM from './components/CRM.jsx'
@@ -58,21 +59,23 @@ function App() {
   const [activities, setActivities] = useState([])
   const [workspaceLoaded, setWorkspaceLoaded] = useState(false)
   const [storeError, setStoreError] = useState('')
+  const [recordSaving, setRecordSaving] = useState(false)
   const [modalOpen, setModalOpen] = useState(false)
   const [chatContact, setChatContact] = useState(null)
   const [inboxContact, setInboxContact] = useState(null)
   const [editingContact, setEditingContact] = useState(null)
+  const [editingOperator, setEditingOperator] = useState(null)
   const [editingCompany, setEditingCompany] = useState(null)
   const [editingDepartment, setEditingDepartment] = useState(null)
   const [editingTemplate, setEditingTemplate] = useState(null)
   const [deletingContact, setDeletingContact] = useState(null)
+  const [deletingOperator, setDeletingOperator] = useState(null)
   const [deletingDepartment, setDeletingDepartment] = useState(null)
   const [historyContact, setHistoryContact] = useState(null)
   const [historyMessages, setHistoryMessages] = useState([])
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyError, setHistoryError] = useState('')
   const [templatesLoadError, setTemplatesLoadError] = useState('')
-
   const config = pageConfig[activePage]
   const currentOperator = data.operators.find((operator) => operator.name === 'João Vitor') || null
 
@@ -131,7 +134,69 @@ function App() {
     try { window.localStorage.setItem('megazap-theme', next) } catch { /* Theme still changes for this session. */ }
   }
 
-  function saveRecord(record) {
+  async function saveRecord(record) {
+    if (activePage === 'operators') {
+      if (!workspaceLoaded) {
+        setStoreError('Aguarde o carregamento dos dados do D1 antes de salvar o operador.')
+        return
+      }
+      const currentData = data
+      const operator = editingOperator
+        ? { ...editingOperator, ...record, id: editingOperator.id }
+        : { ...record, id: Date.now() }
+      const nextData = {
+        ...currentData,
+        operators: editingOperator
+          ? currentData.operators.map((item) => item.id === editingOperator.id ? operator : item)
+          : [operator, ...currentData.operators],
+      }
+      setRecordSaving(true)
+      try {
+        await writePersistentData('workspace', { data: nextData, deals, activities })
+        setData(nextData)
+        setStoreError('')
+        setEditingOperator(null)
+        setModalOpen(false)
+      } catch (error) {
+        setStoreError(`Não foi possível salvar o operador no D1: ${error.message}`)
+      } finally {
+        setRecordSaving(false)
+      }
+      return
+    }
+    if (activePage === 'contacts') {
+      if (!workspaceLoaded) {
+        setStoreError('Aguarde o carregamento dos dados do D1 antes de salvar o contato.')
+        return
+      }
+      const currentData = data
+      const contact = editingContact
+        ? { ...editingContact, ...record, id: editingContact.id }
+        : { ...record, id: Date.now() }
+      const nextData = {
+        ...currentData,
+        contacts: editingContact
+          ? currentData.contacts.map((item) => item.id === editingContact.id ? contact : item)
+          : [contact, ...currentData.contacts],
+      }
+      setRecordSaving(true)
+      try {
+        await writePersistentData('workspace', {
+          data: nextData,
+          deals,
+          activities,
+        })
+        setData(nextData)
+        setStoreError('')
+        setEditingContact(null)
+        setModalOpen(false)
+      } catch (error) {
+        setStoreError(`Não foi possível salvar o contato no D1: ${error.message}`)
+      } finally {
+        setRecordSaving(false)
+      }
+      return
+    }
     if (activePage === 'departments') {
       const department = { ...record, id: editingDepartment?.id || Date.now(), queueName: record.queueName || record.name }
       const operatorIds = (record.operatorIds || []).map(String)
@@ -231,6 +296,34 @@ function App() {
       contacts: current.contacts.filter((contact) => contact.id !== deletingContact.id),
     }))
     setDeletingContact(null)
+  }
+
+  async function deleteOperator() {
+    if (!deletingOperator) return
+    if (!workspaceLoaded) {
+      setStoreError('Aguarde o carregamento dos dados do D1 antes de excluir o operador.')
+      return
+    }
+    const operatorId = String(deletingOperator.id)
+    const nextData = {
+      ...data,
+      operators: data.operators.filter((operator) => String(operator.id) !== operatorId),
+      departments: data.departments.map((department) => ({
+        ...department,
+        operatorIds: (department.operatorIds || []).filter((id) => String(id) !== operatorId),
+      })),
+    }
+    setRecordSaving(true)
+    try {
+      await writePersistentData('workspace', { data: nextData, deals, activities })
+      setData(nextData)
+      setStoreError('')
+      setDeletingOperator(null)
+    } catch (error) {
+      setStoreError(`Não foi possível excluir o operador do D1: ${error.message}`)
+    } finally {
+      setRecordSaving(false)
+    }
   }
 
   function deleteDepartment() {
@@ -372,6 +465,7 @@ function App() {
                   companies={data.companies}
                   conversations={data.conversations}
                   departments={data.departments}
+                  isSaving={activePage === 'contacts' && recordSaving}
                   operators={data.operators}
                   currentOperator={currentOperator}
                   quickReplies={data.quickReplies}
@@ -393,11 +487,13 @@ function App() {
                   records={data[activePage]}
                   companies={data.companies}
                   contacts={data.contacts}
-                  onAdd={() => { setEditingContact(null); setEditingCompany(null); setEditingDepartment(null); setEditingTemplate(null); setModalOpen(true) }}
+                  onAdd={() => { setEditingContact(null); setEditingOperator(null); setEditingCompany(null); setEditingDepartment(null); setEditingTemplate(null); setModalOpen(true) }}
                   onStartChat={activePage === 'contacts' ? startContactChat : undefined}
                   onEditContact={editContact}
                   onDeleteContact={setDeletingContact}
                   onContactHistory={openContactHistory}
+                  onEditOperator={(operator) => { setEditingOperator(operator); setModalOpen(true) }}
+                  onDeleteOperator={setDeletingOperator}
                   onEditCompany={(company) => { setEditingCompany({ ...company, contactIds: data.contacts.filter((contact) => String(contact.companyId) === String(company.id)).map((contact) => contact.id) }); setModalOpen(true) }}
                   onEditDepartment={(department) => { setEditingDepartment({ ...department, operatorIds: department.operatorIds || data.operators.filter((operator) => operator.department === department.name).map((operator) => operator.id) }); setModalOpen(true) }}
                   onDeleteDepartment={setDeletingDepartment}
@@ -408,18 +504,20 @@ function App() {
           </main>
           {modalOpen && config && (
             <Modal
-              key={`record-modal-${activePage}-${editingContact?.id || editingCompany?.id || editingDepartment?.id || editingTemplate?.id || 'new'}`}
+              key={`record-modal-${activePage}-${editingContact?.id || editingOperator?.id || editingCompany?.id || editingDepartment?.id || editingTemplate?.id || 'new'}`}
               page={activePage}
-              title={editingContact || editingCompany || editingDepartment || editingTemplate ? `Editar ${activePage === 'companies' ? 'empresa' : activePage === 'departments' ? 'setor' : activePage === 'templates' ? 'template' : 'contato'}` : config.addLabel}
-              initialValues={editingContact || editingCompany || editingDepartment || editingTemplate || {}}
+              title={editingContact || editingOperator || editingCompany || editingDepartment || editingTemplate ? `Editar ${activePage === 'companies' ? 'empresa' : activePage === 'departments' ? 'setor' : activePage === 'templates' ? 'template' : activePage === 'operators' ? 'operador' : 'contato'}` : config.addLabel}
+              initialValues={editingContact || editingOperator || editingCompany || editingDepartment || editingTemplate || {}}
               contacts={data.contacts}
               operators={data.operators}
               departments={data.departments}
-              onClose={() => { setModalOpen(false); setEditingContact(null); setEditingCompany(null); setEditingDepartment(null); setEditingTemplate(null) }}
+              isSaving={recordSaving}
+              onClose={() => { setModalOpen(false); setEditingContact(null); setEditingOperator(null); setEditingCompany(null); setEditingDepartment(null); setEditingTemplate(null) }}
               onSubmit={saveRecord}
             />
           )}
           {deletingContact && <ConfirmDeleteContactModal contact={deletingContact} onCancel={() => setDeletingContact(null)} onConfirm={deleteContact} />}
+          {deletingOperator && <ConfirmDeleteOperatorModal operator={deletingOperator} isSaving={recordSaving} onCancel={() => setDeletingOperator(null)} onConfirm={deleteOperator} />}
           {deletingDepartment && <ConfirmDeleteDepartmentModal department={deletingDepartment} onCancel={() => setDeletingDepartment(null)} onConfirm={deleteDepartment} />}
           {historyContact && <ConversationHistoryModal
             contact={historyContact}

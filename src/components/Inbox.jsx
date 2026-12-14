@@ -16,8 +16,9 @@ import { readLegacyRoutineCards, readPersistentData, writePersistentData } from 
 import { normalizePhone as normalizeValidPhone, samePhone } from '../utils/phone.js'
 import { createRecordedAudioFile, MAX_AUDIO_RECORDING_SECONDS } from '../utils/audioRecording.js'
 import { isChatbotConversation, isWaitingConversation } from '../utils/conversationQueue.js'
+import { canSendFreeformMessage, isCustomerWindowOpen } from '../utils/customerMessagingWindow.js'
 import {
-  getConversationOperatorName, getMessageDateInfo, getMessageOperatorName, getMessagesForPhone, getMessageTimestamp,
+  getConversationOperatorName, getMessageDateInfo, getMessageOperatorName, getMessagesForPhone,
   isHumanAgentMessage,
 } from '../utils/messageHistory.js'
 import { calculateLeadTemperature, refreshCachedLeadTemperature } from '../utils/leadTemperature.js'
@@ -57,14 +58,6 @@ function getMessagePresentation(message, conversation) {
     operatorName: getMessageOperatorName(message, conversation),
     text: operatorPrefix ? text.slice(operatorPrefix.length) : text,
   }
-}
-
-function isWithinCustomerWindow(messages) {
-  const latestIncoming = [...messages].reverse().find((item) => (
-    item.from === 'customer' && Number.isFinite(getMessageTimestamp(item))
-  ))
-  const timestamp = getMessageTimestamp(latestIncoming)
-  return Number.isFinite(timestamp) && Date.now() - timestamp < 24 * 60 * 60 * 1000
 }
 
 function formatRecordingDuration(value) {
@@ -423,7 +416,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     setHistoryFilter(null)
   }, [selectedId])
 
-  const customerWindowOpen = isWithinCustomerWindow(chatMessages)
+  const customerWindowOpen = isCustomerWindowOpen(chatMessages)
   const customerMessages = chatMessages.filter((item) => item.from === 'customer')
   const latestIncomingMessageId = customerMessages[customerMessages.length - 1]?.id
   const awaitingTemplateReply = samePhone(templateReplyCheckpoint?.phone, selectedPhone)
@@ -435,15 +428,14 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     && !previewOnly
     && !customerWindowOpen
     && !awaitingTemplateReply
-    && !hasOperatorSent
   const showTemplateAction = requiresInitialTemplate
     || (awaitingTemplateReply && selected?.status === 'Em atendimento' && !previewOnly)
-  const canReply = selected?.status !== 'Resolvido'
-    && !previewOnly
-    && !selected?.requiresOperatorStart
-    && !awaitingTemplateReply
-    && !requiresInitialTemplate
-    && (customerWindowOpen || selected?.status === 'Em atendimento')
+  const canReply = canSendFreeformMessage({
+    conversation: selected,
+    previewOnly,
+    awaitingTemplateReply,
+    customerWindowOpen,
+  })
   const isConversationStarted = selected?.status === 'Em atendimento'
   const canTransfer = selected?.status !== 'Resolvido'
   function createTicketForSelectedChat() {
@@ -1107,21 +1099,36 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     setTransferOpen(false)
   }
 
-  function endCurrentConversation() {
-    if (!selected) return
+  async function endCurrentConversation() {
+    if (!selected || sending) return
+    const conversation = selected
+    setSending(true)
+    setSendError('')
+    setSendFeedback('')
     setConfirmEndOpen(false)
-    setConversationOverrides((current) => ({
-      ...current,
-      [selected.id]: { ...current[selected.id], status: 'Resolvido' },
-    }))
-    onEndConversation(selected.id)
-    updateConversationStatus({
-      destination: selected.phone,
-      status: 'Resolvido',
-      assignedOperator: null,
-      operatorName: currentOperator?.name || selected.assignedOperator || operatorDisplayName,
-    }).then((snapshot) => setTestInbox(snapshot)).catch((error) => setSendError(error.message))
-    setSearch('')
+    try {
+      const snapshot = await updateConversationStatus({
+        destination: conversation.phone,
+        status: 'Resolvido',
+        assignedOperator: null,
+        operatorName: currentOperator?.name || conversation.assignedOperator || operatorDisplayName,
+      })
+      const resolved = snapshot.conversations.find((item) => samePhone(item.phone, conversation.phone))
+      if (resolved?.status !== 'Resolvido') {
+        throw new Error('O servidor não confirmou o encerramento do atendimento.')
+      }
+      setConversationOverrides((current) => ({
+        ...current,
+        [resolved.id]: { ...current[resolved.id], status: 'Resolvido', assignedOperator: null },
+      }))
+      onEndConversation(resolved.id)
+      setTestInbox(snapshot)
+      setSearch('')
+    } catch (error) {
+      setSendError(`Não foi possível encerrar o atendimento: ${error.message}`)
+    } finally {
+      setSending(false)
+    }
   }
 
   async function startCurrentConversation() {
@@ -1158,7 +1165,8 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       setSelectedId(conversationId)
       setTestInbox(snapshot)
       setFilter('Em andamento')
-      if (!previewOnly) {
+      const shouldSendGreeting = !previewOnly && customerWindowOpen
+      if (shouldSendGreeting) {
         try {
           const greetingSnapshot = await sendTestMessage({
             destination: selectedPhone,
@@ -1173,7 +1181,9 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       }
       setSendFeedback(previewOnly
         ? 'Atendimento iniciado.'
-        : 'Atendimento iniciado e mensagem de apresentação enviada.')
+        : shouldSendGreeting
+          ? 'Atendimento iniciado e mensagem de apresentação enviada.'
+          : 'Atendimento iniciado. Envie um template aprovado para iniciar a conversa.')
     } catch (error) {
       setSendError(`Não foi possível iniciar o atendimento: ${error.message}`)
     } finally {

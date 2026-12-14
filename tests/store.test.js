@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { onRequestGet, onRequestPut } from '../functions/api/store.js'
 import { errorResponse, getState, saveState } from '../functions/_lib/inbox.js'
+import { writePersistentData } from '../src/services/persistentStore.js'
 
 function createDatabase() {
   const rows = new Map()
@@ -41,6 +42,34 @@ test('stores and reads workspace data using D1', async () => {
 
   assert.equal(saved.status, 200)
   assert.deepEqual(await loaded.json(), value)
+})
+
+test('serializes writes to the same persistent key', async () => {
+  const originalFetch = globalThis.fetch
+  const requests = []
+  let releaseFirst
+  globalThis.fetch = (_url, options) => {
+    requests.push(JSON.parse(options.body).value)
+    if (requests.length === 1) {
+      return new Promise((resolve) => {
+        releaseFirst = () => resolve(new Response('{}', { status: 200 }))
+      })
+    }
+    return Promise.resolve(new Response('{}', { status: 200 }))
+  }
+
+  try {
+    const first = writePersistentData('serial-test', { revision: 1 })
+    const second = writePersistentData('serial-test', { revision: 2 })
+    await Promise.resolve()
+    assert.deepEqual(requests, [{ revision: 1 }])
+
+    releaseFirst()
+    await Promise.all([first, second])
+    assert.deepEqual(requests, [{ revision: 1 }, { revision: 2 }])
+  } finally {
+    globalThis.fetch = originalFetch
+  }
 })
 
 test('rejects unknown storage keys', async () => {

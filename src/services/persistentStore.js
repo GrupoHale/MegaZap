@@ -1,3 +1,5 @@
+const pendingWrites = new Map()
+
 async function request(key, options) {
   const response = await fetch(`/api/store?key=${encodeURIComponent(key)}`, options)
   const result = await response.json()
@@ -10,10 +12,16 @@ export function readPersistentData(key) {
 }
 
 export function writePersistentData(key, value) {
-  return request(key, {
+  const previous = pendingWrites.get(key) || Promise.resolve()
+  const write = () => request(key, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ value }),
+  })
+  const current = previous.then(write, write)
+  pendingWrites.set(key, current)
+  return current.finally(() => {
+    if (pendingWrites.get(key) === current) pendingWrites.delete(key)
   })
 }
 

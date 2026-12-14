@@ -53,7 +53,7 @@ function formatPhone(value) {
   return `(${areaCode}) ${subscriber.slice(0, 5)}-${subscriber.slice(5)}`
 }
 
-export default function Modal({ page, title, onClose, onSubmit, initialValues = {}, contacts = [], operators = [], departments = [] }) {
+export default function Modal({ page, title, onClose, onSubmit, initialValues = {}, contacts = [], operators = [], departments = [], isSaving = false }) {
   const [values, setValues] = useState(() => ({ ...initialValues }))
   const [contactSearch, setContactSearch] = useState('')
   const [operatorSearch, setOperatorSearch] = useState('')
@@ -93,9 +93,9 @@ export default function Modal({ page, title, onClose, onSubmit, initialValues = 
   }
 
   return (
-    <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
+    <div className="modal-backdrop" onMouseDown={(event) => { if (!isSaving && event.target === event.currentTarget) onClose() }}>
       <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-        <header className="modal-header"><div><span className="modal-icon"><Icon name="plus" size={19} /></span><div><h2 id="modal-title">{title}</h2><p>Preencha as informações abaixo.</p></div></div><button className="icon-button close-modal" onClick={onClose} aria-label="Fechar">×</button></header>
+        <header className="modal-header"><div><span className="modal-icon"><Icon name="plus" size={19} /></span><div><h2 id="modal-title">{title}</h2><p>Preencha as informações abaixo.</p></div></div><button className="icon-button close-modal" onClick={onClose} aria-label="Fechar" disabled={isSaving}>×</button></header>
         <form onSubmit={submit}>
           <div className="modal-fields">
             {fields.map((field) => (
@@ -209,7 +209,7 @@ export default function Modal({ page, title, onClose, onSubmit, initialValues = 
             )}
           </div>
           {page === 'templates' && <p className="modal-footnote">Só marque como aprovado depois que a Gupshup aprovar o template. Para iniciar chats, cadastre também o ID informado pela Gupshup.</p>}
-          <footer className="modal-footer"><button type="button" className="secondary-button" onClick={onClose}>Cancelar</button><button type="submit" className="primary-button"><Icon name="plus" size={16} />{title}</button></footer>
+          <footer className="modal-footer"><button type="button" className="secondary-button" onClick={onClose} disabled={isSaving}>Cancelar</button><button type="submit" className="primary-button" disabled={isSaving}><Icon name="plus" size={16} />{isSaving ? 'Salvando...' : title}</button></footer>
         </form>
       </section>
     </div>

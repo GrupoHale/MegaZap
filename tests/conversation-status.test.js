@@ -48,3 +48,49 @@ test('records operator start and end events once per status transition', async (
     { action: 'ended', operator: 'Ana Carolina', text: 'Ana Carolina encerrou o atendimento' },
   ])
 })
+
+test('persists a resolved conversation status in D1', async () => {
+  const phone = '5585999990000'
+  let storedState = JSON.stringify({
+    contacts: [],
+    conversations: [{
+      id: 'conversation-1',
+      phone: `+${phone}`,
+      name: 'Cliente',
+      status: 'Em atendimento',
+      assignedOperator: 'Ana Carolina',
+    }],
+    messagesByPhone: { [phone]: [] },
+    processedWebhookIds: [],
+  })
+  const env = {
+    DB: {
+      prepare() {
+        return {
+          bind(...values) {
+            return {
+              async first() {
+                return { value: storedState }
+              },
+              async run() {
+                storedState = values[1]
+                return { success: true }
+              },
+            }
+          },
+        }
+      },
+    },
+  }
+  const response = await onRequestPost({
+    request: new Request('https://megazap.test/api/conversation/status', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ destination: phone, status: 'Resolvido', operatorName: 'Ana Carolina' }),
+    }),
+    env,
+  })
+
+  assert.equal(response.status, 200)
+  assert.equal(JSON.parse(storedState).conversations[0].status, 'Resolvido')
+})

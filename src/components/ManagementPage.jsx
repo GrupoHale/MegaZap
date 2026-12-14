@@ -16,7 +16,7 @@ function initials(name = '') {
   return name.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()
 }
 
-function RecordCard({ page, record, companyName, menuOpen, onToggleMenu, onCloseMenu, onStartChat, onEditContact, onDeleteContact, onContactHistory, onEditCompany, onEditDepartment, onDeleteDepartment, onEditTemplate }) {
+function RecordCard({ page, record, companyName, menuOpen, onToggleMenu, onCloseMenu, onStartChat, onEditContact, onDeleteContact, onContactHistory, onEditCompany, onEditDepartment, onDeleteDepartment, onEditOperator, onDeleteOperator, onEditTemplate }) {
   if (page === 'companies') {
     return (
       <div className="record-card group-card">
@@ -44,7 +44,13 @@ function RecordCard({ page, record, companyName, menuOpen, onToggleMenu, onClose
               <button type="button" role="menuitem" onClick={() => { onCloseMenu(); onContactHistory(record) }}>Histórico de conversa</button>
             </div>}
           </div>
-        </> : <button className="icon-button" aria-label="Mais opções"><Icon name="more" size={18} /></button>}
+        </> : <div className="record-menu-wrap">
+          <button type="button" className="icon-button" aria-label={`Opções de ${record.name}`} aria-haspopup="menu" aria-expanded={menuOpen} onClick={onToggleMenu}><Icon name="more" size={18} /></button>
+          {menuOpen && <div className="record-actions-menu" role="menu">
+            <button type="button" role="menuitem" onClick={() => { onCloseMenu(); onEditOperator(record) }}>Editar</button>
+            <button type="button" role="menuitem" onClick={() => { onCloseMenu(); onDeleteOperator(record) }}>Excluir</button>
+          </div>}
+        </div>}
       </div>
     )
   }
@@ -100,7 +106,7 @@ function RecordCard({ page, record, companyName, menuOpen, onToggleMenu, onClose
   )
 }
 
-export default function ManagementPage({ page, config, records, contacts = [], companies = [], onAdd, onStartChat, onEditContact, onDeleteContact, onContactHistory, onEditCompany, onEditDepartment, onDeleteDepartment, onEditTemplate }) {
+export default function ManagementPage({ page, config, records, contacts = [], companies = [], onAdd, onStartChat, onEditContact, onDeleteContact, onContactHistory, onEditCompany, onEditDepartment, onDeleteDepartment, onEditOperator, onDeleteOperator, onEditTemplate }) {
   const [search, setSearch] = useState('')
   const [openMenuId, setOpenMenuId] = useState(null)
   const companyById = new Map(companies.map((company) => [String(company.id), company]))
@@ -133,7 +139,7 @@ export default function ManagementPage({ page, config, records, contacts = [], c
         </div>
         {visibleRecords.length ? (
           <div className="records-list">
-            {visibleRecords.map((record) => <RecordCard key={record.id} page={page} record={record} menuOpen={openMenuId === record.id} onToggleMenu={() => setOpenMenuId((current) => current === record.id ? null : record.id)} onCloseMenu={() => setOpenMenuId(null)} companyName={companyById.get(String(record.companyId))?.name} onStartChat={onStartChat} onEditContact={onEditContact} onDeleteContact={onDeleteContact} onContactHistory={onContactHistory} onEditCompany={onEditCompany} onEditDepartment={onEditDepartment} onDeleteDepartment={onDeleteDepartment} onEditTemplate={onEditTemplate} />)}
+            {visibleRecords.map((record) => <RecordCard key={record.id} page={page} record={record} menuOpen={openMenuId === record.id} onToggleMenu={() => setOpenMenuId((current) => current === record.id ? null : record.id)} onCloseMenu={() => setOpenMenuId(null)} companyName={companyById.get(String(record.companyId))?.name} onStartChat={onStartChat} onEditContact={onEditContact} onDeleteContact={onDeleteContact} onContactHistory={onContactHistory} onEditCompany={onEditCompany} onEditDepartment={onEditDepartment} onDeleteDepartment={onDeleteDepartment} onEditOperator={onEditOperator} onDeleteOperator={onDeleteOperator} onEditTemplate={onEditTemplate} />)}
           </div>
         ) : (
           <div className="empty-management"><span className="empty-icon"><Icon name={pageIcons[page]} size={22} /></span><strong>{search ? 'Nenhum resultado encontrado' : 'Tudo pronto para começar'}</strong><p>{search ? 'Tente buscar por outro termo.' : 'Adicione seu primeiro registro para organizar melhor sua operação.'}</p>{!search && <button className="primary-button" onClick={onAdd}><Icon name="plus" size={17} />{config.addLabel}</button>}</div>
