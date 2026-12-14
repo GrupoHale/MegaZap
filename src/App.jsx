@@ -484,13 +484,14 @@ function App() {
     }))
   }
 
+  if (!authLoaded) return null
+
   return (
     <div className="app-shell" data-theme={theme}>
       {!authUser ? (
         <Login
           key={authError || 'login'}
           onLogin={handleLogin}
-          isCheckingSession={!authLoaded}
           initialError={authError}
           setupRequired={setupRequired}
         />

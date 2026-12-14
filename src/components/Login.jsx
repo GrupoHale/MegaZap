@@ -2,7 +2,7 @@ import { useState } from 'react'
 import Icon from './Icon.jsx'
 import { login } from '../services/auth.js'
 
-export default function Login({ onLogin, isCheckingSession = false, initialError = '', setupRequired = false }) {
+export default function Login({ onLogin, initialError = '', setupRequired = false }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState(initialError)
@@ -22,15 +22,13 @@ export default function Login({ onLogin, isCheckingSession = false, initialError
     }
   }
 
-  const disabled = loading || isCheckingSession
-
   return (
     <div className="login-backdrop">
       <section className="login-card" role="dialog" aria-modal="true" aria-labelledby="login-title">
         <header className="login-header">
           <div className="login-icon"><Icon name="message" size={28} /></div>
           <h2 id="login-title">MegaZap</h2>
-          <p>{isCheckingSession ? 'Verificando sua sessão...' : 'Entre para acessar sua caixa de entrada'}</p>
+          <p>Entre para acessar sua caixa de entrada</p>
         </header>
         <form onSubmit={handleSubmit}>
           <div className="login-fields">
@@ -43,7 +41,7 @@ export default function Login({ onLogin, isCheckingSession = false, initialError
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 placeholder="seu@email.com"
-                disabled={disabled}
+                disabled={loading}
               />
             </label>
             <label className="form-field">
@@ -54,7 +52,7 @@ export default function Login({ onLogin, isCheckingSession = false, initialError
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 placeholder="••••••••"
-                disabled={disabled}
+                disabled={loading}
               />
             </label>
             {error && <p className="login-error" role="alert">{error}</p>}
@@ -64,12 +62,12 @@ export default function Login({ onLogin, isCheckingSession = false, initialError
             <button
               type="submit"
               className="primary-button"
-              disabled={disabled}
+              disabled={loading}
             >
-              {disabled ? (
+              {loading ? (
                 <>
                   <span className="spinner" aria-hidden="true" />
-                  {isCheckingSession ? 'Verificando sessão...' : 'Entrando...'}
+                  Entrando...
                 </>
               ) : (
                 <>
