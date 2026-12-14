@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { onRequestGet, onRequestPut } from '../functions/api/store.js'
-import { getState, saveState } from '../functions/_lib/inbox.js'
+import { errorResponse, getState, saveState } from '../functions/_lib/inbox.js'
 
 function createDatabase() {
   const rows = new Map()
@@ -51,6 +51,29 @@ test('rejects unknown storage keys', async () => {
 
   assert.equal(response.status, 400)
   assert.deepEqual(await response.json(), { error: 'Chave de armazenamento inválida.' })
+})
+
+test('reports missing D1 migrations with a deploy action', async () => {
+  const response = errorResponse(new Error('D1_ERROR: no such table: app_data'))
+
+  assert.equal(response.status, 503)
+  assert.deepEqual(await response.json(), {
+    error: 'O banco D1 ainda não tem o esquema da aplicação. Execute npm run db:migrate:remote e publique novamente.',
+  })
+})
+
+test('reports when the configured D1 database is unavailable', async () => {
+  const response = errorResponse(new Error('D1_ERROR: database not found'))
+
+  assert.equal(response.status, 503)
+  assert.match((await response.json()).error, /mesma conta Cloudflare/)
+})
+
+test('reports when the D1 binding is missing', async () => {
+  const response = errorResponse(new Error('D1 binding "DB" not configured.'))
+
+  assert.equal(response.status, 503)
+  assert.match((await response.json()).error, /binding DB não está configurado/)
 })
 
 test('shares atendimento contacts with the workspace contact list', async () => {

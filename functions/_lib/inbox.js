@@ -17,6 +17,22 @@ export function json(data, status = 200) {
 
 export function errorResponse(error) {
   if (error instanceof RequestError) return json({ error: error.message }, error.status)
+  console.error('Falha interna na API:', error)
+  if (/no such table:\s*app_data/i.test(error?.message || '')) {
+    return json({
+      error: 'O banco D1 ainda não tem o esquema da aplicação. Execute npm run db:migrate:remote e publique novamente.',
+    }, 503)
+  }
+  if (/D1 binding "DB" not configured/i.test(error?.message || '')) {
+    return json({
+      error: 'O binding DB não está configurado neste Worker. Crie o banco D1, associe-o ao Worker e publique novamente.',
+    }, 503)
+  }
+  if (/\bD1_ERROR\b|database (?:not found|does not exist)/i.test(error?.message || '')) {
+    return json({
+      error: 'O banco D1 configurado não foi encontrado ou está inacessível. Confirme se ele existe na mesma conta Cloudflare e se o ID em wrangler.toml está correto.',
+    }, 503)
+  }
   return json({ error: 'Erro interno no servidor de teste.' }, 500)
 }
 

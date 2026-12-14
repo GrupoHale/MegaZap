@@ -41,14 +41,13 @@ O chat permite enviar e receber imagens JPEG/PNG, áudios compatíveis e documen
 
 Na página **Templates**, cadastre o ID retornado pela Gupshup, o conteúdo com variáveis `{{1}}`, `{{2}}` e marque **Aprovado** somente após a aprovação real. A lista do seletor é consultada na API da Gupshup pelo `GUPSHUP_APP_ID`; se a consulta falhar ou retornar vazia, o seletor mostra o erro para diferenciar problemas de credenciais/app ID de uma conta sem templates. Na página **Contatos**, o botão de chat solicita os parâmetros e envia o template para o telefone do contato por `POST /api/template-messages`; após a aceitação da Gupshup, a conversa aparece na caixa de entrada.
 
-Crie o banco D1 uma vez e configure o ID retornado em `wrangler.toml` no binding `DB` (o arquivo contém um valor de exemplo que deve ser substituído):
+Crie o banco D1 na mesma conta Cloudflare em que o Worker será publicado e configure o ID retornado em `wrangler.toml` no binding `DB`. Faça login com `npx wrangler login` e execute:
 
 ```bash
-npx wrangler d1 create megazap-db
-npm run db:migrate:remote
+npm run db:create
 ```
 
-Use o ID retornado pelo primeiro comando como `database_id` antes de aplicar as migrações ou publicar. O binding D1 guarda o estado das conversas e mensagens, contatos, empresas, setores, operadores e filas, além dos negócios e atividades do CRM, cartões de serviços/agendamentos e cartões da rotina. Se o Durable Object antigo ainda tiver estado, ele é importado para D1 na primeira leitura. `MEGAZAP_STATE` continua sendo usado para WebSocket e mídias temporárias; KV não é necessário para a persistência normal.
+Copie o `database_id` exibido pelo comando para `wrangler.toml`. Confira também se o seletor de conta do Wrangler aponta para a mesma conta Cloudflare onde o Worker `megazap` será publicado. Em seguida, execute `npm run deploy:cloudflare`: o script aplica as migrações remotas e publica o Worker. Para aplicar as migrações separadamente, rode `npm run db:migrate:remote`. O binding D1 guarda o estado das conversas e mensagens, contatos, empresas, setores, operadores e filas, além dos negócios e atividades do CRM, cartões de serviços/agendamentos e cartões da rotina. Se o Durable Object antigo ainda tiver estado, ele é importado para D1 na primeira leitura. `MEGAZAP_STATE` continua sendo usado para WebSocket e mídias temporárias; KV não é necessário para a persistência normal.
 
 Em **Settings → Variables and Secrets**, configure `GUPSHUP_MODE` como `production`, `GUPSHUP_APP_ID` com o ID UUID do app que contém os templates, e `GUPSHUP_SOURCE` e `GUPSHUP_APP_NAME` com os dados do app de produção. Cadastre a chave de produção como secret `GUPSHUP_API_KEY` (em Workers, use `npx wrangler secret put GUPSHUP_API_KEY`). Para sandbox, use `GUPSHUP_MODE=sandbox` e as credenciais correspondentes. Nunca coloque a chave no código do front-end ou em arquivos versionados. Para apenas receber webhooks, mantenha o modo `simulation`; as credenciais de envio não são necessárias.
 
