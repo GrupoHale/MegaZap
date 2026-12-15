@@ -10,6 +10,16 @@ export function getQueueNameForDepartment(departmentName) {
   return name || DEFAULT_HUMAN_DEPARTMENT.queueName
 }
 
+export function getTransferNotificationMessages({ departmentName, operatorName, waitingMessage = '' }) {
+  const transferMessage = operatorName
+    ? `🤖: Você foi transferido(a) para o setor ${departmentName}, atendente: ${operatorName}.`
+    : `🤖: Você foi transferido(a) para o setor ${departmentName}.`
+
+  return operatorName || !waitingMessage.trim()
+    ? [transferMessage]
+    : [transferMessage, waitingMessage.trim()]
+}
+
 export function isChatbotConversation(conversation) {
   return conversation?.status === 'Aguardando'
     && conversation.queue === 'Chatbot'

@@ -1,6 +1,25 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { filterConversationsForOperator, isChatbotConversation, isWaitingConversation } from '../src/utils/conversationQueue.js'
+import {
+  filterConversationsForOperator, getTransferNotificationMessages, isChatbotConversation, isWaitingConversation,
+} from '../src/utils/conversationQueue.js'
+
+test('builds automatic transfer messages for queues and specific operators', () => {
+  assert.deepEqual(getTransferNotificationMessages({
+    departmentName: 'Suporte',
+    waitingMessage: 'Aguarde, em breve você será atendido.',
+  }), [
+    '🤖: Você foi transferido(a) para o setor Suporte.',
+    'Aguarde, em breve você será atendido.',
+  ])
+  assert.deepEqual(getTransferNotificationMessages({
+    departmentName: 'Suporte',
+    operatorName: 'Bruna Costa',
+    waitingMessage: 'Aguarde, em breve você será atendido.',
+  }), [
+    '🤖: Você foi transferido(a) para o setor Suporte, atendente: Bruna Costa.',
+  ])
+})
 
 test('separates active chatbot conversations from the human waiting queue', () => {
   const chatbotConversation = { status: 'Aguardando', queue: 'Chatbot', aiHandoff: false }

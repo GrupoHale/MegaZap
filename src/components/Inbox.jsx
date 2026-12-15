@@ -15,7 +15,9 @@ import { defaultServices, defaultTechnicians, readAgendaData, saveAgendaData } f
 import { readLegacyRoutineCards, readPersistentData, writePersistentData } from '../services/persistentStore.js'
 import { normalizePhone as normalizeValidPhone, samePhone } from '../utils/phone.js'
 import { createRecordedAudioFile, MAX_AUDIO_RECORDING_SECONDS } from '../utils/audioRecording.js'
-import { filterConversationsForOperator, isChatbotConversation, isWaitingConversation } from '../utils/conversationQueue.js'
+import {
+  filterConversationsForOperator, getTransferNotificationMessages, isChatbotConversation, isWaitingConversation,
+} from '../utils/conversationQueue.js'
 import { canSendFreeformMessage, isCustomerWindowOpen } from '../utils/customerMessagingWindow.js'
 import {
   getConversationOperatorName, getMessageDateInfo, getMessageOperatorName, getMessagesForPhone,
@@ -1180,30 +1182,40 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     onTransfer({ conversationId: selected.id, department, operator })
     setFilter(operator ? 'Em andamento' : 'Fila de espera')
     setTransferOpen(false)
-    if (!operator) {
-      const waitingMessage = selectEnvironmentMessage(environmentSettings, 'waiting')
-      if (waitingMessage && !previewOnly) {
-        if (!customerWindowOpen) {
-          setSendFeedback('Cliente transferido para a fila. A mensagem automática não foi enviada porque a janela de atendimento do WhatsApp está fechada.')
-          return
-        }
-        try {
-          setSending(true)
-          setSendError('')
-          const snapshot = await sendTestMessage({
-            destination: selected.phone,
-            name: selected.name,
-            text: waitingMessage,
-            source: 'automation',
-          })
-          setTestInbox(snapshot)
-          setSendFeedback('Cliente transferido para a fila e mensagem automática enviada.')
-        } catch (error) {
-          setSendError(`Cliente transferido para a fila, mas a mensagem automática não foi enviada: ${error.message}`)
-        } finally {
-          setSending(false)
-        }
+
+    const automaticMessages = getTransferNotificationMessages({
+      departmentName: department.name,
+      operatorName: operator?.name,
+      waitingMessage: operator ? '' : selectEnvironmentMessage(environmentSettings, 'waiting'),
+    })
+
+    if (!customerWindowOpen) {
+      setSendFeedback('Cliente transferido. A mensagem automática não foi enviada porque a janela de atendimento do WhatsApp está fechada.')
+      return
+    }
+
+    setSending(true)
+    let messagesSent = 0
+    try {
+      for (const text of automaticMessages) {
+        const messageSnapshot = await sendTestMessage({
+          destination: selected.phone,
+          name: selected.name,
+          text,
+          source: 'automation',
+        })
+        messagesSent += 1
+        setTestInbox(messageSnapshot)
       }
+      setSendFeedback(operator
+        ? `Atendimento transferido para ${operator.name} e mensagem automática enviada.`
+        : 'Cliente transferido para a fila e mensagem automática enviada.')
+    } catch (error) {
+      setSendError(messagesSent
+        ? `Atendimento transferido; ${messagesSent} de ${automaticMessages.length} mensagens automáticas foram enviadas. Falha ao enviar as demais: ${error.message}`
+        : `Atendimento transferido, mas a mensagem automática não foi enviada: ${error.message}`)
+    } finally {
+      setSending(false)
     }
   }
 
