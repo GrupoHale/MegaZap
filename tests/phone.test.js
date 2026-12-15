@@ -30,6 +30,9 @@ test('collapses existing duplicate conversations while preserving the active one
 
   assert.equal(conversation.id, 'active')
   assert.equal(conversation.status, 'Em atendimento')
+  assert.equal(conversation.departmentId, '1')
+  assert.equal(conversation.departmentName, 'Comercial')
+  assert.equal(conversation.queue, 'Vendas')
   assert.deepEqual(state.conversations.map((item) => item.id), ['active'])
   assert.deepEqual(state.contacts.map((item) => item.id), ['active'])
 })

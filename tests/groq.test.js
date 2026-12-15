@@ -275,7 +275,9 @@ test('auto-replies while a conversation is waiting, including existing contacts'
     assert.equal(handoffResponse.status, 200)
     assert.equal(groqRequests, 2)
     const handoffConversation = storedState.conversations.find((item) => item.phone === `+${handoffPhone}`)
-    assert.equal(handoffConversation.queue, 'Suporte')
+    assert.equal(handoffConversation.queue, 'Vendas')
+    assert.equal(handoffConversation.departmentId, '1')
+    assert.equal(handoffConversation.departmentName, 'Comercial')
     assert.equal(handoffConversation.aiHandoff, true)
     assert.equal(storedState.messagesByPhone[handoffPhone].at(-1).text, 'Vou encaminhar sua dúvida para um atendente da equipe, tudo bem?')
   } finally {
@@ -388,7 +390,9 @@ test('returns a chatbot conversation to the waiting queue when AI generation fai
   await Promise.all(tasks)
 
   assert.equal(response.status, 200)
-  assert.equal(storedState.conversations[0].queue, 'Suporte')
+  assert.equal(storedState.conversations[0].queue, 'Vendas')
+  assert.equal(storedState.conversations[0].departmentId, '1')
+  assert.equal(storedState.conversations[0].departmentName, 'Comercial')
   assert.equal(storedState.conversations[0].aiHandoff, true)
 })
 
@@ -449,7 +453,7 @@ test('does not send an AI reply if an operator starts while Groq is generating',
     await Promise.all(tasks)
 
     assert.equal(storedState.conversations[0].status, 'Em atendimento')
-    assert.equal(storedState.conversations[0].queue, 'Suporte')
+    assert.equal(storedState.conversations[0].queue, 'Vendas')
     assert.equal(storedState.conversations[0].aiHandoff, false)
     assert.equal(storedState.messagesByPhone[phone].some((message) => message.source === 'ai'), false)
   } finally {

@@ -1,4 +1,5 @@
 import { normalizePhone, samePhone, toWhatsAppDestination } from '../../src/utils/phone.js'
+import { DEFAULT_HUMAN_DEPARTMENT } from '../../src/utils/conversationQueue.js'
 
 const STORE_KEY = 'inbox-state'
 const DEFAULT_GUPSHUP_APP_ID = 'bf00ce26-a6aa-4b5a-96d3-7c70be307dba'
@@ -467,9 +468,9 @@ export function getOrCreateConversation(state, phone, name, direction) {
       conversation.aiHandoff = false
     }
     if (direction === 'customer') {
-      conversation.queue = 'Suporte'
-      conversation.departmentId = '2'
-      conversation.departmentName = 'Suporte'
+      conversation.queue = DEFAULT_HUMAN_DEPARTMENT.queueName
+      conversation.departmentId = DEFAULT_HUMAN_DEPARTMENT.id
+      conversation.departmentName = DEFAULT_HUMAN_DEPARTMENT.name
     }
     return conversation
   }
@@ -481,9 +482,9 @@ export function getOrCreateConversation(state, phone, name, direction) {
   conversation = {
     id: `gupshup-${phone}`, phone: `+${phone}`, name: contactName,
     initials: contact.initials, color: 'blue', preview: '', time: '', unread: 0,
-    queue: direction === 'customer' ? 'Suporte' : 'Vendas',
-    departmentId: direction === 'customer' ? '2' : null,
-    departmentName: direction === 'customer' ? 'Suporte' : '',
+    queue: direction === 'customer' ? DEFAULT_HUMAN_DEPARTMENT.queueName : 'Vendas',
+    departmentId: direction === 'customer' ? DEFAULT_HUMAN_DEPARTMENT.id : null,
+    departmentName: direction === 'customer' ? DEFAULT_HUMAN_DEPARTMENT.name : '',
     status: direction === 'customer' ? 'Aguardando' : 'Em atendimento',
     online: true, assignedOperator: direction === 'customer' ? null : 'Ana Carolina',
     requiresOperatorStart: false,

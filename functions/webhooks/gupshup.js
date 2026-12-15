@@ -4,6 +4,8 @@ import {
   sendToGupshup, storeIncomingMedia,
 } from '../_lib/inbox.js'
 import { generateGroqLeadReply, isAiAutoReplyEnabled } from '../_lib/groq.js'
+import { getInboundEnvironmentMessage, normalizeEnvironmentSettings } from '../../src/utils/environmentSettings.js'
+import { getQueueNameForDepartment } from '../../src/utils/conversationQueue.js'
 
 export function onRequestGet() {
   return json({ status: 'ok', endpoint: 'gupshup-webhook' })
@@ -74,7 +76,7 @@ async function respondWithAi(env, phone, incomingMessageId) {
   message.source = 'ai'
   currentConversation.aiHandoff = reply.handoff
   currentConversation.queue = reply.handoff
-    ? currentConversation.departmentName || 'Suporte'
+    ? getQueueNameForDepartment(currentConversation.departmentName)
     : 'Chatbot'
   await saveState(env, currentState)
   await notifyInboxSubscribers(env)
@@ -92,7 +94,7 @@ async function handleAiFailure(env, phone, incomingMessageId, error) {
       || history[history.length - 1]?.id !== incomingMessageId) return
 
     conversation.aiHandoff = true
-    conversation.queue = conversation.departmentName || 'Suporte'
+    conversation.queue = getQueueNameForDepartment(conversation.departmentName)
     await saveState(env, state)
     await notifyInboxSubscribers(env)
     console.info('AI failure routed conversation to waiting queue')
@@ -116,6 +118,11 @@ export async function onRequestPost(context) {
       console.info('Gupshup webhook ignored', { reason: 'duplicate' })
       return json({ received: true, duplicate: true })
     }
+    const savedSettings = env.DB
+      ? await env.DB.prepare('SELECT value FROM app_data WHERE key = ?').bind('environment-settings').first()
+      : null
+    const environmentSettings = normalizeEnvironmentSettings(savedSettings ? JSON.parse(savedSettings.value) : null)
+    const automaticMessage = getInboundEnvironmentMessage(environmentSettings)
     const conversation = getOrCreateConversation(state, incoming.phone, incoming.name, 'customer')
     if (incoming.referral && !conversation.referral) conversation.referral = incoming.referral
     const media = incoming.media
@@ -123,7 +130,7 @@ export async function onRequestPost(context) {
       : null
     const incomingMessage = addMessage(state, incoming.phone, 'customer', incoming.text, incoming.providerId, media)
     const autoReplyEnabled = isAiAutoReplyEnabled(env)
-    const shouldRouteToAi = autoReplyEnabled && !incoming.media
+    const shouldRouteToAi = !automaticMessage && autoReplyEnabled && !incoming.media
       && conversation.status === 'Aguardando' && !conversation.aiHandoff
     if (shouldRouteToAi) conversation.queue = 'Chatbot'
     if (key) state.processedWebhookIds.push(key)
@@ -135,6 +142,16 @@ export async function onRequestPost(context) {
       autoReplyEnabled,
       hasMedia: Boolean(incoming.media),
     })
+    if (automaticMessage) {
+      const mode = getGupshupMode(env)
+      if (mode !== 'simulation') await sendToGupshup(env, incoming.phone, automaticMessage.text)
+      const reply = addMessage(state, incoming.phone, 'agent', automaticMessage.text)
+      reply.source = 'automation'
+      await saveState(env, state)
+      await notifyInboxSubscribers(env)
+      console.info('Environment auto-reply sent', { type: automaticMessage.type, mode })
+      return json({ received: true, automaticMessage: automaticMessage.type })
+    }
     if (!autoReplyEnabled) {
       console.info('AI auto-reply skipped', { reason: 'disabled' })
     } else if (incoming.media) {

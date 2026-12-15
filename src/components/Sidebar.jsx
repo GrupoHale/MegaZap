@@ -47,9 +47,7 @@ const ticketNavigation = [
 
 export default function Sidebar({ activePage, onNavigate, onLogout, user, workspace = 'service' }) {
   const baseNavigation = workspace === 'crm' ? crmNavigation : workspace === 'agenda' ? agendaNavigation : workspace === 'routine' ? routineNavigation : workspace === 'ticket' ? ticketNavigation : navigation
-  const currentNavigation = workspace === 'service' && user?.role === 'admin'
-    ? [...baseNavigation, { section: 'ADMINISTRAÇÃO', items: [{ id: 'users', label: 'Usuários', icon: 'users' }] }]
-    : baseNavigation
+  const currentNavigation = baseNavigation
   const currentId = workspace === 'crm' ? `crm:${activePage === 'crm' ? 'Negócios' : activePage}` : workspace === 'agenda' ? `agenda:${activePage}` : activePage
   const userInitials = String(user?.name || '').split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase()
   return (
@@ -82,9 +80,9 @@ export default function Sidebar({ activePage, onNavigate, onLogout, user, worksp
 
       <div className="sidebar-bottom">
         {workspace !== 'service' ? <div className="crm-sidebar-summary"><span className="crm-sidebar-avatar">JV</span><span><strong>João Vitor</strong><small>{workspace === 'crm' ? 'Workspace CRM' : workspace === 'agenda' ? 'Agenda de serviços' : workspace === 'ticket' ? 'Central de tickets' : 'Rotina da equipe'}</small></span></div> : <>
-        <button className={`nav-item settings-link ${activePage === 'settings' ? 'active' : ''}`} title="Configurações" aria-label="Configurações" onClick={() => onNavigate('settings')}>
+        {user?.role === 'admin' && <button className={`nav-item settings-link ${activePage === 'settings' ? 'active' : ''}`} title="Configurações" aria-label="Configurações" onClick={() => onNavigate('settings')}>
           <Icon name="settings" size={18} /><span>Configurações</span>
-        </button>
+        </button>}
         <div className="profile">
           <Avatar initials={userInitials || 'U'} color="lilac" />
           <span className="profile-copy"><strong>{user?.name || 'Usuário'}</strong></span>

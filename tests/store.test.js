@@ -3,6 +3,7 @@ import test from 'node:test'
 import { onRequestGet, onRequestPut } from '../functions/api/store.js'
 import { errorResponse, getState, saveState } from '../functions/_lib/inbox.js'
 import { writePersistentData } from '../src/services/persistentStore.js'
+import { createDefaultEnvironmentSettings } from '../src/utils/environmentSettings.js'
 
 function createDatabase() {
   const rows = new Map()
@@ -80,6 +81,27 @@ test('rejects unknown storage keys', async () => {
 
   assert.equal(response.status, 400)
   assert.deepEqual(await response.json(), { error: 'Chave de armazenamento inválida.' })
+})
+
+test('persists shared environment settings and restricts writes to administrators', async () => {
+  const DB = createDatabase()
+  const value = createDefaultEnvironmentSettings()
+  const request = new Request('https://megazap.test/api/store?key=environment-settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ value }),
+  })
+
+  const denied = await onRequestPut({ env: { DB }, request, user: { role: 'user' } })
+  assert.equal(denied.status, 403)
+
+  const saved = await onRequestPut({ env: { DB }, request, user: { role: 'admin' } })
+  const loaded = await onRequestGet({
+    env: { DB },
+    request: new Request('https://megazap.test/api/store?key=environment-settings'),
+  })
+  assert.equal(saved.status, 200)
+  assert.deepEqual(await loaded.json(), value)
 })
 
 test('reports missing D1 migrations with a deploy action', async () => {

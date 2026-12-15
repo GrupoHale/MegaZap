@@ -1,6 +1,7 @@
 import { errorResponse, json, readPayload, RequestError } from '../_lib/inbox.js'
+import { getEnvironmentSettingsValidationError, normalizeEnvironmentSettings } from '../../src/utils/environmentSettings.js'
 
-const allowedKeys = new Set(['workspace', 'routine-cards', 'agenda-data'])
+const allowedKeys = new Set(['workspace', 'routine-cards', 'agenda-data', 'environment-settings'])
 
 function mergeContacts(...lists) {
   const contacts = new Map()
@@ -47,17 +48,26 @@ export async function onRequestGet({ env, request }) {
   }
 }
 
-export async function onRequestPut({ env, request }) {
+export async function onRequestPut({ env, request, user }) {
   try {
     const key = getKey(request)
+    if (key === 'environment-settings' && user?.role !== 'admin') {
+      throw new RequestError(403, 'Apenas administradores podem alterar as configurações do ambiente.')
+    }
     if (!env.DB) throw new Error('D1 binding "DB" não configurado.')
     const payload = await readPayload(request)
-    await saveValue(env.DB, key, payload.value)
-    if (key === 'workspace' && Array.isArray(payload.value?.data?.contacts)) {
+    let value = payload.value
+    if (key === 'environment-settings') {
+      const validationError = getEnvironmentSettingsValidationError(value)
+      if (validationError) throw new RequestError(400, validationError)
+      value = normalizeEnvironmentSettings(value)
+    }
+    await saveValue(env.DB, key, value)
+    if (key === 'workspace' && Array.isArray(value?.data?.contacts)) {
       const inboxRecord = await env.DB.prepare('SELECT value FROM app_data WHERE key = ?').bind('inbox-state').first()
       if (inboxRecord) {
         const inboxState = JSON.parse(inboxRecord.value)
-        inboxState.contacts = payload.value.data.contacts
+        inboxState.contacts = value.data.contacts
         await saveValue(env.DB, 'inbox-state', inboxState)
       }
     }

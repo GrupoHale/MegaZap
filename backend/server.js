@@ -8,6 +8,7 @@ import {
 } from '../functions/_lib/inbox.js'
 import { generateGroqLeadReply, isAiAutoReplyEnabled } from '../functions/_lib/groq.js'
 import { normalizePhone, samePhone, toWhatsAppDestination } from '../src/utils/phone.js'
+import { DEFAULT_HUMAN_DEPARTMENT, getQueueNameForDepartment } from '../src/utils/conversationQueue.js'
 
 if (existsSync('.env')) process.loadEnvFile('.env')
 
@@ -151,9 +152,9 @@ function getOrCreateConversation(phone, name, direction) {
     }
 
     if (direction === 'customer') {
-      existing.queue = 'Suporte'
-      existing.departmentId = '2'
-      existing.departmentName = 'Suporte'
+      existing.queue = DEFAULT_HUMAN_DEPARTMENT.queueName
+      existing.departmentId = DEFAULT_HUMAN_DEPARTMENT.id
+      existing.departmentName = DEFAULT_HUMAN_DEPARTMENT.name
     }
 
     return existing
@@ -177,9 +178,9 @@ function getOrCreateConversation(phone, name, direction) {
     preview: '',
     time: '',
     unread: 0,
-    queue: direction === 'customer' ? 'Suporte' : 'Vendas',
-    departmentId: direction === 'customer' ? '2' : null,
-    departmentName: direction === 'customer' ? 'Suporte' : '',
+    queue: direction === 'customer' ? DEFAULT_HUMAN_DEPARTMENT.queueName : 'Vendas',
+    departmentId: direction === 'customer' ? DEFAULT_HUMAN_DEPARTMENT.id : null,
+    departmentName: direction === 'customer' ? DEFAULT_HUMAN_DEPARTMENT.name : '',
     status: direction === 'customer' ? 'Aguardando' : 'Em atendimento',
     online: true,
     assignedOperator: direction === 'customer' ? null : 'Ana Carolina',
@@ -328,7 +329,7 @@ async function respondWithAi(phone, incomingMessageId) {
   message.source = 'ai'
   conversation.aiHandoff = reply.handoff
   conversation.queue = reply.handoff
-    ? conversation.departmentName || 'Suporte'
+    ? getQueueNameForDepartment(conversation.departmentName)
     : 'Chatbot'
   publishInboxUpdate()
 }
@@ -636,7 +637,7 @@ async function handleWebhook(request, response) {
     const history = messagesByPhone.get(conversationKey) || []
     if (conversation.status === 'Aguardando' && history.at(-1)?.id === incomingMessage.id) {
       conversation.aiHandoff = true
-      conversation.queue = conversation.departmentName || 'Suporte'
+      conversation.queue = getQueueNameForDepartment(conversation.departmentName)
       publishInboxUpdate()
     }
   }
@@ -773,7 +774,7 @@ async function handleOutgoingTemplate(request, response) {
   const previousStatus = previousConversation?.status
   const conversation = getOrCreateConversation(destination, name, 'agent')
   conversation.status = 'Em atendimento'
-  if (conversation.queue === 'Chatbot') conversation.queue = conversation.departmentName || 'Suporte'
+  if (conversation.queue === 'Chatbot') conversation.queue = getQueueNameForDepartment(conversation.departmentName)
   conversation.aiHandoff = false
   const operatorName = typeof payload.operatorName === 'string' && payload.operatorName.trim()
     ? payload.operatorName.trim().slice(0, 100)
@@ -805,7 +806,7 @@ async function handleConversationStatus(request, response) {
   const conversation = getOrCreateConversation(phone, payload.name, 'agent')
   conversation.status = status
   if (status === 'Em atendimento') {
-    if (conversation.queue === 'Chatbot') conversation.queue = conversation.departmentName || 'Suporte'
+    if (conversation.queue === 'Chatbot') conversation.queue = getQueueNameForDepartment(conversation.departmentName)
     conversation.aiHandoff = false
   }
   conversation.assignedOperator = status === 'Em atendimento'

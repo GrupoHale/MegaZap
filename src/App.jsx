@@ -8,18 +8,20 @@ import StartChatModal from './components/StartChatModal.jsx'
 import ConfirmDeleteContactModal from './components/ConfirmDeleteContactModal.jsx'
 import ConfirmDeleteDepartmentModal from './components/ConfirmDeleteDepartmentModal.jsx'
 import ConfirmDeleteOperatorModal from './components/ConfirmDeleteOperatorModal.jsx'
+import OperatorPasswordResetModal from './components/OperatorPasswordResetModal.jsx'
+import EnvironmentSettingsPage from './components/EnvironmentSettingsPage.jsx'
 import ConversationHistoryModal from './components/ConversationHistoryModal.jsx'
 import Login from './components/Login.jsx'
 import CRM from './components/CRM.jsx'
 import Agenda from './components/Agenda.jsx'
 import Routine from './components/Routine.jsx'
 import Tickets from './components/Tickets.jsx'
-import UserManagementPage from './components/UserManagementPage.jsx'
 import { initialData } from './data/initialData.js'
 import { initialDeals } from './data/deals.js'
 import { fetchGupshupTemplates, fetchTestInbox } from './services/gupshupTest.js'
-import { getSession, logout } from './services/auth.js'
+import { createUser, getSession, logout } from './services/auth.js'
 import { readPersistentData, writePersistentData } from './services/persistentStore.js'
+import { createDefaultEnvironmentSettings, normalizeEnvironmentSettings } from './utils/environmentSettings.js'
 
 import './App.css'
 import './clean-theme.css'
@@ -62,6 +64,7 @@ function App() {
       await logout()
       setAuthUser(null)
       setWorkspaceLoaded(false)
+      setEnvironmentSettingsLoaded(false)
       setActivePage('inbox')
     } catch (error) {
       setStoreError(`Não foi possível encerrar a sessão: ${error.message}`)
@@ -76,12 +79,16 @@ function App() {
   const [activities, setActivities] = useState([])
   const [workspaceLoaded, setWorkspaceLoaded] = useState(false)
   const [storeError, setStoreError] = useState('')
+  const [environmentSettings, setEnvironmentSettings] = useState(createDefaultEnvironmentSettings)
+  const [environmentSettingsLoaded, setEnvironmentSettingsLoaded] = useState(false)
+  const [environmentSettingsError, setEnvironmentSettingsError] = useState('')
   const [recordSaving, setRecordSaving] = useState(false)
   const [modalOpen, setModalOpen] = useState(false)
   const [chatContact, setChatContact] = useState(null)
   const [inboxContact, setInboxContact] = useState(null)
   const [editingContact, setEditingContact] = useState(null)
   const [editingOperator, setEditingOperator] = useState(null)
+  const [resettingOperator, setResettingOperator] = useState(null)
   const [editingCompany, setEditingCompany] = useState(null)
   const [editingDepartment, setEditingDepartment] = useState(null)
   const [editingTemplate, setEditingTemplate] = useState(null)
@@ -133,6 +140,43 @@ function App() {
   }, [authUser])
 
   useEffect(() => {
+    if (!authUser) return undefined
+    let active = true
+    readPersistentData('environment-settings')
+      .then((saved) => {
+        if (!active) return
+        setEnvironmentSettingsError('')
+        setEnvironmentSettings(normalizeEnvironmentSettings(saved))
+        setEnvironmentSettingsLoaded(true)
+      })
+      .catch((error) => {
+        if (!active) return
+        setEnvironmentSettingsError(`Não foi possível carregar as configurações do ambiente: ${error.message}`)
+        setEnvironmentSettingsLoaded(true)
+      })
+    return () => { active = false }
+  }, [authUser])
+
+  async function saveEnvironmentSettings(settings) {
+    await writePersistentData('environment-settings', settings)
+    setEnvironmentSettings(normalizeEnvironmentSettings(settings))
+    setEnvironmentSettingsError('')
+  }
+
+  async function reloadEnvironmentSettings() {
+    setEnvironmentSettingsLoaded(false)
+    setEnvironmentSettingsError('')
+    try {
+      const saved = await readPersistentData('environment-settings')
+      setEnvironmentSettings(normalizeEnvironmentSettings(saved))
+    } catch (error) {
+      setEnvironmentSettingsError(`Não foi possível carregar as configurações do ambiente: ${error.message}`)
+    } finally {
+      setEnvironmentSettingsLoaded(true)
+    }
+  }
+
+  useEffect(() => {
     if (!authUser || !workspaceLoaded) return
     writePersistentData('workspace', { data, deals, activities })
       .then(() => setStoreError(''))
@@ -176,10 +220,11 @@ function App() {
         setStoreError('Aguarde o carregamento dos dados do D1 antes de salvar o operador.')
         return
       }
+      const { password, ...operatorValues } = record
       const currentData = data
       const operator = editingOperator
-        ? { ...editingOperator, ...record, id: editingOperator.id }
-        : { ...record, id: Date.now() }
+        ? { ...editingOperator, ...operatorValues, id: editingOperator.id }
+        : { ...operatorValues, id: Date.now() }
       const nextData = {
         ...currentData,
         operators: editingOperator
@@ -188,6 +233,19 @@ function App() {
       }
       setRecordSaving(true)
       try {
+        if (!editingOperator) {
+          try {
+            await createUser({
+              name: operatorValues.name,
+              email: operatorValues.email,
+              password,
+              role: operatorValues.role === 'Administrador' ? 'admin' : 'user',
+            })
+          } catch (error) {
+            setStoreError(`Não foi possível criar o acesso do operador: ${error.message}`)
+            return
+          }
+        }
         await writePersistentData('workspace', { data: nextData, deals, activities })
         setData(nextData)
         setStoreError('')
@@ -497,12 +555,18 @@ function App() {
         />
       ) : (
         <>
-          <Sidebar user={authUser} onLogout={handleLogout} activePage={activePage === 'crm' ? crmSection : activePage === 'agenda' ? agendaSection : activePage} workspace={workspace} onNavigate={(page) => { if (page.startsWith('crm:')) { setCrmSection(page.slice(4)); setActivePage('crm') } else if (page.startsWith('agenda:')) { setAgendaSection(page.slice(7)); setActivePage('agenda') } else { setActivePage(page) } }} />
-          <PageHeader theme={theme} onToggleTheme={toggleTheme} workspace={workspace} onWorkspaceChange={(next) => { setWorkspace(next); if (next === 'crm') { setActivePage('crm') } else if (next === 'agenda') { setActivePage('agenda'); setAgendaSection('Calendário') } else if (next === 'routine') setActivePage('routine'); else if (next === 'ticket') setActivePage('ticket'); else if (activePage === 'crm' || activePage === 'agenda' || activePage === 'routine' || activePage === 'ticket') setActivePage('inbox') }} />
+          <Sidebar user={authUser} onLogout={handleLogout} activePage={activePage === 'crm' ? crmSection : activePage === 'agenda' ? agendaSection : activePage} workspace={workspace} onNavigate={(page) => { if (page === 'settings' && authUser.role !== 'admin') return; if (page.startsWith('crm:')) { setCrmSection(page.slice(4)); setActivePage('crm') } else if (page.startsWith('agenda:')) { setAgendaSection(page.slice(7)); setActivePage('agenda') } else { setActivePage(page) } }} />
+          <PageHeader theme={theme} onToggleTheme={toggleTheme} workspace={workspace} onWorkspaceChange={(next) => { setWorkspace(next); if (next === 'crm') { setActivePage('crm') } else if (next === 'agenda') { setActivePage('agenda'); setAgendaSection('Calendário') } else if (next === 'routine') setActivePage('routine'); else if (next === 'ticket') setActivePage('ticket'); else if (activePage === 'crm' || activePage === 'agenda' || activePage === 'routine' || activePage === 'ticket' || activePage === 'settings') setActivePage('inbox') }} />
           {storeError && <div role="alert" className="app-store-error">{storeError}</div>}
           <main className="main-area">
             <div className="page-transition" key={activePage}>
-              {activePage === 'users' && authUser.role === 'admin' ? <UserManagementPage /> : activePage === 'crm' ? <CRM section={crmSection} onSectionChange={setCrmSection} contacts={data.contacts} companies={data.companies} deals={deals} onDealsChange={setDeals} activities={activities} onActivity={recordCrmActivity} operator={currentOperator} dataLoaded={workspaceLoaded} /> : activePage === 'agenda' ? <Agenda section={agendaSection} onSectionChange={setAgendaSection} /> : activePage === 'routine' ? <Routine /> : activePage === 'ticket' ? <Tickets tickets={tickets} onTicketsChange={setTickets} /> : activePage === 'inbox' ? (
+              {activePage === 'settings' ? (
+                authUser.role !== 'admin' ? null : environmentSettingsError
+                  ? <section className="environment-settings-load-error" role="alert"><p>{environmentSettingsError}</p><button type="button" className="secondary-button" onClick={reloadEnvironmentSettings}>Tentar novamente</button></section>
+                  : environmentSettingsLoaded
+                    ? <EnvironmentSettingsPage settings={environmentSettings} onSave={saveEnvironmentSettings} />
+                    : <p className="environment-settings-loading">Carregando configurações do ambiente...</p>
+              ) : activePage === 'crm' ? <CRM section={crmSection} onSectionChange={setCrmSection} contacts={data.contacts} companies={data.companies} deals={deals} onDealsChange={setDeals} activities={activities} onActivity={recordCrmActivity} operator={currentOperator} dataLoaded={workspaceLoaded} /> : activePage === 'agenda' ? <Agenda section={agendaSection} onSectionChange={setAgendaSection} /> : activePage === 'routine' ? <Routine /> : activePage === 'ticket' ? <Tickets tickets={tickets} onTicketsChange={setTickets} /> : activePage === 'inbox' ? (
                 <Inbox
                   contacts={data.contacts}
                   companies={data.companies}
@@ -513,6 +577,7 @@ function App() {
                   currentOperator={currentOperator}
                   quickReplies={data.quickReplies}
                   templates={data.templates}
+                  environmentSettings={environmentSettings}
                   initialContact={inboxContact}
                   onInitialContactHandled={() => setInboxContact(null)}
                   onNavigate={setActivePage}
@@ -537,6 +602,7 @@ function App() {
                   onContactHistory={openContactHistory}
                   onEditOperator={(operator) => { setEditingOperator(operator); setModalOpen(true) }}
                   onDeleteOperator={setDeletingOperator}
+                  onResetOperatorPassword={setResettingOperator}
                   onEditCompany={(company) => { setEditingCompany({ ...company, contactIds: data.contacts.filter((contact) => String(contact.companyId) === String(company.id)).map((contact) => contact.id) }); setModalOpen(true) }}
                   onEditDepartment={(department) => { setEditingDepartment({ ...department, operatorIds: department.operatorIds || data.operators.filter((operator) => operator.department === department.name).map((operator) => operator.id) }); setModalOpen(true) }}
                   onDeleteDepartment={setDeletingDepartment}
@@ -561,6 +627,7 @@ function App() {
           )}
           {deletingContact && <ConfirmDeleteContactModal contact={deletingContact} onCancel={() => setDeletingContact(null)} onConfirm={deleteContact} />}
           {deletingOperator && <ConfirmDeleteOperatorModal operator={deletingOperator} isSaving={recordSaving} onCancel={() => setDeletingOperator(null)} onConfirm={deleteOperator} />}
+          {resettingOperator && <OperatorPasswordResetModal operator={resettingOperator} onClose={() => setResettingOperator(null)} />}
           {deletingDepartment && <ConfirmDeleteDepartmentModal department={deletingDepartment} onCancel={() => setDeletingDepartment(null)} onConfirm={deleteDepartment} />}
           {historyContact && <ConversationHistoryModal
             contact={historyContact}

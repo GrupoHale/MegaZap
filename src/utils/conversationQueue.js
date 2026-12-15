@@ -1,3 +1,15 @@
+export const DEFAULT_HUMAN_DEPARTMENT = Object.freeze({
+  id: '1',
+  name: 'Comercial',
+  queueName: 'Vendas',
+})
+
+export function getQueueNameForDepartment(departmentName) {
+  const name = typeof departmentName === 'string' ? departmentName.trim() : ''
+  if (name === DEFAULT_HUMAN_DEPARTMENT.name) return DEFAULT_HUMAN_DEPARTMENT.queueName
+  return name || DEFAULT_HUMAN_DEPARTMENT.queueName
+}
+
 export function isChatbotConversation(conversation) {
   return conversation?.status === 'Aguardando'
     && conversation.queue === 'Chatbot'

@@ -9,9 +9,9 @@ import { onRequestGet as getTemplates } from './functions/api/templates.js'
 import {
   getAuthenticatedUser,
   onRequestGetSession,
-  onRequestGetUsers,
   onRequestPostLogin,
   onRequestPostLogout,
+  onRequestPostResetUserPassword,
   onRequestPostUsers,
 } from './functions/api/auth.js'
 import {
@@ -169,8 +169,8 @@ export default {
       if (pathname === '/api/auth/session' && request.method === 'GET') return onRequestGetSession(context)
       if (pathname === '/api/auth/login' && request.method === 'POST') return onRequestPostLogin(context)
       if (pathname === '/api/auth/logout' && request.method === 'POST') return onRequestPostLogout(context)
-      if (pathname === '/api/auth/users' && request.method === 'GET') return onRequestGetUsers(context)
       if (pathname === '/api/auth/users' && request.method === 'POST') return onRequestPostUsers(context)
+      if (pathname === '/api/auth/users/password' && request.method === 'POST') return onRequestPostResetUserPassword(context)
       return json({ error: 'Rota de autenticação não encontrada ou método não permitido.' }, 404)
     }
 

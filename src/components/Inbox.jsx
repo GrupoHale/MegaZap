@@ -21,6 +21,7 @@ import {
   getConversationOperatorName, getMessageDateInfo, getMessageOperatorName, getMessagesForPhone,
 } from '../utils/messageHistory.js'
 import { calculateLeadTemperature, refreshCachedLeadTemperature } from '../utils/leadTemperature.js'
+import { selectEnvironmentMessage } from '../utils/environmentSettings.js'
 
 const statusClass = { Aguardando: 'waiting', 'Em atendimento': 'in-progress', Resolvido: 'resolved' }
 const LEAD_TEMPERATURE_STORAGE_KEY = 'megazap-lead-temperatures'
@@ -78,7 +79,7 @@ function readLeadTemperatureCache() {
   }
 }
 
-export default function Inbox({ conversations, contacts, companies = [], departments, operators, currentOperator, quickReplies = [], templates = [], initialContact, onInitialContactHandled, onNavigate, onTransfer, onEndConversation, onStartConversation, onCreateTicket, onCreateDeal, onContactUpdate }) {
+export default function Inbox({ conversations, contacts, companies = [], departments, operators, currentOperator, quickReplies = [], templates = [], environmentSettings, initialContact, onInitialContactHandled, onNavigate, onTransfer, onEndConversation, onStartConversation, onCreateTicket, onCreateDeal, onContactUpdate }) {
   const [selectedId, setSelectedId] = useState(() => (
     conversations.find((conversation) => conversation.status === 'Em atendimento')?.id
   ))
@@ -1071,7 +1072,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     setSendFeedback(`Próximo contato agendado na rotina para ${new Date(`${schedule.date}T12:00:00`).toLocaleDateString('pt-BR')} às ${schedule.time}.`)
   }
 
-  function transferCurrentConversation({ department, operator }) {
+  async function transferCurrentConversation({ department, operator }) {
     if (!selected) return
     setConversationOverrides((current) => ({
       ...current,
@@ -1087,6 +1088,30 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     onTransfer({ conversationId: selected.id, department, operator })
     setFilter(operator ? 'Em andamento' : 'Fila de espera')
     setTransferOpen(false)
+    if (!operator) {
+      const waitingMessage = selectEnvironmentMessage(environmentSettings, 'waiting')
+      if (waitingMessage && !previewOnly) {
+        if (!customerWindowOpen) {
+          setSendFeedback('Cliente transferido para a fila. A mensagem automática não foi enviada porque a janela de atendimento do WhatsApp está fechada.')
+          return
+        }
+        try {
+          setSending(true)
+          setSendError('')
+          const snapshot = await sendTestMessage({
+            destination: selected.phone,
+            name: selected.name,
+            text: waitingMessage,
+          })
+          setTestInbox(snapshot)
+          setSendFeedback('Cliente transferido para a fila e mensagem automática enviada.')
+        } catch (error) {
+          setSendError(`Cliente transferido para a fila, mas a mensagem automática não foi enviada: ${error.message}`)
+        } finally {
+          setSending(false)
+        }
+      }
+    }
   }
 
   async function endCurrentConversation() {
@@ -1114,6 +1139,24 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       onEndConversation(resolved.id)
       setTestInbox(snapshot)
       setSearch('')
+      const endingMessage = selectEnvironmentMessage(environmentSettings, 'end')
+      if (endingMessage) {
+        if (!customerWindowOpen) {
+          setSendFeedback('Atendimento encerrado. A mensagem automática não foi enviada porque a janela de atendimento do WhatsApp está fechada.')
+        } else {
+          try {
+            const messageSnapshot = await sendTestMessage({
+              destination: conversation.phone,
+              name: conversation.name,
+              text: endingMessage,
+            })
+            setTestInbox(messageSnapshot)
+            setSendFeedback('Atendimento encerrado e mensagem automática enviada.')
+          } catch (error) {
+            setSendError(`Atendimento encerrado, mas a mensagem automática não foi enviada: ${error.message}`)
+          }
+        }
+      }
     } catch (error) {
       setSendError(`Não foi possível encerrar o atendimento: ${error.message}`)
     } finally {
@@ -1128,7 +1171,9 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       return
     }
     const operatorName = currentOperator?.name || operatorDisplayName
-    const greeting = `Olá! Meu nome é ${operatorName}.\nA partir de agora, estou responsável pelo seu atendimento. 👩🏻‍💻`
+    const configuredGreeting = selectEnvironmentMessage(environmentSettings, 'start')
+    const greeting = configuredGreeting
+      || `Olá! Meu nome é ${operatorName}.\nA partir de agora, estou responsável pelo seu atendimento. 👩🏻‍💻`
     setSending(true)
     setSendError('')
     setSendFeedback('')
@@ -1173,6 +1218,8 @@ export default function Inbox({ conversations, contacts, companies = [], departm
         ? 'Atendimento iniciado.'
         : shouldSendGreeting
           ? 'Atendimento iniciado e mensagem de apresentação enviada.'
+          : configuredGreeting
+            ? 'Atendimento iniciado. A mensagem automática não foi enviada porque a janela de atendimento do WhatsApp está fechada.'
           : 'Atendimento iniciado. Envie um template aprovado para iniciar a conversa.')
     } catch (error) {
       setSendError(`Não foi possível iniciar o atendimento: ${error.message}`)

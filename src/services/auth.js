@@ -37,13 +37,16 @@ export function logout() {
   return request('/api/auth/logout', { method: 'POST' })
 }
 
-export function getUsers() {
-  return request('/api/auth/users')
-}
-
 export function createUser(user) {
   return request('/api/auth/users', {
     method: 'POST',
     body: JSON.stringify(user),
+  })
+}
+
+export function resetUserPassword(credentials) {
+  return request('/api/auth/users/password', {
+    method: 'POST',
+    body: JSON.stringify(credentials),
   })
 }

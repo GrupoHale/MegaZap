@@ -23,6 +23,7 @@ const fieldsByPage = {
   operators: [
     { name: 'name', label: 'Nome completo', placeholder: 'Ex.: Ana Carolina', required: true },
     { name: 'email', label: 'E-mail de acesso', placeholder: 'nome@empresa.com', type: 'email', required: true },
+    { name: 'password', label: 'Senha de acesso (mínimo 12 caracteres)', type: 'password', autoComplete: 'new-password', minLength: 12, maxLength: 72, required: true },
     { name: 'role', label: 'Perfil', type: 'select', options: [['Operador', 'Operador'], ['Supervisor', 'Supervisor'], ['Administrador', 'Administrador']] },
   ],
   quickReplies: [
@@ -58,7 +59,9 @@ export default function Modal({ page, title, onClose, onSubmit, initialValues = 
   const [contactSearch, setContactSearch] = useState('')
   const [operatorSearch, setOperatorSearch] = useState('')
   const [departmentSearch, setDepartmentSearch] = useState('')
-  const fields = fieldsByPage[page] || []
+  const fields = (fieldsByPage[page] || []).filter((field) => (
+    !(page === 'operators' && field.name === 'password' && initialValues.id)
+  ))
   const colors = ['blue', 'navy', 'orange', 'purple']
   const normalizedContactSearch = contactSearch.trim().toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   const matchingContacts = normalizedContactSearch.length < 2 ? [] : contacts.filter((contact) => (
@@ -108,7 +111,7 @@ export default function Modal({ page, title, onClose, onSubmit, initialValues = 
                 ) : field.type === 'textarea' ? (
                   <textarea rows="4" required={field.required} placeholder={field.placeholder} value={values[field.name] || ''} onChange={(event) => setValues({ ...values, [field.name]: event.target.value })} />
                 ) : (
-                  <input type={page === 'contacts' && field.name === 'phone' ? 'tel' : (field.type || 'text')} inputMode={page === 'contacts' && field.name === 'phone' ? 'numeric' : undefined} maxLength={page === 'contacts' && field.name === 'phone' ? 15 : undefined} required={field.required || (page === 'templates' && field.name === 'gupshupId' && (values.status || 'Rascunho') === 'Aprovado')} placeholder={field.placeholder} value={page === 'contacts' && field.name === 'phone' ? formatPhone(values[field.name]) : (values[field.name] || '')} onChange={(event) => setValues({ ...values, [field.name]: page === 'contacts' && field.name === 'phone' ? event.target.value.replace(/\D/g, '').slice(0, 11) : event.target.value })} />
+                  <input type={page === 'contacts' && field.name === 'phone' ? 'tel' : (field.type || 'text')} inputMode={page === 'contacts' && field.name === 'phone' ? 'numeric' : undefined} minLength={field.minLength} maxLength={page === 'contacts' && field.name === 'phone' ? 15 : field.maxLength} autoComplete={field.autoComplete} required={field.required || (page === 'templates' && field.name === 'gupshupId' && (values.status || 'Rascunho') === 'Aprovado')} placeholder={field.placeholder} value={page === 'contacts' && field.name === 'phone' ? formatPhone(values[field.name]) : (values[field.name] || '')} onChange={(event) => setValues({ ...values, [field.name]: page === 'contacts' && field.name === 'phone' ? event.target.value.replace(/\D/g, '').slice(0, 11) : event.target.value })} />
                 )}
               </label>
             ))}

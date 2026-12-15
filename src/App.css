@@ -2078,6 +2078,14 @@ kbd {
   color: #b5473b;
 }
 
+.operator-actions-menu button:nth-child(2) {
+  color: #435148;
+}
+
+.operator-actions-menu button:nth-child(3) {
+  color: #b5473b;
+}
+
 .approved-template-pill {
   color: #15714d;
   background: #e5f5ec;

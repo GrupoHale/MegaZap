@@ -135,21 +135,6 @@ async function requireAdministrator(request, env) {
   return user
 }
 
-export async function onRequestGetUsers({ env, request }) {
-  try {
-    if (!env.DB) throw new Error('D1 binding "DB" não configurado.')
-    await requireAdministrator(request, env)
-    const result = await env.DB.prepare(`
-      SELECT id, name, email, role, created_at
-      FROM users
-      ORDER BY name COLLATE NOCASE
-    `).all()
-    return json((result.results || []).map(publicUser))
-  } catch (error) {
-    return errorResponse(error)
-  }
-}
-
 export async function onRequestPostUsers({ env, request }) {
   try {
     if (!env.DB) throw new Error('D1 binding "DB" não configurado.')
@@ -187,6 +172,33 @@ export async function onRequestPostUsers({ env, request }) {
     if (/UNIQUE constraint failed:\s*users\.email/i.test(error?.message || '')) {
       return json({ error: 'Já existe um usuário com esse e-mail.' }, 409)
     }
+    return errorResponse(error)
+  }
+}
+
+export async function onRequestPostResetUserPassword({ env, request }) {
+  try {
+    if (!env.DB) throw new Error('D1 binding "DB" não configurado.')
+    await requireAdministrator(request, env)
+    const payload = await readPayload(request)
+    const email = normalizeEmail(payload.email)
+    const password = typeof payload.password === 'string' ? payload.password : ''
+
+    if (!isValidEmail(email)) throw new RequestError(400, 'Informe um e-mail válido.')
+    if (!isValidPassword(password)) throw new RequestError(400, 'A senha deve ter entre 12 e 72 bytes.')
+
+    const user = await env.DB.prepare('SELECT id FROM users WHERE email = ? COLLATE NOCASE').bind(email).first()
+    if (!user) throw new RequestError(404, 'Não existe uma conta de acesso para este operador.')
+
+    const passwordHash = await bcrypt.hash(password, 12)
+    const now = Date.now()
+    await env.DB.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?')
+      .bind(passwordHash, now, user.id)
+      .run()
+    await env.DB.prepare('DELETE FROM user_sessions WHERE user_id = ?').bind(user.id).run()
+
+    return json({ updated: true })
+  } catch (error) {
     return errorResponse(error)
   }
 }

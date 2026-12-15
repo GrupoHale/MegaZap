@@ -1,3 +1,5 @@
+import { getQueueNameForDepartment } from '../../src/utils/conversationQueue.js'
+
 /**
  * Cloudflare D1 Database Layer for MegaZap
  * Provides persistent storage for conversations, contacts, companies, operators, messages, etc.
@@ -422,7 +424,7 @@ export async function updateConversationStatus(db, phone, status, assignedOperat
     updates.assigned_operator = assignedOperator || operatorName || 'Ana Carolina'
     updates.requires_operator_start = 0
     updates.ai_handoff = 0
-    if (updates.queue === 'Chatbot') updates.queue = updates.department_name || 'Suporte'
+    if (updates.queue === 'Chatbot') updates.queue = getQueueNameForDepartment(updates.department_name)
   } else if (status === 'Aguardando') {
     updates.assigned_operator = null
     updates.requires_operator_start = 1

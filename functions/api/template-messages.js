@@ -3,6 +3,7 @@ import {
   json, notifyInboxSubscribers,
   normalizePhone, readPayload, RequestError, saveState, sendTemplateToGupshup, toWhatsAppDestination,
 } from '../_lib/inbox.js'
+import { getQueueNameForDepartment } from '../../src/utils/conversationQueue.js'
 
 export async function onRequestPost({ request, env }) {
   try {
@@ -40,7 +41,7 @@ export async function onRequestPost({ request, env }) {
     const previousStatus = previousConversation?.status
     const conversation = getOrCreateConversation(state, destination, name, 'agent')
     conversation.status = 'Em atendimento'
-    if (conversation.queue === 'Chatbot') conversation.queue = conversation.departmentName || 'Suporte'
+    if (conversation.queue === 'Chatbot') conversation.queue = getQueueNameForDepartment(conversation.departmentName)
     conversation.aiHandoff = false
     const operatorName = typeof payload.operatorName === 'string' && payload.operatorName.trim()
       ? payload.operatorName.trim().slice(0, 100)

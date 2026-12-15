@@ -3,9 +3,9 @@ import bcrypt from 'bcryptjs'
 import test from 'node:test'
 import {
   onRequestGetSession,
-  onRequestGetUsers,
   onRequestPostLogin,
   onRequestPostLogout,
+  onRequestPostResetUserPassword,
   onRequestPostUsers,
 } from '../functions/api/auth.js'
 
@@ -47,7 +47,16 @@ function createDatabase(initialUsers = []) {
               const [id, name, email, password_hash, role, , created_at, updated_at] = values
               users.set(id, { id, name, email, password_hash, role, is_active: 1, created_at, updated_at })
             } else if (statement.startsWith('delete from user_sessions')) {
-              sessions.delete(values[0])
+              if (statement.includes('where user_id')) {
+                for (const [tokenHash, session] of sessions) {
+                  if (session.user_id === values[0]) sessions.delete(tokenHash)
+                }
+              } else {
+                sessions.delete(values[0])
+              }
+            } else if (statement.startsWith('update users set password_hash')) {
+              const [password_hash, updated_at, id] = values
+              users.set(id, { ...users.get(id), password_hash, updated_at })
             }
             return { success: true }
           },
@@ -160,15 +169,6 @@ test('administrators can create users while other roles cannot', async () => {
   assert.equal(await bcrypt.compare('operator-password-123', DB.users.get(created.id).password_hash), true)
   assert.equal(Object.hasOwn(created, 'password_hash'), false)
 
-  const usersResponse = await onRequestGetUsers({
-    env: { DB },
-    request: new Request('https://megazap.test/api/auth/users', { headers: { Cookie: cookie } }),
-  })
-  const listedUsers = await usersResponse.json()
-  assert.equal(usersResponse.status, 200)
-  assert.equal(listedUsers.length, 2)
-  assert.equal(Object.hasOwn(listedUsers[0], 'password_hash'), false)
-
   const { cookie: operatorCookie } = await loginAs(DB, 'operator@example.com', 'operator-password-123')
   const deniedResponse = await onRequestPostUsers({
     env: { DB },
@@ -179,4 +179,56 @@ test('administrators can create users while other roles cannot', async () => {
     }, { Cookie: operatorCookie }),
   })
   assert.equal(deniedResponse.status, 403)
+
+  const deniedResetResponse = await onRequestPostResetUserPassword({
+    env: { DB },
+    request: jsonRequest('https://megazap.test/api/auth/users/password', 'POST', {
+      email: 'operator@example.com',
+      password: 'new-operator-password-456',
+    }, { Cookie: operatorCookie }),
+  })
+  assert.equal(deniedResetResponse.status, 403)
+})
+
+test('administrators can reset a user password and revoke existing sessions', async () => {
+  const adminPassword = 'admin-password-123'
+  const operatorPassword = 'operator-password-123'
+  const DB = createDatabase([
+    {
+      id: 'admin-1',
+      name: 'Admin',
+      email: 'admin@example.com',
+      password_hash: await bcrypt.hash(adminPassword, 4),
+      role: 'admin',
+      is_active: 1,
+      created_at: 1,
+    },
+    {
+      id: 'operator-1',
+      name: 'Operador',
+      email: 'operator@example.com',
+      password_hash: await bcrypt.hash(operatorPassword, 4),
+      role: 'user',
+      is_active: 1,
+      created_at: 1,
+    },
+  ])
+  const { cookie: adminCookie } = await loginAs(DB, 'admin@example.com', adminPassword)
+  const { cookie: operatorCookie } = await loginAs(DB, 'operator@example.com', operatorPassword)
+  const resetResponse = await onRequestPostResetUserPassword({
+    env: { DB },
+    request: jsonRequest('https://megazap.test/api/auth/users/password', 'POST', {
+      email: 'OPERATOR@example.com',
+      password: 'new-operator-password-456',
+    }, { Cookie: adminCookie }),
+  })
+
+  assert.equal(resetResponse.status, 200)
+  assert.equal(await bcrypt.compare('new-operator-password-456', DB.users.get('operator-1').password_hash), true)
+  const revokedSessionResponse = await onRequestGetSession({
+    env: { DB },
+    request: new Request('https://megazap.test/api/auth/session', { headers: { Cookie: operatorCookie } }),
+  })
+  assert.equal((await revokedSessionResponse.json()).user, null)
+  assert.equal((await loginAs(DB, 'operator@example.com', 'new-operator-password-456')).response.status, 200)
 })

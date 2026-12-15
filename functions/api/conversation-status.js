@@ -2,6 +2,7 @@ import {
   appendConversationStatusEvent, errorResponse, getGupshupMode, getOrCreateConversation, getState, json,
   normalizePhone, readPayload, RequestError, saveState, notifyInboxSubscribers,
 } from '../_lib/inbox.js'
+import { getQueueNameForDepartment } from '../../src/utils/conversationQueue.js'
 
 export async function onRequestPost({ request, env }) {
   try {
@@ -20,7 +21,7 @@ export async function onRequestPost({ request, env }) {
     const conversation = getOrCreateConversation(state, phone, payload.name, 'agent')
     conversation.status = status
     if (status === 'Em atendimento') {
-      if (conversation.queue === 'Chatbot') conversation.queue = conversation.departmentName || 'Suporte'
+      if (conversation.queue === 'Chatbot') conversation.queue = getQueueNameForDepartment(conversation.departmentName)
       conversation.aiHandoff = false
     }
     conversation.assignedOperator = status === 'Em atendimento'

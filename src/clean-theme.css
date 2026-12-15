@@ -117,8 +117,19 @@ select:focus-visible {
 }
 
 .settings-link {
-  display: grid;
-  margin: 0 0 8px;
+  width: 44px;
+  min-height: 44px;
+  flex: 0 0 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  margin: 0 auto 8px;
+  padding: 0;
+}
+
+.sidebar-bottom {
+  width: 100%;
 }
 
 .profile {
@@ -1838,6 +1849,14 @@ select:focus-visible {
   color: #f19a91;
 }
 
+.app-shell[data-theme="dark"] .operator-actions-menu button:nth-child(2) {
+  color: #d7e2e7;
+}
+
+.app-shell[data-theme="dark"] .operator-actions-menu button:nth-child(3) {
+  color: #f19a91;
+}
+
 .app-shell[data-theme="dark"] .management-intro,
 .app-shell[data-theme="dark"] .management-toolbar,
 .app-shell[data-theme="dark"] .record-card,
@@ -2242,5 +2261,479 @@ select:focus-visible {
 
   .sidebar .nav-item.active::before {
     animation: none;
+  }
+}
+
+.environment-settings-page {
+  display: grid;
+  width: min(100%, 980px);
+  height: 100%;
+  min-height: 0;
+  gap: 16px;
+  margin: 0 auto;
+  overflow-y: auto;
+  padding: 22px;
+  overscroll-behavior: contain;
+  align-content: start;
+}
+
+.environment-settings-heading,
+.environment-settings-heading>div,
+.environment-settings-card-heading {
+  display: flex;
+  align-items: center;
+}
+
+.environment-settings-heading>div {
+  gap: 12px;
+}
+
+.environment-settings-heading h2,
+.environment-settings-card h3,
+.automatic-message-heading h4 {
+  margin: 0;
+  color: #293740;
+}
+
+.environment-settings-heading p,
+.environment-settings-card-heading p,
+.automatic-message-heading p {
+  margin: 4px 0 0;
+  color: #7c8990;
+  font-size: 13px;
+}
+
+.environment-settings-form {
+  display: grid;
+  gap: 14px;
+}
+
+.environment-settings-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.environment-settings-tab,
+.automatic-message-tabs button {
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid #dce2e4;
+  border-radius: 9px;
+  color: #52636c;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+
+.environment-settings-tab {
+  min-height: 66px;
+}
+
+.environment-settings-tab strong {
+  color: #344852;
+  font-size: 13px;
+}
+
+.environment-settings-tab span {
+  color: #7c8990;
+  font-size: 11px;
+}
+
+.environment-settings-tab:hover,
+.automatic-message-tabs button:hover {
+  border-color: #9dbdce;
+  background: #f5fafc;
+}
+
+.environment-settings-tab.active,
+.automatic-message-tabs button.active {
+  border-color: #3186b8;
+  color: #247eae;
+  background: #eaf4f8;
+  box-shadow: inset 0 0 0 1px #3186b8;
+}
+
+.environment-settings-tab.active strong,
+.environment-settings-tab.active span {
+  color: #247eae;
+}
+
+.environment-settings-panel {
+  min-width: 0;
+}
+
+.environment-settings-card {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid #dce2e4;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.environment-settings-card-heading {
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.environment-settings-card h3 {
+  font-size: 16px;
+}
+
+.environment-timezone,
+.business-hours-row>label:not(.business-day-toggle),
+.holiday-entry label {
+  display: grid;
+  gap: 5px;
+  color: #62727a;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.environment-timezone select,
+.business-hours-row input[type="time"],
+.holiday-entry input {
+  height: 36px;
+  padding: 0 9px;
+  border: 1px solid #dce2e4;
+  border-radius: 6px;
+  color: #293740;
+  background: #fff;
+}
+
+.environment-timezone select {
+  min-width: 220px;
+}
+
+.business-hours-list,
+.automatic-messages-list {
+  display: grid;
+  gap: 8px;
+}
+
+.holiday-list {
+  display: grid;
+  max-height: min(45vh, 360px);
+  gap: 12px;
+  overflow-y: auto;
+  padding-right: 4px;
+  align-content: start;
+  overscroll-behavior: contain;
+}
+
+.holiday-month-group {
+  display: grid;
+  gap: 4px;
+}
+
+.holiday-month-heading {
+  margin: 0 0 2px;
+  color: #394b55;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.business-hours-row {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) repeat(2, minmax(130px, 180px));
+  align-items: end;
+  gap: 12px;
+  padding: 10px;
+  border-radius: 7px;
+  background: #f5f7f8;
+}
+
+.business-day-toggle {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  gap: 9px;
+  color: #394b55;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.business-day-toggle input {
+  width: 16px;
+  height: 16px;
+  accent-color: #3186b8;
+}
+
+.business-day-closed {
+  grid-column: span 2;
+  align-self: center;
+  color: #8a969d;
+  font-size: 13px;
+}
+
+.holiday-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 30px;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 1px 4px 1px 12px;
+  border-radius: 5px;
+  color: #52636c;
+  font-size: 13px;
+}
+
+.holiday-item-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.holiday-national-mark {
+  margin-left: 5px;
+  color: #293740;
+  font-weight: 800;
+}
+
+.holiday-entry {
+  display: grid;
+  grid-template-columns: minmax(150px, 220px) 1fr auto;
+  align-items: end;
+  gap: 10px;
+}
+
+.holiday-entry .secondary-button,
+.automatic-message-item .secondary-button,
+.automatic-message-add .secondary-button {
+  height: 36px;
+  white-space: nowrap;
+}
+
+.holiday-remove {
+  color: #ad514b;
+}
+
+.holiday-remove.secondary-button {
+  width: 28px;
+  min-height: 28px;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.holiday-remove.secondary-button:hover {
+  color: #963c36;
+  background: #f7e9e8;
+}
+
+.environment-settings-empty,
+.environment-settings-loading,
+.environment-settings-load-error {
+  color: #7c8990;
+  font-size: 13px;
+}
+
+.environment-settings-load-error {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 22px;
+}
+
+.environment-settings-feedback {
+  padding: 0 2px;
+  text-align: left;
+}
+
+.automatic-message-group {
+  display: grid;
+  gap: 9px;
+  padding-top: 12px;
+  border-top: 1px solid #e8edef;
+}
+
+.automatic-message-heading h4 {
+  font-size: 14px;
+}
+
+.automatic-message-heading p {
+  font-size: 12px;
+}
+
+.automatic-message-tabs {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.automatic-message-tabs button {
+  min-height: 52px;
+  padding: 8px;
+  font-size: 11px;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.automatic-message-panel {
+  display: grid;
+  gap: 12px;
+}
+
+.automatic-message-item,
+.automatic-message-add {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: start;
+  gap: 9px;
+}
+
+.automatic-message-item textarea,
+.automatic-message-add textarea {
+  width: 100%;
+  min-height: 56px;
+  padding: 9px;
+  resize: vertical;
+  border: 1px solid #dce2e4;
+  border-radius: 6px;
+  color: #293740;
+  background: #fff;
+  font: inherit;
+  font-size: 13px;
+}
+
+.environment-settings-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding: 2px 0 16px;
+}
+
+.environment-settings-actions .primary-button {
+  min-height: 40px;
+}
+
+.app-shell[data-theme="dark"] .environment-settings-heading h2,
+.app-shell[data-theme="dark"] .environment-settings-card h3,
+.app-shell[data-theme="dark"] .automatic-message-heading h4,
+.app-shell[data-theme="dark"] .holiday-month-heading {
+  color: #e1eaee;
+}
+
+.app-shell[data-theme="dark"] .environment-settings-heading p,
+.app-shell[data-theme="dark"] .environment-settings-card-heading p,
+.app-shell[data-theme="dark"] .automatic-message-heading p,
+.app-shell[data-theme="dark"] .environment-settings-empty,
+.app-shell[data-theme="dark"] .environment-settings-loading,
+.app-shell[data-theme="dark"] .environment-settings-load-error {
+  color: #9aabb3;
+}
+
+.app-shell[data-theme="dark"] .environment-settings-card {
+  border-color: #354851;
+  background: #192a33;
+}
+
+.app-shell[data-theme="dark"] .environment-settings-tab,
+.app-shell[data-theme="dark"] .automatic-message-tabs button {
+  border-color: #40545d;
+  color: #c4d2d8;
+  background: #192a33;
+}
+
+.app-shell[data-theme="dark"] .environment-settings-tab strong {
+  color: #e1eaee;
+}
+
+.app-shell[data-theme="dark"] .environment-settings-tab span {
+  color: #9aabb3;
+}
+
+.app-shell[data-theme="dark"] .environment-settings-tab:hover,
+.app-shell[data-theme="dark"] .automatic-message-tabs button:hover {
+  border-color: #638697;
+  background: #21343d;
+}
+
+.app-shell[data-theme="dark"] .environment-settings-tab.active,
+.app-shell[data-theme="dark"] .automatic-message-tabs button.active {
+  border-color: #56a4c7;
+  color: #9edcf0;
+  background: #203d4a;
+  box-shadow: inset 0 0 0 1px #56a4c7;
+}
+
+.app-shell[data-theme="dark"] .environment-settings-tab.active strong,
+.app-shell[data-theme="dark"] .environment-settings-tab.active span {
+  color: #9edcf0;
+}
+
+.app-shell[data-theme="dark"] .business-hours-row {
+  background: #21343d;
+}
+
+.app-shell[data-theme="dark"] .business-day-toggle,
+.app-shell[data-theme="dark"] .holiday-item-label,
+.app-shell[data-theme="dark"] .holiday-national-mark,
+.app-shell[data-theme="dark"] .environment-timezone,
+.app-shell[data-theme="dark"] .business-hours-row>label:not(.business-day-toggle),
+.app-shell[data-theme="dark"] .holiday-entry label {
+  color: #c4d2d8;
+}
+
+.app-shell[data-theme="dark"] .environment-timezone select,
+.app-shell[data-theme="dark"] .business-hours-row input[type="time"],
+.app-shell[data-theme="dark"] .holiday-entry input,
+.app-shell[data-theme="dark"] .automatic-message-item textarea,
+.app-shell[data-theme="dark"] .automatic-message-add textarea {
+  border-color: #40545d;
+  color: #e1eaee;
+  background: #192a33;
+}
+
+.app-shell[data-theme="dark"] .automatic-message-group {
+  border-color: #354851;
+}
+
+@media (max-width: 680px) {
+  .environment-settings-page {
+    padding: 14px;
+  }
+
+  .environment-settings-card {
+    padding: 14px;
+  }
+
+  .environment-settings-card-heading,
+  .holiday-entry {
+    display: grid;
+    grid-template-columns: 1fr;
+    align-items: stretch;
+  }
+
+  .business-hours-row {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .business-day-toggle,
+  .business-day-closed {
+    grid-column: 1 / -1;
+  }
+
+  .holiday-row {
+    grid-template-columns: minmax(0, 1fr) 30px;
+  }
+
+  .automatic-message-item,
+  .automatic-message-add {
+    grid-template-columns: 1fr;
+  }
+
+  .environment-settings-tabs {
+    grid-template-columns: 1fr;
+  }
+
+  .environment-settings-tab {
+    min-height: 56px;
+  }
+
+  .automatic-message-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
