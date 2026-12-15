@@ -50,3 +50,10 @@ export function resetUserPassword(credentials) {
     body: JSON.stringify(credentials),
   })
 }
+
+export function changeOwnPassword(credentials) {
+  return request('/api/auth/change-password', {
+    method: 'POST',
+    body: JSON.stringify(credentials),
+  })
+}

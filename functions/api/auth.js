@@ -202,3 +202,38 @@ export async function onRequestPostResetUserPassword({ env, request }) {
     return errorResponse(error)
   }
 }
+
+export async function onRequestPostChangePassword({ env, request }) {
+  try {
+    if (!env.DB) throw new Error('D1 binding "DB" não configurado.')
+    const user = await getAuthenticatedUser(request, env)
+    if (!user) throw new RequestError(401, 'Faça login para continuar.')
+
+    const payload = await readPayload(request)
+    const currentPassword = typeof payload.currentPassword === 'string' ? payload.currentPassword : ''
+    const newPassword = typeof payload.newPassword === 'string' ? payload.newPassword : ''
+    if (!isValidPassword(newPassword)) {
+      throw new RequestError(400, 'A nova senha deve ter pelo menos 6 caracteres e no máximo 72 bytes.')
+    }
+
+    const currentPasswordBytes = new TextEncoder().encode(currentPassword).length
+    const account = await env.DB.prepare('SELECT password_hash FROM users WHERE id = ?').bind(user.id).first()
+    const currentPasswordMatches = currentPasswordBytes <= 72
+      && await bcrypt.compare(currentPassword, account?.password_hash || '$2b$12$wxzZ/LGEWz1WbOKJ1wm1AOjd/c9sKpsJbARqj7r0resnG9Ivl3KOa')
+    if (!currentPasswordMatches) throw new RequestError(401, 'A senha atual está incorreta.')
+
+    const passwordHash = await bcrypt.hash(newPassword, 12)
+    const now = Date.now()
+    await env.DB.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?')
+      .bind(passwordHash, now, user.id)
+      .run()
+    const currentTokenHash = await hashToken(getSessionToken(request))
+    await env.DB.prepare('DELETE FROM user_sessions WHERE user_id = ? AND token_hash != ?')
+      .bind(user.id, currentTokenHash)
+      .run()
+
+    return json({ updated: true })
+  } catch (error) {
+    return errorResponse(error)
+  }
+}

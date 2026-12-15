@@ -10,6 +10,7 @@ import ConfirmDeleteDepartmentModal from './components/ConfirmDeleteDepartmentMo
 import ConfirmDeleteOperatorModal from './components/ConfirmDeleteOperatorModal.jsx'
 import ConfirmDeleteQuickReplyModal from './components/ConfirmDeleteQuickReplyModal.jsx'
 import OperatorPasswordResetModal from './components/OperatorPasswordResetModal.jsx'
+import UserProfileModal from './components/UserProfileModal.jsx'
 import EnvironmentSettingsPage from './components/EnvironmentSettingsPage.jsx'
 import ConversationHistoryModal from './components/ConversationHistoryModal.jsx'
 import Login from './components/Login.jsx'
@@ -55,6 +56,7 @@ function App() {
   const [authError, setAuthError] = useState('')
   const [setupRequired, setSetupRequired] = useState(false)
   const [activePage, setActivePage] = useState('inbox')
+  const [profileOpen, setProfileOpen] = useState(false)
 
   function handleLogin(user) {
     setAuthUser(user)
@@ -65,6 +67,7 @@ function App() {
     try {
       await logout()
       setAuthUser(null)
+      setProfileOpen(false)
       setWorkspaceLoaded(false)
       setEnvironmentSettingsLoaded(false)
       setActivePage('inbox')
@@ -589,8 +592,8 @@ function App() {
         />
       ) : (
         <>
-          <Sidebar user={authUser} onLogout={handleLogout} activePage={activePage === 'crm' ? crmSection : activePage === 'agenda' ? agendaSection : activePage} workspace={workspace} onNavigate={(page) => { if (page === 'settings' && authUser.role !== 'admin') return; if (page.startsWith('crm:')) { setCrmSection(page.slice(4)); setActivePage('crm') } else if (page.startsWith('agenda:')) { setAgendaSection(page.slice(7)); setActivePage('agenda') } else { setActivePage(page) } }} />
-          <PageHeader theme={theme} onToggleTheme={toggleTheme} workspace={workspace} onWorkspaceChange={(next) => { setWorkspace(next); if (next === 'crm') { setActivePage('crm') } else if (next === 'agenda') { setActivePage('agenda'); setAgendaSection('Calendário') } else if (next === 'routine') setActivePage('routine'); else if (next === 'ticket') setActivePage('ticket'); else if (activePage === 'crm' || activePage === 'agenda' || activePage === 'routine' || activePage === 'ticket' || activePage === 'settings') setActivePage('inbox') }} />
+          <Sidebar user={authUser} activePage={activePage === 'crm' ? crmSection : activePage === 'agenda' ? agendaSection : activePage} workspace={workspace} onNavigate={(page) => { if (page === 'settings' && authUser.role !== 'admin') return; if (page.startsWith('crm:')) { setCrmSection(page.slice(4)); setActivePage('crm') } else if (page.startsWith('agenda:')) { setAgendaSection(page.slice(7)); setActivePage('agenda') } else { setActivePage(page) } }} />
+          <PageHeader theme={theme} onToggleTheme={toggleTheme} workspace={workspace} user={authUser} profileOpen={profileOpen} onOpenProfile={() => setProfileOpen(true)} onWorkspaceChange={(next) => { setWorkspace(next); if (next === 'crm') { setActivePage('crm') } else if (next === 'agenda') { setActivePage('agenda'); setAgendaSection('Calendário') } else if (next === 'routine') setActivePage('routine'); else if (next === 'ticket') setActivePage('ticket'); else if (activePage === 'crm' || activePage === 'agenda' || activePage === 'routine' || activePage === 'ticket' || activePage === 'settings') setActivePage('inbox') }} />
           {storeError && <div role="alert" className="app-store-error">{storeError}</div>}
           <main className="main-area">
             <div className="page-transition" key={activePage}>
@@ -664,6 +667,7 @@ function App() {
           {deletingContact && <ConfirmDeleteContactModal contact={deletingContact} onCancel={() => setDeletingContact(null)} onConfirm={deleteContact} />}
           {deletingOperator && <ConfirmDeleteOperatorModal operator={deletingOperator} isSaving={recordSaving} onCancel={() => setDeletingOperator(null)} onConfirm={deleteOperator} />}
           {resettingOperator && <OperatorPasswordResetModal operator={resettingOperator} onClose={() => setResettingOperator(null)} />}
+          {profileOpen && <UserProfileModal user={authUser} onClose={() => setProfileOpen(false)} onLogout={handleLogout} />}
           {deletingDepartment && <ConfirmDeleteDepartmentModal department={deletingDepartment} onCancel={() => setDeletingDepartment(null)} onConfirm={deleteDepartment} />}
           {deletingQuickReply && <ConfirmDeleteQuickReplyModal quickReply={deletingQuickReply} onCancel={() => setDeletingQuickReply(null)} onConfirm={deleteQuickReply} />}
           {historyContact && <ConversationHistoryModal

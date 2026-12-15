@@ -210,16 +210,35 @@
   margin: 2px 0 10px;
 }
 
-.profile {
-  display: flex;
+.user-profile-details {
+  grid-template-columns: 44px minmax(0, 1fr);
   align-items: center;
-  gap: 9px;
-  padding: 12px 4px 2px;
-  border-top: 1px solid #2e3d59;
+  gap: 12px 14px;
 }
 
-.profile>svg {
-  color: #87988e;
+.user-profile-details > .avatar {
+  grid-row: span 2;
+  width: 44px;
+  height: 44px;
+  font-size: 15px;
+}
+
+.user-profile-details > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.user-profile-details > div span {
+  color: #78878f;
+  font-size: 12px;
+}
+
+.user-profile-details > div strong {
+  overflow-wrap: anywhere;
+  color: #263b45;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .main-area {
@@ -3073,9 +3092,7 @@ kbd {
   .nav-heading,
   .nav-item>span,
   .connection-card,
-  .settings-link,
-  .profile-copy,
-  .profile>svg {
+  .settings-link {
     display: none;
   }
 
@@ -3103,11 +3120,6 @@ kbd {
   .nav-item svg {
     width: 19px;
     height: 19px;
-  }
-
-  .profile {
-    justify-content: center;
-    padding-top: 12px;
   }
 
   .topbar {

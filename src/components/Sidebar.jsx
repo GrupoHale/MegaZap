@@ -1,5 +1,4 @@
 import Icon from './Icon.jsx'
-import Avatar from './Avatar.jsx'
 
 const navigation = [
   { section: 'ATENDIMENTO', items: [{ id: 'inbox', label: 'Caixa de entrada', icon: 'inbox', badge: '12' }] },
@@ -45,11 +44,10 @@ const ticketNavigation = [
   { section: 'SUPORTE', items: [{ id: 'ticket', label: 'Todos os tickets', icon: 'ticket' }] },
 ]
 
-export default function Sidebar({ activePage, onNavigate, onLogout, user, workspace = 'service' }) {
+export default function Sidebar({ activePage, onNavigate, user, workspace = 'service' }) {
   const baseNavigation = workspace === 'crm' ? crmNavigation : workspace === 'agenda' ? agendaNavigation : workspace === 'routine' ? routineNavigation : workspace === 'ticket' ? ticketNavigation : navigation
   const currentNavigation = baseNavigation
   const currentId = workspace === 'crm' ? `crm:${activePage === 'crm' ? 'Negócios' : activePage}` : workspace === 'agenda' ? `agenda:${activePage}` : activePage
-  const userInitials = String(user?.name || '').split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase()
   return (
     <aside className="sidebar">
       <a className="brand" href="#" onClick={(event) => { event.preventDefault(); onNavigate(workspace === 'crm' ? 'crm:Visão geral' : workspace === 'agenda' ? 'agenda:Calendário' : workspace === 'ticket' ? 'ticket' : 'inbox') }}>
@@ -79,16 +77,9 @@ export default function Sidebar({ activePage, onNavigate, onLogout, user, worksp
       </nav>
 
       <div className="sidebar-bottom">
-        {workspace !== 'service' ? <div className="crm-sidebar-summary"><span className="crm-sidebar-avatar">JV</span><span><strong>João Vitor</strong><small>{workspace === 'crm' ? 'Workspace CRM' : workspace === 'agenda' ? 'Agenda de serviços' : workspace === 'ticket' ? 'Central de tickets' : 'Rotina da equipe'}</small></span></div> : <>
-        {user?.role === 'admin' && <button className={`nav-item settings-link ${activePage === 'settings' ? 'active' : ''}`} title="Configurações" aria-label="Configurações" onClick={() => onNavigate('settings')}>
+        {workspace === 'service' && user?.role === 'admin' && <button className={`nav-item settings-link ${activePage === 'settings' ? 'active' : ''}`} title="Configurações" aria-label="Configurações" onClick={() => onNavigate('settings')}>
           <Icon name="settings" size={18} /><span>Configurações</span>
         </button>}
-        <div className="profile">
-          <Avatar initials={userInitials || 'U'} color="lilac" />
-          <span className="profile-copy"><strong>{user?.name || 'Usuário'}</strong></span>
-          <button type="button" className="icon-button" aria-label="Sair" title="Sair" onClick={onLogout}><Icon name="login" size={17} /></button>
-        </div>
-        </>}
       </div>
     </aside>
   )

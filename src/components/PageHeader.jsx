@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import Avatar from './Avatar.jsx'
 import Icon from './Icon.jsx'
 import ThemeToggle from './ThemeToggle.jsx'
 
@@ -10,10 +11,11 @@ const platforms = [
   { id: 'ticket', label: 'Ticket', description: 'Solicitações e suporte', icon: 'ticket' },
 ]
 
-export default function PageHeader({ theme, onToggleTheme, workspace, onWorkspaceChange }) {
+export default function PageHeader({ theme, onToggleTheme, workspace, onWorkspaceChange, user, profileOpen, onOpenProfile }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const switcherRef = useRef(null)
   const current = platforms.find((platform) => platform.id === workspace) || platforms[0]
+  const userInitials = String(user?.name || '').split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase()
 
   useEffect(() => {
     function closeOnOutsideClick(event) {
@@ -49,6 +51,9 @@ export default function PageHeader({ theme, onToggleTheme, workspace, onWorkspac
       </div>
       <div className="topbar-actions">
         <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+        <button type="button" className="topbar-profile" aria-label={`Abrir perfil de ${user?.name || 'usuário'}`} aria-haspopup="dialog" aria-expanded={profileOpen} title="Meu perfil" onClick={onOpenProfile}>
+          <Avatar initials={userInitials || 'U'} color="lilac" />
+        </button>
       </div>
     </header>
   )

@@ -68,8 +68,7 @@ select:focus-visible {
 .brand>span,
 .nav-heading,
 .nav-item>span,
-.profile-copy,
-.profile>svg {
+.workspace-copy {
   display: none;
 }
 
@@ -130,12 +129,6 @@ select:focus-visible {
 
 .sidebar-bottom {
   width: 100%;
-}
-
-.profile {
-  justify-content: center;
-  padding: 12px 0 0;
-  border-top: 1px solid #dfe4e8;
 }
 
 .main-area {
@@ -1248,8 +1241,12 @@ select:focus-visible {
   color: #00d6e6;
 }
 
-.profile {
-  border-top-color: #ffffff24;
+.app-shell[data-theme="dark"] .user-profile-details > div span {
+  color: #a7b8bf;
+}
+
+.app-shell[data-theme="dark"] .user-profile-details > div strong {
+  color: #e0e9ed;
 }
 
 .main-area {
@@ -1286,6 +1283,42 @@ select:focus-visible {
 
 .modal-backdrop {
   z-index: 100;
+}
+
+.user-profile-backdrop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 76px 16px 16px;
+  background: transparent;
+  backdrop-filter: none;
+}
+
+.topbar-profile {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.topbar-profile:hover {
+  background: #ffffff18;
+}
+
+.topbar-profile:focus-visible {
+  outline: 2px solid #83d8e4;
+  outline-offset: 2px;
+}
+
+.user-profile-modal {
+  width: min(340px, 100%);
+  max-height: min(80vh, 640px);
+  margin: 0;
 }
 
 .topbar-leading {

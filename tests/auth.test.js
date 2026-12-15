@@ -5,6 +5,7 @@ import {
   onRequestGetSession,
   onRequestPostLogin,
   onRequestPostLogout,
+  onRequestPostChangePassword,
   onRequestPostResetUserPassword,
   onRequestPostUsers,
 } from '../functions/api/auth.js'
@@ -23,6 +24,10 @@ function createDatabase(initialUsers = []) {
             if (statement.includes('select count(*) as count from users')) return { count: users.size }
             if (statement.includes('from users where email =')) {
               return [...users.values()].find((user) => user.email.toLowerCase() === String(values[0]).toLowerCase()) || null
+            }
+            if (statement.includes('from users where id =')) {
+              const user = users.get(values[0])
+              return user ? { password_hash: user.password_hash } : null
             }
             if (statement.includes('from user_sessions') && statement.includes('join users')) {
               const session = sessions.get(values[0])
@@ -49,7 +54,10 @@ function createDatabase(initialUsers = []) {
             } else if (statement.startsWith('delete from user_sessions')) {
               if (statement.includes('where user_id')) {
                 for (const [tokenHash, session] of sessions) {
-                  if (session.user_id === values[0]) sessions.delete(tokenHash)
+                  if (session.user_id === values[0]
+                    && (!statement.includes('token_hash !=') || tokenHash !== values[1])) {
+                    sessions.delete(tokenHash)
+                  }
                 }
               } else {
                 sessions.delete(values[0])
@@ -250,4 +258,48 @@ test('administrators can reset a user password and revoke existing sessions', as
   })
   assert.equal((await revokedSessionResponse.json()).user, null)
   assert.equal((await loginAs(DB, 'operator@example.com', 'new123')).response.status, 200)
+})
+
+test('users can change their own password while keeping only the current session active', async () => {
+  const currentPassword = 'operator-password'
+  const DB = createDatabase([{
+    id: 'operator-1',
+    name: 'Operadora',
+    email: 'operator@example.com',
+    password_hash: await bcrypt.hash(currentPassword, 4),
+    role: 'user',
+    is_active: 1,
+    created_at: 1,
+  }])
+  const { cookie: currentCookie } = await loginAs(DB, 'operator@example.com', currentPassword)
+  const { cookie: otherCookie } = await loginAs(DB, 'operator@example.com', currentPassword)
+
+  const invalidCurrentPassword = await onRequestPostChangePassword({
+    env: { DB },
+    request: jsonRequest('https://megazap.test/api/auth/change-password', 'POST', {
+      currentPassword: 'wrong-password',
+      newPassword: 'new-password',
+    }, { Cookie: currentCookie }),
+  })
+  assert.equal(invalidCurrentPassword.status, 401)
+
+  const response = await onRequestPostChangePassword({
+    env: { DB },
+    request: jsonRequest('https://megazap.test/api/auth/change-password', 'POST', {
+      currentPassword,
+      newPassword: 'new-password',
+    }, { Cookie: currentCookie }),
+  })
+  assert.equal(response.status, 200)
+  assert.equal(await bcrypt.compare('new-password', DB.users.get('operator-1').password_hash), true)
+  assert.equal((await (await onRequestGetSession({
+    env: { DB },
+    request: new Request('https://megazap.test/api/auth/session', { headers: { Cookie: currentCookie } }),
+  })).json()).user.id, 'operator-1')
+  assert.equal((await (await onRequestGetSession({
+    env: { DB },
+    request: new Request('https://megazap.test/api/auth/session', { headers: { Cookie: otherCookie } }),
+  })).json()).user, null)
+  assert.equal((await loginAs(DB, 'operator@example.com', currentPassword)).response.status, 401)
+  assert.equal((await loginAs(DB, 'operator@example.com', 'new-password')).response.status, 200)
 })
