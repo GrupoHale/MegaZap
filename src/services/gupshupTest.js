@@ -50,11 +50,29 @@ export function sendTemplateMessage({ destination, name, templateId, params, pre
   })
 }
 
-export function updateConversationStatus({ destination, status, assignedOperator, operatorName }) {
+export function updateConversationStatus({
+  destination,
+  status,
+  assignedOperator,
+  operatorName,
+  queue,
+  departmentId,
+  departmentName,
+  name,
+}) {
   return requestJson('/api/conversation/status', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ destination, status, assignedOperator, operatorName }),
+    body: JSON.stringify({
+      destination,
+      status,
+      assignedOperator,
+      operatorName,
+      queue,
+      departmentId,
+      departmentName,
+      name,
+    }),
   })
 }
 

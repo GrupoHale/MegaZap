@@ -811,6 +811,15 @@ async function handleConversationStatus(request, response) {
   const previousOperator = previousConversation?.assignedOperator
   const conversation = getOrCreateConversation(phone, payload.name, 'agent')
   conversation.status = status
+  if (typeof payload.queue === 'string' && payload.queue.trim()) {
+    conversation.queue = payload.queue.trim()
+  }
+  if (typeof payload.departmentId === 'string' || typeof payload.departmentId === 'number') {
+    conversation.departmentId = String(payload.departmentId)
+  }
+  if (typeof payload.departmentName === 'string' && payload.departmentName.trim()) {
+    conversation.departmentName = payload.departmentName.trim()
+  }
   if (status === 'Em atendimento') {
     if (conversation.queue === 'Chatbot') conversation.queue = getQueueNameForDepartment(conversation.departmentName)
     conversation.aiHandoff = false

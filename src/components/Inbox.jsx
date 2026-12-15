@@ -1143,6 +1143,29 @@ export default function Inbox({ conversations, contacts, companies = [], departm
 
   async function transferCurrentConversation({ department, operator }) {
     if (!selected) return
+    setSending(true)
+    setSendError('')
+    setSendFeedback('')
+    let snapshot
+    try {
+      snapshot = await updateConversationStatus({
+        destination: selected.phone,
+        name: selected.name,
+        status: operator ? 'Em atendimento' : 'Aguardando',
+        assignedOperator: operator?.name || null,
+        operatorName: currentOperator?.name,
+        queue: department.queueName || department.name,
+        departmentId: String(department.id),
+        departmentName: department.name,
+      })
+    } catch (error) {
+      setSendError(`Não foi possível transferir o atendimento: ${error.message}`)
+      return
+    } finally {
+      setSending(false)
+    }
+
+    setTestInbox(snapshot)
     setConversationOverrides((current) => ({
       ...current,
       [selected.id]: {
