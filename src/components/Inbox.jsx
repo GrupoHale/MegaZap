@@ -83,7 +83,8 @@ function readLeadTemperatureCache() {
 
 export default function Inbox({ conversations, contacts, companies = [], departments, operators, currentOperator, quickReplies = [], templates = [], environmentSettings, initialContact, onInitialContactHandled, onNavigate, onTransfer, onEndConversation, onStartConversation, onCreateTicket, onCreateDeal, onContactUpdate }) {
   const [selectedId, setSelectedId] = useState(() => (
-    conversations.find((conversation) => conversation.status === 'Em atendimento')?.id
+    filterConversationsForOperator(conversations, currentOperator, departments)
+      .find((conversation) => conversation.status === 'Em atendimento')?.id
   ))
   const [mobileChatOpen, setMobileChatOpen] = useState(false)
   const [filter, setFilter] = useState('Em andamento')
@@ -220,7 +221,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     const conversation = conversations.find((item) => samePhone(item.phone, initialContact.phone))
     setStandaloneContact(initialContact)
     setPreviewOnly(true)
-    if (conversation) setSelectedId(conversation.id)
+    setSelectedId(conversation?.id ?? null)
     setMobileChatOpen(true)
     onInitialContactHandled?.()
   }, [initialContact])
@@ -291,13 +292,12 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const standaloneConversation = standaloneContact
     ? { ...standaloneContact, id: `contact-${standaloneContact.id || normalizePhone(standaloneContact.phone)}`, status: 'Resolvido', queue: '', preview: '' }
     : null
-  const selectedConversation = mergedConversations.find((conversation) => (
+  const selectedConversation = allConversations.find((conversation) => (
     String(conversation.id) === String(selectedId)
   ))
   const selected = selectedId == null
     ? standaloneConversation
-    : selectedConversation
-    || standaloneConversation
+    : selectedConversation || null
   const matchingContact = allContacts.find((item) => (
     samePhone(item.phone, selected?.phone)
   )) || allContacts.find((item) => item.name === selected?.name)

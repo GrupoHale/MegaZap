@@ -20,14 +20,33 @@ export function isWaitingConversation(conversation) {
   return conversation?.status === 'Aguardando' && !isChatbotConversation(conversation)
 }
 
-export function filterConversationsForOperator(conversations, currentOperator, departments) {
+export function filterConversationsForOperator(conversations, currentOperator, departments = []) {
   if (!currentOperator || !/operador/i.test(currentOperator.role || '')) return conversations
 
-  const allowedDepartmentIds = new Set((currentOperator.departmentIds || departments
-    .filter((department) => department.operatorIds?.map(String).includes(String(currentOperator.id)))
-    .map((department) => String(department.id))).map(String))
-  return conversations.filter((conversation) => (
-    allowedDepartmentIds.has(String(conversation.departmentId))
-    || conversation.assignedOperator === currentOperator.name
-  ))
+  const operatorId = String(currentOperator.id)
+  const operatorName = typeof currentOperator.name === 'string' ? currentOperator.name.trim() : ''
+  const allowedDepartmentIds = new Set([
+    ...(Array.isArray(currentOperator.departmentIds) ? currentOperator.departmentIds : []),
+    ...departments
+      .filter((department) => (
+        department.operatorIds?.map(String).includes(operatorId)
+        || (currentOperator.department && department.name === currentOperator.department)
+      ))
+      .map((department) => department.id),
+  ].map(String))
+
+  return conversations.filter((conversation) => {
+    if (isChatbotConversation(conversation)) return true
+    if (conversation.status === 'Em atendimento') {
+      return Boolean(operatorName) && conversation.assignedOperator === operatorName
+    }
+    if (isWaitingConversation(conversation)) {
+      return allowedDepartmentIds.has(String(conversation.departmentId))
+    }
+    if (conversation.status === 'Resolvido') {
+      return allowedDepartmentIds.has(String(conversation.departmentId))
+        || (Boolean(operatorName) && conversation.assignedOperator === operatorName)
+    }
+    return false
+  })
 }

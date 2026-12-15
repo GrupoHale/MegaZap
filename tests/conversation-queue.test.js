@@ -25,16 +25,37 @@ test('keeps conversations visible when the configured current operator is missin
   assert.deepEqual(filterConversationsForOperator(conversations, null, []), conversations)
 })
 
-test('limits operators to their departments and assigned conversations', () => {
+test('limits active chats to their owner while sharing departmental queues and chatbot chats', () => {
   const conversations = [
-    { id: 'department', departmentId: '2' },
-    { id: 'assigned', departmentId: '1', assignedOperator: 'Ana' },
-    { id: 'other', departmentId: '1', assignedOperator: 'João' },
+    { id: 'active-own', status: 'Em atendimento', departmentId: '2', assignedOperator: 'Ana' },
+    { id: 'active-other', status: 'Em atendimento', departmentId: '2', assignedOperator: 'João' },
+    { id: 'active-unassigned', status: 'Em atendimento', departmentId: '2' },
+    { id: 'waiting-own-department', status: 'Aguardando', departmentId: '2' },
+    { id: 'waiting-other-department', status: 'Aguardando', departmentId: '1' },
+    { id: 'chatbot', status: 'Aguardando', queue: 'Chatbot', departmentId: '1' },
+    { id: 'handoff', status: 'Aguardando', queue: 'Chatbot', aiHandoff: true, departmentId: '2' },
   ]
-  const operator = { id: '5', name: 'Ana', role: 'Operador', departmentIds: ['2'] }
+  const departments = [
+    { id: '1', operatorIds: ['3'] },
+    { id: '2', operatorIds: ['5'] },
+  ]
+  const operator = { id: '5', name: 'Ana', role: 'Operadora', departmentIds: [] }
 
   assert.deepEqual(
-    filterConversationsForOperator(conversations, operator, []),
-    conversations.slice(0, 2),
+    filterConversationsForOperator(conversations, operator, departments).map(({ id }) => id),
+    ['active-own', 'waiting-own-department', 'chatbot', 'handoff'],
+  )
+})
+
+test('keeps supervisors unrestricted', () => {
+  const conversations = [
+    { id: 'active', status: 'Em atendimento', departmentId: '2', assignedOperator: 'João' },
+    { id: 'waiting', status: 'Aguardando', departmentId: '1' },
+  ]
+  const supervisor = { id: '4', name: 'Gustavo', role: 'Supervisora' }
+
+  assert.deepEqual(
+    filterConversationsForOperator(conversations, supervisor, []),
+    conversations,
   )
 })
