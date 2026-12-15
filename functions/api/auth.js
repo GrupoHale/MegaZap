@@ -50,7 +50,7 @@ function isValidEmail(email) {
 }
 
 function isValidPassword(password) {
-  return new TextEncoder().encode(password).length >= 12
+  return Array.from(password).length >= 6
     && new TextEncoder().encode(password).length <= 72
 }
 
@@ -147,7 +147,7 @@ export async function onRequestPostUsers({ env, request }) {
 
     if (!name) throw new RequestError(400, 'Informe o nome do usuário.')
     if (!isValidEmail(email)) throw new RequestError(400, 'Informe um e-mail válido.')
-    if (!isValidPassword(password)) throw new RequestError(400, 'A senha deve ter entre 12 e 72 bytes.')
+    if (!isValidPassword(password)) throw new RequestError(400, 'A senha deve ter pelo menos 6 caracteres e no máximo 72 bytes.')
     if (!['admin', 'user'].includes(role)) throw new RequestError(400, 'Perfil de usuário inválido.')
 
     const existing = await env.DB.prepare('SELECT id FROM users WHERE email = ? COLLATE NOCASE').bind(email).first()
@@ -185,7 +185,7 @@ export async function onRequestPostResetUserPassword({ env, request }) {
     const password = typeof payload.password === 'string' ? payload.password : ''
 
     if (!isValidEmail(email)) throw new RequestError(400, 'Informe um e-mail válido.')
-    if (!isValidPassword(password)) throw new RequestError(400, 'A senha deve ter entre 12 e 72 bytes.')
+    if (!isValidPassword(password)) throw new RequestError(400, 'A senha deve ter pelo menos 6 caracteres e no máximo 72 bytes.')
 
     const user = await env.DB.prepare('SELECT id FROM users WHERE email = ? COLLATE NOCASE').bind(email).first()
     if (!user) throw new RequestError(404, 'Não existe uma conta de acesso para este operador.')

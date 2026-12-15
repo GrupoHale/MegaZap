@@ -39,8 +39,8 @@ export default function OperatorPasswordResetModal({ operator, onClose }) {
           <form onSubmit={submit}>
             <div className="modal-fields">
               <label className="form-field">
-                <span>Nova senha (mínimo 12 caracteres)</span>
-                <input required type="password" minLength={12} maxLength={72} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} />
+                <span>Nova senha (mínimo 6 caracteres)</span>
+                <input required type="password" minLength={6} maxLength={72} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} />
               </label>
               {error && <p className="login-error" role="alert">{error}</p>}
             </div>

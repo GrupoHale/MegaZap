@@ -23,7 +23,7 @@ const fieldsByPage = {
   operators: [
     { name: 'name', label: 'Nome completo', placeholder: 'Ex.: Ana Carolina', required: true },
     { name: 'email', label: 'E-mail de acesso', placeholder: 'nome@empresa.com', type: 'email', required: true },
-    { name: 'password', label: 'Senha de acesso (mínimo 12 caracteres)', type: 'password', autoComplete: 'new-password', minLength: 12, maxLength: 72, required: true },
+    { name: 'password', label: 'Senha de acesso (mínimo 6 caracteres)', type: 'password', autoComplete: 'new-password', minLength: 6, maxLength: 72, required: true },
     { name: 'role', label: 'Perfil', type: 'select', options: [['Operador', 'Operador'], ['Supervisor', 'Supervisor'], ['Administrador', 'Administrador']] },
   ],
   quickReplies: [

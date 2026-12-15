@@ -158,7 +158,7 @@ test('administrators can create users while other roles cannot', async () => {
     request: jsonRequest('https://megazap.test/api/auth/users', 'POST', {
       name: 'Operador',
       email: 'operator@example.com',
-      password: 'operator-password-123',
+      password: 'op1234',
       role: 'user',
     }, { Cookie: cookie }),
   })
@@ -166,10 +166,20 @@ test('administrators can create users while other roles cannot', async () => {
 
   assert.equal(createdResponse.status, 201)
   assert.equal(created.role, 'user')
-  assert.equal(await bcrypt.compare('operator-password-123', DB.users.get(created.id).password_hash), true)
+  assert.equal(await bcrypt.compare('op1234', DB.users.get(created.id).password_hash), true)
   assert.equal(Object.hasOwn(created, 'password_hash'), false)
 
-  const { cookie: operatorCookie } = await loginAs(DB, 'operator@example.com', 'operator-password-123')
+  const shortPasswordResponse = await onRequestPostUsers({
+    env: { DB },
+    request: jsonRequest('https://megazap.test/api/auth/users', 'POST', {
+      name: 'Outro',
+      email: 'short-password@example.com',
+      password: '12345',
+    }, { Cookie: cookie }),
+  })
+  assert.equal(shortPasswordResponse.status, 400)
+
+  const { cookie: operatorCookie } = await loginAs(DB, 'operator@example.com', 'op1234')
   const deniedResponse = await onRequestPostUsers({
     env: { DB },
     request: jsonRequest('https://megazap.test/api/auth/users', 'POST', {
@@ -192,7 +202,7 @@ test('administrators can create users while other roles cannot', async () => {
 
 test('administrators can reset a user password and revoke existing sessions', async () => {
   const adminPassword = 'admin-password-123'
-  const operatorPassword = 'operator-password-123'
+  const operatorPassword = 'op1234'
   const DB = createDatabase([
     {
       id: 'admin-1',
@@ -219,16 +229,25 @@ test('administrators can reset a user password and revoke existing sessions', as
     env: { DB },
     request: jsonRequest('https://megazap.test/api/auth/users/password', 'POST', {
       email: 'OPERATOR@example.com',
-      password: 'new-operator-password-456',
+      password: 'new123',
     }, { Cookie: adminCookie }),
   })
 
   assert.equal(resetResponse.status, 200)
-  assert.equal(await bcrypt.compare('new-operator-password-456', DB.users.get('operator-1').password_hash), true)
+  assert.equal(await bcrypt.compare('new123', DB.users.get('operator-1').password_hash), true)
+  const shortResetResponse = await onRequestPostResetUserPassword({
+    env: { DB },
+    request: jsonRequest('https://megazap.test/api/auth/users/password', 'POST', {
+      email: 'operator@example.com',
+      password: '12345',
+    }, { Cookie: adminCookie }),
+  })
+  assert.equal(shortResetResponse.status, 400)
+
   const revokedSessionResponse = await onRequestGetSession({
     env: { DB },
     request: new Request('https://megazap.test/api/auth/session', { headers: { Cookie: operatorCookie } }),
   })
   assert.equal((await revokedSessionResponse.json()).user, null)
-  assert.equal((await loginAs(DB, 'operator@example.com', 'new-operator-password-456')).response.status, 200)
+  assert.equal((await loginAs(DB, 'operator@example.com', 'new123')).response.status, 200)
 })
