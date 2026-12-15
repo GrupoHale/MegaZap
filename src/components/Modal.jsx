@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import Icon from './Icon.jsx'
+import { normalizeQuickReplyShortcut } from '../utils/quickReplies.js'
 
 const fieldsByPage = {
   contacts: [
@@ -79,6 +80,7 @@ export default function Modal({ page, title, onClose, onSubmit, initialValues = 
     event.preventDefault()
     const record = { ...values }
     if (page === 'companies') record.contactIds = (values.contactIds || []).map(String)
+    if (page === 'quickReplies') record.shortcut = normalizeQuickReplyShortcut(record.shortcut)
     if (page === 'contacts' || page === 'operators') {
       record.initials = record.name.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()
       record.color = initialValues.color || colors[Math.floor(Math.random() * colors.length)]
@@ -111,7 +113,7 @@ export default function Modal({ page, title, onClose, onSubmit, initialValues = 
                 ) : field.type === 'textarea' ? (
                   <textarea rows="4" required={field.required} placeholder={field.placeholder} value={values[field.name] || ''} onChange={(event) => setValues({ ...values, [field.name]: event.target.value })} />
                 ) : (
-                  <input type={page === 'contacts' && field.name === 'phone' ? 'tel' : (field.type || 'text')} inputMode={page === 'contacts' && field.name === 'phone' ? 'numeric' : undefined} minLength={field.minLength} maxLength={page === 'contacts' && field.name === 'phone' ? 15 : field.maxLength} autoComplete={field.autoComplete} required={field.required || (page === 'templates' && field.name === 'gupshupId' && (values.status || 'Rascunho') === 'Aprovado')} placeholder={field.placeholder} value={page === 'contacts' && field.name === 'phone' ? formatPhone(values[field.name]) : (values[field.name] || '')} onChange={(event) => setValues({ ...values, [field.name]: page === 'contacts' && field.name === 'phone' ? event.target.value.replace(/\D/g, '').slice(0, 11) : event.target.value })} />
+                  <input type={page === 'contacts' && field.name === 'phone' ? 'tel' : (field.type || 'text')} inputMode={page === 'contacts' && field.name === 'phone' ? 'numeric' : undefined} minLength={field.minLength} maxLength={page === 'contacts' && field.name === 'phone' ? 15 : field.maxLength} autoComplete={field.autoComplete} required={field.required || (page === 'templates' && field.name === 'gupshupId' && (values.status || 'Rascunho') === 'Aprovado')} placeholder={field.placeholder} value={page === 'contacts' && field.name === 'phone' ? formatPhone(values[field.name]) : page === 'quickReplies' && field.name === 'shortcut' ? normalizeQuickReplyShortcut(values[field.name]) : (values[field.name] || '')} onChange={(event) => setValues({ ...values, [field.name]: page === 'contacts' && field.name === 'phone' ? event.target.value.replace(/\D/g, '').slice(0, 11) : page === 'quickReplies' && field.name === 'shortcut' ? normalizeQuickReplyShortcut(event.target.value) : event.target.value })} />
                 )}
               </label>
             ))}

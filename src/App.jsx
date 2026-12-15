@@ -8,6 +8,7 @@ import StartChatModal from './components/StartChatModal.jsx'
 import ConfirmDeleteContactModal from './components/ConfirmDeleteContactModal.jsx'
 import ConfirmDeleteDepartmentModal from './components/ConfirmDeleteDepartmentModal.jsx'
 import ConfirmDeleteOperatorModal from './components/ConfirmDeleteOperatorModal.jsx'
+import ConfirmDeleteQuickReplyModal from './components/ConfirmDeleteQuickReplyModal.jsx'
 import OperatorPasswordResetModal from './components/OperatorPasswordResetModal.jsx'
 import EnvironmentSettingsPage from './components/EnvironmentSettingsPage.jsx'
 import ConversationHistoryModal from './components/ConversationHistoryModal.jsx'
@@ -92,9 +93,11 @@ function App() {
   const [editingCompany, setEditingCompany] = useState(null)
   const [editingDepartment, setEditingDepartment] = useState(null)
   const [editingTemplate, setEditingTemplate] = useState(null)
+  const [editingQuickReply, setEditingQuickReply] = useState(null)
   const [deletingContact, setDeletingContact] = useState(null)
   const [deletingOperator, setDeletingOperator] = useState(null)
   const [deletingDepartment, setDeletingDepartment] = useState(null)
+  const [deletingQuickReply, setDeletingQuickReply] = useState(null)
   const [historyContact, setHistoryContact] = useState(null)
   const [historyMessages, setHistoryMessages] = useState([])
   const [historyLoading, setHistoryLoading] = useState(false)
@@ -319,6 +322,18 @@ function App() {
       setModalOpen(false)
       return
     }
+    if (activePage === 'quickReplies') {
+      const quickReply = { ...record, id: editingQuickReply?.id || Date.now() }
+      setData((current) => ({
+        ...current,
+        quickReplies: editingQuickReply
+          ? current.quickReplies.map((item) => item.id === editingQuickReply.id ? quickReply : item)
+          : [quickReply, ...current.quickReplies],
+      }))
+      setEditingQuickReply(null)
+      setModalOpen(false)
+      return
+    }
     if (activePage === 'companies') {
       const company = { ...record, id: editingCompany?.id || Date.now() }
       const contactIds = (record.contactIds || []).map(String)
@@ -390,6 +405,15 @@ function App() {
       contacts: current.contacts.filter((contact) => contact.id !== deletingContact.id),
     }))
     setDeletingContact(null)
+  }
+
+  function deleteQuickReply() {
+    if (!deletingQuickReply) return
+    setData((current) => ({
+      ...current,
+      quickReplies: current.quickReplies.filter((item) => item.id !== deletingQuickReply.id),
+    }))
+    setDeletingQuickReply(null)
   }
 
   async function deleteOperator() {
@@ -595,7 +619,7 @@ function App() {
                   records={data[activePage]}
                   companies={data.companies}
                   contacts={data.contacts}
-                  onAdd={() => { setEditingContact(null); setEditingOperator(null); setEditingCompany(null); setEditingDepartment(null); setEditingTemplate(null); setModalOpen(true) }}
+                  onAdd={() => { setEditingContact(null); setEditingOperator(null); setEditingCompany(null); setEditingDepartment(null); setEditingTemplate(null); setEditingQuickReply(null); setModalOpen(true) }}
                   onStartChat={activePage === 'contacts' ? startContactChat : undefined}
                   onEditContact={editContact}
                   onDeleteContact={setDeletingContact}
@@ -607,21 +631,23 @@ function App() {
                   onEditDepartment={(department) => { setEditingDepartment({ ...department, operatorIds: department.operatorIds || data.operators.filter((operator) => operator.department === department.name).map((operator) => operator.id) }); setModalOpen(true) }}
                   onDeleteDepartment={setDeletingDepartment}
                   onEditTemplate={(template) => { setEditingTemplate(template); setModalOpen(true) }}
+                  onEditQuickReply={(quickReply) => { setEditingQuickReply(quickReply); setModalOpen(true) }}
+                  onDeleteQuickReply={setDeletingQuickReply}
                 />
               )}
             </div>
           </main>
           {modalOpen && config && (
             <Modal
-              key={`record-modal-${activePage}-${editingContact?.id || editingOperator?.id || editingCompany?.id || editingDepartment?.id || editingTemplate?.id || 'new'}`}
+              key={`record-modal-${activePage}-${editingContact?.id || editingOperator?.id || editingCompany?.id || editingDepartment?.id || editingTemplate?.id || editingQuickReply?.id || 'new'}`}
               page={activePage}
-              title={editingContact || editingOperator || editingCompany || editingDepartment || editingTemplate ? `Editar ${activePage === 'companies' ? 'empresa' : activePage === 'departments' ? 'setor' : activePage === 'templates' ? 'template' : activePage === 'operators' ? 'operador' : 'contato'}` : config.addLabel}
-              initialValues={editingContact || editingOperator || editingCompany || editingDepartment || editingTemplate || {}}
+              title={editingContact || editingOperator || editingCompany || editingDepartment || editingTemplate || editingQuickReply ? `Editar ${activePage === 'companies' ? 'empresa' : activePage === 'departments' ? 'setor' : activePage === 'templates' ? 'template' : activePage === 'quickReplies' ? 'mensagem rápida' : activePage === 'operators' ? 'operador' : 'contato'}` : config.addLabel}
+              initialValues={editingContact || editingOperator || editingCompany || editingDepartment || editingTemplate || editingQuickReply || {}}
               contacts={data.contacts}
               operators={data.operators}
               departments={data.departments}
               isSaving={recordSaving}
-              onClose={() => { setModalOpen(false); setEditingContact(null); setEditingOperator(null); setEditingCompany(null); setEditingDepartment(null); setEditingTemplate(null) }}
+              onClose={() => { setModalOpen(false); setEditingContact(null); setEditingOperator(null); setEditingCompany(null); setEditingDepartment(null); setEditingTemplate(null); setEditingQuickReply(null) }}
               onSubmit={saveRecord}
             />
           )}
@@ -629,6 +655,7 @@ function App() {
           {deletingOperator && <ConfirmDeleteOperatorModal operator={deletingOperator} isSaving={recordSaving} onCancel={() => setDeletingOperator(null)} onConfirm={deleteOperator} />}
           {resettingOperator && <OperatorPasswordResetModal operator={resettingOperator} onClose={() => setResettingOperator(null)} />}
           {deletingDepartment && <ConfirmDeleteDepartmentModal department={deletingDepartment} onCancel={() => setDeletingDepartment(null)} onConfirm={deleteDepartment} />}
+          {deletingQuickReply && <ConfirmDeleteQuickReplyModal quickReply={deletingQuickReply} onCancel={() => setDeletingQuickReply(null)} onConfirm={deleteQuickReply} />}
           {historyContact && <ConversationHistoryModal
             contact={historyContact}
             messages={historyMessages}

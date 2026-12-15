@@ -1299,6 +1299,7 @@
 }
 
 .composer-popover-list > button:hover,
+.composer-popover-list > button.selected,
 .composer-emoji-grid > button:hover {
   background: #f0f6ff;
 }
@@ -1366,6 +1367,7 @@
 }
 
 .composer-input {
+  position: relative;
   min-height: 54px;
   display: flex;
   align-items: flex-end;
@@ -1567,6 +1569,7 @@
 }
 
 .app-shell[data-theme="dark"] .composer-popover-list > button:hover,
+.app-shell[data-theme="dark"] .composer-popover-list > button.selected,
 .app-shell[data-theme="dark"] .composer-emoji-grid > button:hover {
   background: #203944;
 }

@@ -22,6 +22,7 @@ import {
 } from '../utils/messageHistory.js'
 import { calculateLeadTemperature, refreshCachedLeadTemperature } from '../utils/leadTemperature.js'
 import { selectEnvironmentMessage } from '../utils/environmentSettings.js'
+import { getQuickReplyCommand } from '../utils/quickReplies.js'
 
 const statusClass = { Aguardando: 'waiting', 'Em atendimento': 'in-progress', Resolvido: 'resolved' }
 const LEAD_TEMPERATURE_STORAGE_KEY = 'megazap-lead-temperatures'
@@ -87,6 +88,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const [filter, setFilter] = useState('Em andamento')
   const [search, setSearch] = useState('')
   const [message, setMessage] = useState('')
+  const [quickReplyActiveIndex, setQuickReplyActiveIndex] = useState(0)
   const [composerMenu, setComposerMenu] = useState('')
   const [testInbox, setTestInbox] = useState({ mode: 'simulation', contacts: [], conversations: [], messagesByPhone: {} })
   const [conversationOverrides, setConversationOverrides] = useState({})
@@ -427,6 +429,13 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     awaitingTemplateReply,
     customerWindowOpen,
   })
+  const quickReplyCommandMatch = canReply ? getQuickReplyCommand(message) : null
+  const quickReplySuggestions = quickReplyCommandMatch
+    ? quickReplies.filter((reply) => (
+      reply.message?.trim()
+      && reply.shortcut?.toLocaleLowerCase('pt-BR').startsWith(quickReplyCommandMatch.query.toLocaleLowerCase('pt-BR'))
+    ))
+    : []
   const isConversationStarted = selected?.status === 'Em atendimento'
   const canTransfer = selected?.status !== 'Resolvido'
   function createTicketForSelectedChat() {
@@ -731,6 +740,48 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       input?.focus()
       input?.setSelectionRange(cursor, cursor)
     })
+  }
+
+  function selectQuickReplySuggestion(reply) {
+    const command = getQuickReplyCommand(message)
+    if (!command) return
+    const text = reply.message.trim()
+    const nextMessage = `${message.slice(0, command.start)}${text}${message.slice(command.end)}`
+    const cursor = command.start + text.length
+    setMessage(nextMessage)
+    setQuickReplyActiveIndex(0)
+    setSendError('')
+    setSendFeedback('')
+    setComposerMenu('')
+    window.requestAnimationFrame(() => {
+      const input = messageInputRef.current
+      input?.focus()
+      input?.setSelectionRange(cursor, cursor)
+    })
+  }
+
+  function handleComposerKeyDown(event) {
+    if (quickReplyCommandMatch && quickReplySuggestions.length) {
+      if (event.key === 'ArrowDown') {
+        event.preventDefault()
+        setQuickReplyActiveIndex((index) => (index + 1) % quickReplySuggestions.length)
+        return
+      }
+      if (event.key === 'ArrowUp') {
+        event.preventDefault()
+        setQuickReplyActiveIndex((index) => (index - 1 + quickReplySuggestions.length) % quickReplySuggestions.length)
+        return
+      }
+      if (event.key === 'Enter' && !event.shiftKey) {
+        event.preventDefault()
+        selectQuickReplySuggestion(quickReplySuggestions[quickReplyActiveIndex] || quickReplySuggestions[0])
+        return
+      }
+    }
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault()
+      sendMessage(event)
+    }
   }
 
   function wrapComposerSelection(marker) {
@@ -1459,7 +1510,39 @@ export default function Inbox({ conversations, contacts, companies = [], departm
               </div>
               {audioRecordingState === 'idle' ? (
                 <div className="composer-input">
-                  <textarea ref={messageInputRef} value={message} onChange={(event) => { setMessage(event.target.value); setSendError(''); setSendFeedback('') }} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendMessage(event) } }} placeholder={!selected ? 'Aguardando uma conversa' : previewOnly || awaitingTemplateReply ? 'Aguardando início ou resposta do contato' : canReply ? 'Digite sua mensagem...' : selected?.status === 'Resolvido' ? 'Atendimento encerrado' : 'Aguardando resposta do contato para liberar o chat'} rows="1" disabled={!selected || !canReply || sending} />
+                  {quickReplyCommandMatch && <div className="composer-popover quick-reply-command-popover" id="quick-reply-command-list" role="listbox" aria-label="Mensagens rápidas">
+                    <strong className="composer-popover-title">Mensagens rápidas</strong>
+                    <div className="composer-popover-list">
+                      {quickReplySuggestions.map((reply, index) => (
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={index === quickReplyActiveIndex}
+                          id={`quick-reply-suggestion-${reply.id}`}
+                          className={index === quickReplyActiveIndex ? 'selected' : ''}
+                          key={reply.id}
+                          onMouseDown={(event) => event.preventDefault()}
+                          onMouseEnter={() => setQuickReplyActiveIndex(index)}
+                          onClick={() => selectQuickReplySuggestion(reply)}
+                        >
+                          <strong>{reply.shortcut} · {reply.title}</strong><span>{reply.message}</span>
+                        </button>
+                      ))}
+                      {!quickReplySuggestions.length && <p className="composer-popover-empty">Nenhuma mensagem rápida encontrada.</p>}
+                    </div>
+                  </div>}
+                  <textarea
+                    ref={messageInputRef}
+                    value={message}
+                    onChange={(event) => { setMessage(event.target.value); setQuickReplyActiveIndex(0); setSendError(''); setSendFeedback('') }}
+                    onKeyDown={handleComposerKeyDown}
+                    aria-autocomplete="list"
+                    aria-expanded={Boolean(quickReplyCommandMatch)}
+                    aria-controls={quickReplyCommandMatch ? 'quick-reply-command-list' : undefined}
+                    placeholder={!selected ? 'Aguardando uma conversa' : previewOnly || awaitingTemplateReply ? 'Aguardando início ou resposta do contato' : canReply ? 'Digite sua mensagem...' : selected?.status === 'Resolvido' ? 'Atendimento encerrado' : 'Aguardando resposta do contato para liberar o chat'}
+                    rows="1"
+                    disabled={!selected || !canReply || sending}
+                  />
                   {audioRecordingState === 'idle' && <button type="button" className="toolbar-button composer-mic-button" title="Gravar áudio" aria-label="Gravar áudio" onClick={startAudioRecording} disabled={!canReply || sending}><Icon name="microphone" size={18} /></button>}
                   <button className="send-button" type="submit" disabled={!message.trim() || !selectedPhone || !canReply || sending} aria-label="Enviar mensagem"><Icon name="send" size={17} /></button>
                 </div>
