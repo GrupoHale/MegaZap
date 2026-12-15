@@ -21,7 +21,8 @@ export function isWaitingConversation(conversation) {
 }
 
 export function filterConversationsForOperator(conversations, currentOperator, departments = []) {
-  if (!currentOperator || !/operador/i.test(currentOperator.role || '')) return conversations
+  const role = String(currentOperator?.role || '').trim().toLocaleLowerCase()
+  if (!currentOperator || ['admin', 'administrador'].includes(role)) return conversations
 
   const operatorId = String(currentOperator.id)
   const operatorName = typeof currentOperator.name === 'string' ? currentOperator.name.trim() : ''

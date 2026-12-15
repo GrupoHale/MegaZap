@@ -47,15 +47,21 @@ test('limits active chats to their owner while sharing departmental queues and c
   )
 })
 
-test('keeps supervisors unrestricted', () => {
+test('restricts supervisors and keeps administrators unrestricted', () => {
   const conversations = [
     { id: 'active', status: 'Em atendimento', departmentId: '2', assignedOperator: 'João' },
-    { id: 'waiting', status: 'Aguardando', departmentId: '1' },
+    { id: 'waiting', status: 'Aguardando', departmentId: '2' },
+    { id: 'chatbot', status: 'Aguardando', queue: 'Chatbot', departmentId: '1' },
   ]
-  const supervisor = { id: '4', name: 'Gustavo', role: 'Supervisora' }
+  const supervisor = { id: '4', name: 'Gustavo', role: 'Supervisor', departmentIds: ['2'] }
+  const administrator = { id: '1', name: 'Admin', role: 'Administrador' }
 
   assert.deepEqual(
     filterConversationsForOperator(conversations, supervisor, []),
+    conversations.slice(1),
+  )
+  assert.deepEqual(
+    filterConversationsForOperator(conversations, administrator, []),
     conversations,
   )
 })
