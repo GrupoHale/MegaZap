@@ -45,14 +45,14 @@ export async function onRequestPost({ request, env }) {
     conversation.aiHandoff = false
     const operatorName = typeof payload.operatorName === 'string' && payload.operatorName.trim()
       ? payload.operatorName.trim().slice(0, 100)
-      : conversation.assignedOperator || 'Ana Carolina'
+      : conversation.assignedOperator || null
     conversation.assignedOperator = conversation.assignedOperator || operatorName
     conversation.requiresOperatorStart = false
     conversation.online = true
     const messagePhone = normalizePhone(conversation.phone) || phone
     const messages = state.messagesByPhone[messagePhone] ||= []
     appendConversationStatusEvent(messages, previousStatus, conversation.status, conversation.assignedOperator)
-    const message = addMessage(state, destination, 'agent', previewText)
+    const message = addMessage(state, destination, 'agent', previewText, null, null, operatorName)
     await saveState(env, state)
     await notifyInboxSubscribers(env)
 

@@ -4,7 +4,25 @@ import {
   getConversationOperatorName, getMessageDateInfo, getMessageOperatorName, getMessagesForPhone,
   isHumanAgentMessage,
 } from '../src/utils/messageHistory.js'
+import { addMessage } from '../functions/_lib/inbox.js'
 import { canSendFreeformMessage, isCustomerWindowOpen } from '../src/utils/customerMessagingWindow.js'
+
+test('stores the operator on outgoing messages and leaves automated messages unattributed', () => {
+  const phone = '5511999999999'
+  const state = {
+    conversations: [{ phone, preview: '', unread: 0 }],
+    messagesByPhone: {},
+  }
+
+  const outgoing = addMessage(state, phone, 'agent', 'Ana:\nOlá', 'message-1', null, 'Ana')
+  const automated = addMessage(state, phone, 'agent', 'Fora de expediente', 'message-2', null, null, 'automation')
+
+  assert.equal(outgoing.operatorName, 'Ana')
+  assert.equal(outgoing.source, undefined)
+  assert.equal(automated.operatorName, undefined)
+  assert.equal(automated.source, 'automation')
+  assert.deepEqual(state.messagesByPhone[phone], [outgoing, automated])
+})
 
 test('labels message dates like WhatsApp relative to the current day', () => {
   const now = new Date(2026, 10, 26, 12)
@@ -31,13 +49,24 @@ test('shows an operator name only for human messages in an assigned active chat'
   assert.equal(isHumanAgentMessage({ from: 'agent', text: 'Olá' }), true)
   assert.equal(isHumanAgentMessage({ from: 'agent', source: 'ai', text: 'Resposta automática' }), false)
   assert.equal(isHumanAgentMessage({ from: 'agent', source: 'gemini', text: 'Resposta automática' }), false)
+  assert.equal(isHumanAgentMessage({ from: 'agent', source: 'automation', text: 'Resposta automática' }), false)
   assert.equal(isHumanAgentMessage({ from: 'customer', text: 'Olá' }), false)
   assert.equal(getConversationOperatorName(activeConversation), 'Ana Carolina')
   assert.equal(getConversationOperatorName({ status: 'Aguardando', assignedOperator: 'Ana Carolina' }), null)
   assert.equal(getConversationOperatorName({ status: 'Em atendimento', assignedOperator: null }), null)
   assert.equal(getMessageOperatorName({ from: 'agent', text: 'Olá' }, activeConversation), 'Ana Carolina')
+  assert.equal(getMessageOperatorName({
+    from: 'agent',
+    operatorName: 'Fernanda Lima',
+    text: 'Fernanda Lima:\nOlá',
+  }, activeConversation), 'Fernanda Lima')
+  assert.equal(getMessageOperatorName({
+    from: 'agent',
+    text: 'Fernanda Lima:\nOlá',
+  }, activeConversation), 'Fernanda Lima')
   assert.equal(getMessageOperatorName({ from: 'agent', source: 'ai', text: 'Olá' }, activeConversation), null)
   assert.equal(getMessageOperatorName({ from: 'agent', source: 'gemini', text: 'Olá' }, activeConversation), null)
+  assert.equal(getMessageOperatorName({ from: 'agent', source: 'automation', text: 'Olá' }, activeConversation), null)
   assert.equal(getMessageOperatorName({ from: 'agent', text: 'Olá' }, {
     status: 'Aguardando',
     assignedOperator: 'Ana Carolina',

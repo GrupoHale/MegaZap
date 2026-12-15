@@ -24,19 +24,20 @@ export function fetchTestInbox() {
   return requestJson('/api/inbox')
 }
 
-export function sendTestMessage({ destination, name, text }) {
+export function sendTestMessage({ destination, name, text, operatorName, source }) {
   return requestJson('/api/messages', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ destination, name, text }),
+    body: JSON.stringify({ destination, name, text, operatorName, source }),
   })
 }
 
-export function sendMediaMessage({ destination, name, caption, file }) {
+export function sendMediaMessage({ destination, name, caption, file, operatorName }) {
   const form = new FormData()
   form.set('destination', destination)
   form.set('name', name)
   form.set('caption', caption)
+  if (operatorName) form.set('operatorName', operatorName)
   form.set('file', file)
   return requestJson('/api/media-messages', { method: 'POST', body: form })
 }

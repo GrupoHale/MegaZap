@@ -104,7 +104,16 @@ function App() {
   const [historyError, setHistoryError] = useState('')
   const [templatesLoadError, setTemplatesLoadError] = useState('')
   const config = pageConfig[activePage]
-  const currentOperator = data.operators.find((operator) => operator.name === 'João Vitor') || null
+  const authenticatedEmail = authUser?.email?.trim().toLocaleLowerCase()
+  const authenticatedName = authUser?.name?.trim().toLocaleLowerCase()
+  const currentOperator = data.operators.find((operator) => (
+    authenticatedEmail && operator.email?.trim().toLocaleLowerCase() === authenticatedEmail
+  )) || data.operators.find((operator) => (
+    authenticatedName && operator.name?.trim().toLocaleLowerCase() === authenticatedName
+  )) || (authUser ? {
+    ...authUser,
+    role: authUser.role === 'admin' ? 'Administrador' : 'Operador',
+  } : null)
 
   useEffect(() => {
     let active = true
@@ -669,6 +678,7 @@ function App() {
               templates={data.templates}
               templatesLoadError={templatesLoadError}
               departments={data.departments}
+              operatorName={currentOperator?.name}
               onClose={() => setChatContact(null)}
               onManageTemplates={() => { setChatContact(null); setActivePage('templates') }}
               onSent={() => { setChatContact(null); setActivePage('inbox') }}

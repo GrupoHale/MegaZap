@@ -388,13 +388,16 @@ function initials(name) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0].toUpperCase()).join('')
 }
 
-export function addMessage(state, phone, direction, text, providerId = null, media = null) {
+export function addMessage(state, phone, direction, text, providerId = null, media = null, operatorName = null, source = null) {
   const now = new Date()
+  const savedOperatorName = typeof operatorName === 'string' ? operatorName.trim().slice(0, 100) : ''
   const message = {
     id: providerId || crypto.randomUUID(),
     from: direction,
     text,
     ...(media ? { media } : {}),
+    ...(savedOperatorName ? { operatorName: savedOperatorName } : {}),
+    ...(source === 'automation' ? { source } : {}),
     timestamp: now.getTime(),
     date: now.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }),
     time: now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }),

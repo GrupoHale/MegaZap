@@ -33,7 +33,7 @@ export function getMessageDateInfo(message, now = new Date()) {
 }
 
 export function isHumanAgentMessage(message) {
-  return message?.from === 'agent' && !['ai', 'gemini'].includes(message.source)
+  return message?.from === 'agent' && !['ai', 'gemini', 'automation'].includes(message.source)
 }
 
 export function getConversationOperatorName(conversation) {
@@ -46,6 +46,15 @@ export function getConversationOperatorName(conversation) {
 
 export function getMessageOperatorName(message, conversation) {
   if (!isHumanAgentMessage(message)) return null
+  const savedOperatorName = [message.operatorName, message.operator]
+    .find((name) => typeof name === 'string' && name.trim())
+  if (savedOperatorName) return savedOperatorName.trim()
+
+  const legacyPrefix = typeof message.text === 'string'
+    ? message.text.match(/^([^:\r\n]{1,100}):\r?\n/)
+    : null
+  if (legacyPrefix) return legacyPrefix[1].trim()
+
   if ((message.text || '').startsWith('Olá! Meu nome é ')) return null
 
   return getConversationOperatorName(conversation)

@@ -462,7 +462,7 @@ export async function addMessage(db, message) {
   const media = message.media ? jsonStringify(message.media) : null
 
   await db.prepare(`INSERT INTO messages (id, conversation_id, phone, from_type, text, media, provider_id, source, timestamp, date, time, type, action, operator, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .bind(id, message.conversation_id, message.phone, message.from, message.text || '', media, message.provider_id || null, message.source || null, message.timestamp || timestamp, message.date || '', message.time || '', message.type || null, message.action || null, message.operator || null, timestamp).run()
+    .bind(id, message.conversation_id, message.phone, message.from, message.text || '', media, message.provider_id || null, message.source || null, message.timestamp || timestamp, message.date || '', message.time || '', message.type || null, message.action || null, message.operatorName || message.operator || null, timestamp).run()
 
   await db.prepare(`UPDATE conversations SET preview = ?, time = ?, unread = unread + ?, updated_at = ? WHERE id = ?`).bind(message.text || '', message.time || '', message.from === 'customer' ? 1 : 0, timestamp, message.conversation_id).run()
 

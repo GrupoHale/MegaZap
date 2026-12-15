@@ -193,13 +193,16 @@ function getOrCreateConversation(phone, name, direction) {
   return conversation
 }
 
-function addMessage(phone, direction, text, providerId = null, media = null) {
+function addMessage(phone, direction, text, providerId = null, media = null, operatorName = null, source = null) {
   const { date, time } = getLocalDateTime()
+  const savedOperatorName = typeof operatorName === 'string' ? operatorName.trim().slice(0, 100) : ''
   const message = {
     id: providerId || `local-${++messageSequence}`,
     from: direction,
     text,
     ...(media ? { media } : {}),
+    ...(savedOperatorName ? { operatorName: savedOperatorName } : {}),
+    ...(source === 'automation' ? { source } : {}),
     timestamp: Date.now(),
     date,
     time,
@@ -653,6 +656,8 @@ async function handleOutgoingMessage(request, response) {
   const phone = normalizePhone(payload.destination ?? payload.phone)
   const text = typeof payload.text === 'string' ? payload.text.trim() : ''
   const name = typeof payload.name === 'string' ? payload.name.trim().slice(0, 100) : ''
+  const operatorName = typeof payload.operatorName === 'string' ? payload.operatorName.trim().slice(0, 100) : ''
+  const source = payload.source === 'automation' ? 'automation' : null
 
   if (!phone || !text || text.length > 4096) {
     throw new RequestError(400, 'Informe telefone válido e mensagem de até 4096 caracteres.')
@@ -661,7 +666,7 @@ async function handleOutgoingMessage(request, response) {
   if (gupshupMode === 'sandbox' || gupshupMode === 'production') await sendToGupshup(phone, text)
 
   getOrCreateConversation(phone, name, 'agent')
-  const message = addMessage(phone, 'agent', text)
+  const message = addMessage(phone, 'agent', text, null, null, operatorName, source)
   sendJson(response, 201, { ...getInboxSnapshot(), message, delivery: gupshupMode })
 }
 
@@ -684,6 +689,7 @@ async function handleOutgoingMedia(request, response) {
   const phone = normalizePhone(form.get('destination'))
   const name = typeof form.get('name') === 'string' ? form.get('name').trim().slice(0, 100) : ''
   const caption = typeof form.get('caption') === 'string' ? form.get('caption').trim().slice(0, 1024) : ''
+  const operatorName = typeof form.get('operatorName') === 'string' ? form.get('operatorName').trim().slice(0, 100) : ''
   const file = form.get('file')
   if (!phone) throw new RequestError(400, 'Informe um telefone válido.')
   if (!file || typeof file.arrayBuffer !== 'function') throw new RequestError(400, 'Selecione um arquivo para enviar.')
@@ -714,7 +720,7 @@ async function handleOutgoingMedia(request, response) {
   getOrCreateConversation(phone, name, 'agent')
   const media = { type, url: localUrl, fileName, mimeType, caption, size: data.length }
   const text = caption || (type === 'image' ? '[Imagem enviada]' : type === 'audio' ? '[Áudio enviado]' : fileName)
-  const message = addMessage(phone, 'agent', text, null, media)
+  const message = addMessage(phone, 'agent', text, null, media, operatorName)
   publishInboxUpdate()
   sendJson(response, 201, { ...getInboxSnapshot(), message, delivery: mode })
 }
@@ -778,13 +784,13 @@ async function handleOutgoingTemplate(request, response) {
   conversation.aiHandoff = false
   const operatorName = typeof payload.operatorName === 'string' && payload.operatorName.trim()
     ? payload.operatorName.trim().slice(0, 100)
-    : conversation.assignedOperator || 'Ana Carolina'
+    : conversation.assignedOperator || null
   conversation.assignedOperator = conversation.assignedOperator || operatorName
   const conversationKey = Array.from(conversations.keys()).find((key) => samePhone(key, destination)) || destination
   const history = messagesByPhone.get(conversationKey) || []
   appendConversationStatusEvent(history, previousStatus, conversation.status, conversation.assignedOperator)
   messagesByPhone.set(conversationKey, history)
-  const message = addMessage(destination, 'agent', previewText)
+  const message = addMessage(destination, 'agent', previewText, null, null, operatorName)
   publishInboxUpdate()
   sendJson(response, 201, { ...getInboxSnapshot(), message, delivery: gupshupMode })
 }

@@ -32,7 +32,6 @@ const conversationFilters = [
   { label: 'Fila de espera', matches: isWaitingConversation },
   { label: 'IA', matches: isChatbotConversation },
 ]
-const operatorDisplayName = 'João Vitor'
 const composerEmojis = ['😀', '😂', '😊', '😍', '🥰', '😉', '🙌', '👏', '👍', '🙏', '❤️', '🎉', '🤔', '😅', '😢', '🔥', '✅', '✨']
 
 function normalizePhone(phone) {
@@ -51,12 +50,14 @@ function getSafeExternalUrl(value) {
 
 function getMessagePresentation(message, conversation) {
   const text = message.text || ''
-  const operatorPrefixes = [conversation?.assignedOperator, operatorDisplayName]
-    .filter((name) => typeof name === 'string' && name.trim())
-    .map((name) => `${name.trim()}:\n`)
-  const operatorPrefix = operatorPrefixes.find((prefix) => text.startsWith(prefix))
+  const operatorName = getMessageOperatorName(message, conversation)
+  const operatorPrefix = operatorName && (
+    text.startsWith(`${operatorName}:\n`) ? `${operatorName}:\n`
+      : text.startsWith(`${operatorName}:\r\n`) ? `${operatorName}:\r\n`
+        : ''
+  )
   return {
-    operatorName: getMessageOperatorName(message, conversation),
+    operatorName,
     text: operatorPrefix ? text.slice(operatorPrefix.length) : text,
   }
 }
@@ -477,7 +478,12 @@ export default function Inbox({ conversations, contacts, companies = [], departm
 
     setSending(true)
     try {
-      const result = await sendTestMessage({ destination: selectedPhone, name: selected.name, text: ticketMessage })
+      const result = await sendTestMessage({
+        destination: selectedPhone,
+        name: selected.name,
+        text: ticketMessage,
+        operatorName: currentOperator?.name,
+      })
       setTestInbox(result)
       setSendFeedback(result.delivery === 'simulation'
         ? `Ticket ${ticket.id} criado. Notificação registrada na simulação local; não enviada pelo WhatsApp.`
@@ -810,8 +816,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     setComposerMenu('')
     const text = message.trim()
     if (!text || !selected || !selectedPhone || !canReply || sending) return
-    const operatorName = getConversationOperatorName(selected)
-      || (selected.status === 'Aguardando' ? currentOperator?.name || operatorDisplayName : null)
+    const operatorName = currentOperator?.name || getConversationOperatorName(selected)
     const operatorPrefix = operatorName ? `${operatorName}:\n` : ''
     const messageForContact = operatorPrefix && !text.startsWith(operatorPrefix)
       ? `${operatorPrefix}${text}`
@@ -825,13 +830,18 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     setSendError('')
     setSendFeedback('')
     try {
-      const result = await sendTestMessage({ destination: selectedPhone, name: selected.name, text: messageForContact })
+      const result = await sendTestMessage({
+        destination: selectedPhone,
+        name: selected.name,
+        text: messageForContact,
+        operatorName,
+      })
       const snapshot = selected.status === 'Em atendimento'
         ? result
         : await updateConversationStatus({
           destination: selected.phone,
           status: 'Em atendimento',
-          assignedOperator: currentOperator?.name || 'João Vitor',
+          assignedOperator: currentOperator?.name || getConversationOperatorName(selected) || null,
         })
       setTestInbox(snapshot)
       setMessage('')
@@ -853,7 +863,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     try {
       const caption = message.trim()
       const supportsCaption = file.type === 'image/jpeg' || file.type === 'image/png'
-      const operatorName = getConversationOperatorName(selected)
+      const operatorName = currentOperator?.name || getConversationOperatorName(selected)
       const operatorPrefix = operatorName ? `${operatorName}:\n` : ''
       const captionWithOperator = operatorPrefix && !caption.startsWith(operatorPrefix)
         ? `${operatorPrefix}${caption}`
@@ -864,6 +874,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
         name: selected.name,
         caption: captionForContact,
         file,
+        operatorName,
       })
       setTestInbox(snapshot)
       if (supportsCaption) setMessage('')
@@ -1072,7 +1083,12 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     setSendError('')
     setSendFeedback('')
     try {
-      const result = await sendTestMessage({ destination: selectedPhone, name: selected.name, text: appointmentMessage })
+      const result = await sendTestMessage({
+        destination: selectedPhone,
+        name: selected.name,
+        text: appointmentMessage,
+        operatorName: currentOperator?.name,
+      })
       setTestInbox(result)
       setSendFeedback(result.delivery === 'simulation'
         ? 'Agendamento salvo. Mensagem registrada na simulação local; não enviada pelo WhatsApp.'
@@ -1153,6 +1169,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
             destination: selected.phone,
             name: selected.name,
             text: waitingMessage,
+            source: 'automation',
           })
           setTestInbox(snapshot)
           setSendFeedback('Cliente transferido para a fila e mensagem automática enviada.')
@@ -1177,7 +1194,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
         destination: conversation.phone,
         status: 'Resolvido',
         assignedOperator: null,
-        operatorName: currentOperator?.name || conversation.assignedOperator || operatorDisplayName,
+        operatorName: currentOperator?.name || conversation.assignedOperator,
       })
       const resolved = snapshot.conversations.find((item) => samePhone(item.phone, conversation.phone))
       if (resolved?.status !== 'Resolvido') {
@@ -1200,6 +1217,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
               destination: conversation.phone,
               name: conversation.name,
               text: endingMessage,
+              source: 'automation',
             })
             setTestInbox(messageSnapshot)
             setSendFeedback('Atendimento encerrado e mensagem automática enviada.')
@@ -1221,7 +1239,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       setSendError('Este contato não possui um telefone válido para iniciar o atendimento.')
       return
     }
-    const operatorName = currentOperator?.name || operatorDisplayName
+    const operatorName = currentOperator?.name || getConversationOperatorName(selected)
     const configuredGreeting = selectEnvironmentMessage(environmentSettings, 'start')
     const greeting = configuredGreeting
       || `Olá! Meu nome é ${operatorName}.\nA partir de agora, estou responsável pelo seu atendimento. 👩🏻‍💻`
@@ -1258,6 +1276,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
             destination: selectedPhone,
             name: selected.name,
             text: greeting,
+            operatorName,
           })
           setTestInbox(greetingSnapshot)
         } catch (error) {
@@ -1346,7 +1365,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
                 {selected.status === 'Em atendimento' && <><span className="chat-action-divider" aria-hidden="true" /><button className="icon-button end-service-button" title="Encerrar atendimento" aria-label="Encerrar atendimento" onClick={() => openModal('confirmEnd')}><Icon name="check" size={18} /></button></>}
               </div>
             </div>
-            <div className="chat-context"><span className="context-icon"><Icon name="layers" size={15} /></span><span>Setor: <strong>{selected.departmentName || selected.queue}</strong></span><span className="context-divider" /><span>Responsável: <strong>{selected.assignedOperator === null ? 'Nenhum operador' : selected.assignedOperator || 'João Vitor'}</strong></span></div>
+            <div className="chat-context"><span className="context-icon"><Icon name="layers" size={15} /></span><span>Setor: <strong>{selected.departmentName || selected.queue}</strong></span><span className="context-divider" /><span>Responsável: <strong>{selected.assignedOperator || 'Nenhum operador'}</strong></span></div>
             {selected.referral && <div className="ad-referral" aria-label="Origem do lead">
               <span className="ad-referral-icon"><Icon name="layers" size={16} /></span>
               <div className="ad-referral-copy">
@@ -1732,7 +1751,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
           contact={startChatContact}
           templates={templates}
           departments={departments}
-          operatorName={currentOperator?.name || operatorDisplayName}
+          operatorName={currentOperator?.name}
           onClose={() => setStartChatContact(null)}
           onManageTemplates={() => { setStartChatContact(null); onNavigate('templates') }}
           onSent={(snapshot) => {
