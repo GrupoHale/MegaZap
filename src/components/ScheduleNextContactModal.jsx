@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import Icon from './Icon.jsx'
+import ChatPanelHeader from './ChatPanelHeader.jsx'
 
 const todayId = () => {
   const date = new Date()
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
-export default function ScheduleNextContactModal({ contactName, phone = '', onCancel, onSubmit }) {
+export default function ScheduleNextContactModal({ contactName, phone = '', onCancel, onSubmit, side = false }) {
   const [form, setForm] = useState({
     date: todayId(),
     time: '09:00',
@@ -19,14 +20,20 @@ export default function ScheduleNextContactModal({ contactName, phone = '', onCa
   }
 
   return (
-    <div className="routine-modal-backdrop" onMouseDown={(event) => {
+    <div className={`routine-modal-backdrop ${side ? 'chat-side-backdrop' : ''}`} onMouseDown={(event) => {
       if (event.target === event.currentTarget) onCancel()
     }}>
-      <form className="routine-modal" onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="next-contact-title">
-        <button type="button" className="routine-modal-close" onClick={onCancel} aria-label="Fechar">×</button>
-        <span className="routine-modal-icon"><Icon name="calendar" size={20} /></span>
-        <h2 id="next-contact-title">Agendar próximo contato</h2>
-        <p>Cadastre esta ligação na rotina da equipe.</p>
+      <form className={`routine-modal ${side ? 'chat-side-panel chat-panel-form' : ''}`} onSubmit={submit} role="dialog" aria-modal={!side} aria-labelledby="next-contact-title">
+        {side ? (
+          <ChatPanelHeader icon="calendar" title="Agendar próximo contato" titleId="next-contact-title" description="Cadastre esta ligação na rotina da equipe." onClose={onCancel} />
+        ) : (
+          <>
+            <button type="button" className="routine-modal-close" onClick={onCancel} aria-label="Fechar">×</button>
+            <span className="routine-modal-icon"><Icon name="calendar" size={20} /></span>
+            <h2 id="next-contact-title">Agendar próximo contato</h2>
+            <p>Cadastre esta ligação na rotina da equipe.</p>
+          </>
+        )}
         <label>
           Contato
           <input value={contactName} readOnly />

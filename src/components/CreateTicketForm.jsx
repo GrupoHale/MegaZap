@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import Icon from './Icon.jsx'
+import ChatPanelHeader from './ChatPanelHeader.jsx'
 
 const priorities = ['Urgente', 'Alta', 'Média', 'Baixa']
 
@@ -22,12 +23,9 @@ export default function CreateTicketForm({ initialSubject, initialCustomer, init
   }
 
   return (
-    <div className="tickets-modal-backdrop tickets-side-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel() }}>
-      <form className="tickets-modal tickets-side-panel" onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="chat-ticket-title">
-        <button type="button" className="tickets-modal-close" aria-label="Fechar" onClick={onCancel}>×</button>
-        <span className="tickets-modal-icon"><Icon name="ticket" size={19} /></span>
-        <h2 id="chat-ticket-title">Criar ticket</h2>
-        <p>Registre a solicitação de {initialCustomer} sem sair do atendimento.</p>
+    <div className="tickets-modal-backdrop tickets-side-backdrop chat-side-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel() }}>
+      <form className="tickets-modal tickets-side-panel chat-side-panel chat-panel-form" onSubmit={submit} role="dialog" aria-modal="false" aria-labelledby="chat-ticket-title">
+        <ChatPanelHeader icon="ticket" title="Criar ticket" titleId="chat-ticket-title" description={`Registre a solicitação de ${initialCustomer} sem sair do atendimento.`} onClose={onCancel} />
         <label>Assunto<input required autoFocus maxLength="120" placeholder="Resumo da solicitação" value={form.subject} onChange={(event) => setForm({ ...form, subject: event.target.value })} /></label>
         <div className="tickets-form-row">
           <label>Cliente<input required value={form.customer} onChange={(event) => setForm({ ...form, customer: event.target.value })} /></label>
@@ -35,7 +33,7 @@ export default function CreateTicketForm({ initialSubject, initialCustomer, init
         </div>
         <label>Número de telefone<input type="tel" inputMode="tel" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} /></label>
         <label>Descrição<textarea required rows="5" placeholder="Descreva a solicitação do cliente." value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
-        <footer><button type="button" onClick={onCancel}>Cancelar</button><button type="submit"><Icon name="ticket" size={15} /> Criar ticket e avisar cliente</button></footer>
+        <footer><button type="button" onClick={onCancel}>Cancelar</button><button type="submit"><Icon name="ticket" size={15} /> Criar ticket</button></footer>
       </form>
     </div>
   )

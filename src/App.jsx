@@ -30,6 +30,7 @@ import './crm.css'
 import './agenda.css'
 import './routine.css'
 import './tickets.css'
+import './chat-side-panel.css'
 
 const pageConfig = {
   contacts: { title: 'Contatos', subtitle: 'Gerencie os contatos da sua operação.', addLabel: 'Adicionar contato' },

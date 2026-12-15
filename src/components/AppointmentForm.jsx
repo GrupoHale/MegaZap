@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import Icon from './Icon.jsx'
+import ChatPanelHeader from './ChatPanelHeader.jsx'
 
 const hours = Array.from({ length: 11 }, (_, i) => i + 8)
 const todayId = () => {
@@ -25,11 +26,17 @@ export default function AppointmentForm({ services, technicians, appointments, i
     onSubmit({ ...form, vehicle: form.vehicle || 'Veículo não informado', status: 'Confirmado', initials: technician.initials, color: technician.color })
   }
 
-  return <div className={`agenda-modal-backdrop ${side ? 'appointment-side-backdrop' : ''}`} onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel() }}>
-    <form className={`agenda-modal ${side ? 'appointment-side-modal' : ''}`} onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="appointment-form-title">
-      <button type="button" className="agenda-modal-close" onClick={onCancel} aria-label="Fechar">×</button>
-      <span className="agenda-modal-icon"><Icon name="calendar" size={20}/></span>
-      <h2 id="appointment-form-title">Agendar serviço</h2><p>Preencha os dados para reservar uma visita técnica.</p>
+  return <div className={`agenda-modal-backdrop ${side ? 'appointment-side-backdrop chat-side-backdrop' : ''}`} onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel() }}>
+    <form className={`agenda-modal ${side ? 'appointment-side-modal chat-side-panel chat-panel-form' : ''}`} onSubmit={submit} role="dialog" aria-modal={!side} aria-labelledby="appointment-form-title">
+      {side ? (
+        <ChatPanelHeader icon="calendar" title="Agendar serviço" titleId="appointment-form-title" description="Preencha os dados para reservar uma visita técnica." onClose={onCancel} />
+      ) : (
+        <>
+          <button type="button" className="agenda-modal-close" onClick={onCancel} aria-label="Fechar">×</button>
+          <span className="agenda-modal-icon"><Icon name="calendar" size={20}/></span>
+          <h2 id="appointment-form-title">Agendar serviço</h2><p>Preencha os dados para reservar uma visita técnica.</p>
+        </>
+      )}
       <label>Tipo de serviço<select required value={form.service} onChange={(event) => { const service = event.target.value; setForm((current) => ({ ...current, service, technician: technicians.find((person) => person.roles.includes(service))?.name || '' })); setScheduleError('') }}>{services.map((service) => <option key={service.name}>{service.name}</option>)}</select></label>
       <div className="agenda-form-row"><label>Nome do cliente<input required placeholder="Nome completo" value={form.client} onChange={(event) => setForm({ ...form, client: event.target.value })}/></label><label>Telefone<input placeholder="(11) 99999-9999" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })}/></label></div>
       <label>Veículo / identificação<input placeholder="Modelo e placa" value={form.vehicle} onChange={(event) => setForm({ ...form, vehicle: event.target.value })}/></label>

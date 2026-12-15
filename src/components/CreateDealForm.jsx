@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import Icon from './Icon.jsx'
+import ChatPanelHeader from './ChatPanelHeader.jsx'
 import { formatCurrencyInput, parseCurrencyInput } from '../utils/currency.js'
 
 const stages = ['Novos leads', 'Qualificação', 'Proposta enviada', 'Negociação', 'Fechado']
@@ -26,12 +27,9 @@ export default function CreateDealForm({ initialCompany, initialPhone, initialNe
   }
 
   return (
-    <div className="crm-modal-backdrop crm-side-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel() }}>
-      <form className="crm-modal crm-side-panel" onSubmit={submit} autoComplete="off" role="dialog" aria-modal="true" aria-labelledby="chat-deal-title">
-        <button type="button" className="crm-modal-close" aria-label="Fechar" onClick={onCancel}>×</button>
-        <span className="crm-modal-icon"><Icon name="layers" size={20} /></span>
-        <h2 id="chat-deal-title">Criar negociação</h2>
-        <p>Adicione uma oportunidade ao pipeline do CRM.</p>
+    <div className="crm-modal-backdrop crm-side-backdrop chat-side-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel() }}>
+      <form className="crm-modal crm-side-panel chat-side-panel chat-panel-form" onSubmit={submit} autoComplete="off" role="dialog" aria-modal="false" aria-labelledby="chat-deal-title">
+        <ChatPanelHeader icon="layers" title="Criar negociação" titleId="chat-deal-title" description="Adicione uma oportunidade ao pipeline do CRM." onClose={onCancel} />
         <label>Nome da negociação<input required autoComplete="off" maxLength="120" placeholder="Ex.: Plano de atendimento" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
         <label>Empresa ou cliente<input required placeholder="Nome da empresa ou cliente" value={form.company} onChange={(event) => setForm({ ...form, company: event.target.value })} /></label>
         <label>Número de telefone<input type="tel" inputMode="tel" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} /></label>

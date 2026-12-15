@@ -1,0 +1,298 @@
+.app-shell .contact-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+}
+
+.app-shell .contact-panel .chat-side-backdrop {
+  position: static;
+  z-index: auto;
+  inset: auto;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: stretch;
+  justify-content: flex-start;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  backdrop-filter: none;
+  pointer-events: auto;
+}
+
+.app-shell .contact-panel .chat-side-panel {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-height: 100%;
+  margin: 0;
+  padding: 14px;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  pointer-events: auto;
+  animation: none;
+}
+
+.app-shell .contact-panel .chat-panel-form {
+  box-sizing: border-box;
+}
+
+.app-shell .contact-panel .chat-panel-header {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 28px;
+  align-items: start;
+  gap: 8px;
+  width: 100%;
+  margin: 0 0 14px;
+  padding: 0 0 12px;
+  border-bottom: 1px solid #e9eeeb;
+}
+
+.app-shell .contact-panel .chat-panel-icon {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #dfeaec;
+  border-radius: 8px;
+  color: #168b85;
+  background: #f0f7f7;
+}
+
+.app-shell .contact-panel .chat-panel-heading-copy {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+  padding-top: 1px;
+}
+
+.app-shell .contact-panel .chat-panel-heading-copy h2 {
+  margin: 0;
+  color: #344239;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.app-shell .contact-panel .chat-panel-heading-copy p {
+  margin: 0;
+  color: #76847b;
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.app-shell .contact-panel .chat-panel-close {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #e4e9e7;
+  border-radius: 7px;
+  color: #65756d;
+  background: #fff;
+  font: inherit;
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.app-shell .contact-panel .chat-panel-close:hover {
+  color: #263a32;
+  background: #f5f8f7;
+}
+
+.app-shell .contact-panel .chat-panel-form > form,
+.app-shell .contact-panel .chat-panel-form > .modal-fields,
+.app-shell .contact-panel .chat-panel-form > .confirm-end-content {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+.app-shell .contact-panel .chat-panel-form > form,
+.app-shell .contact-panel .chat-panel-form > .modal-fields {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.app-shell .contact-panel .chat-panel-form .modal-fields {
+  padding: 0;
+}
+
+.app-shell .contact-panel .chat-panel-form label {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+  color: #526157;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.app-shell .contact-panel .chat-panel-form input:not([type="checkbox"]):not([type="radio"]),
+.app-shell .contact-panel .chat-panel-form select,
+.app-shell .contact-panel .chat-panel-form textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 8px 9px;
+  border: 1px solid #dce5e2;
+  border-radius: 7px;
+  color: #344239;
+  background: #fff;
+  font: inherit;
+  font-size: 11px;
+}
+
+.app-shell .contact-panel .chat-panel-form textarea {
+  min-height: 76px;
+  resize: vertical;
+}
+
+.app-shell .contact-panel .chat-panel-form .agenda-form-row,
+.app-shell .contact-panel .chat-panel-form .tickets-form-row,
+.app-shell .contact-panel .chat-panel-form .history-period-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.app-shell .contact-panel .chat-panel-form .modal-footer,
+.app-shell .contact-panel .chat-panel-form > footer,
+.app-shell .contact-panel .chat-panel-form form > footer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
+  margin: auto 0 0;
+  padding: 12px 0 0;
+  border-top: 1px solid #e9eeeb;
+}
+
+.app-shell .contact-panel .chat-panel-form footer button {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 8px 9px;
+  border-radius: 7px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.app-shell .contact-panel .chat-panel-form footer button:not([type="submit"]):not(.danger-button) {
+  border: 1px solid #dce5e2;
+  color: #526157;
+  background: #fff;
+}
+
+.app-shell .contact-panel .chat-panel-form footer button[type="submit"] {
+  border: 1px solid #168b85;
+  color: #fff;
+  background: #168b85;
+}
+
+.app-shell .contact-panel .chat-panel-form .confirm-end-content {
+  padding: 0;
+  color: #526157;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.app-shell[data-theme="dark"] .contact-panel .chat-panel-header {
+  border-color: #2a3c44;
+}
+
+.app-shell[data-theme="dark"] .contact-panel .chat-panel-icon {
+  border-color: #31504d;
+  color: #83d2ca;
+  background: #1b3538;
+}
+
+.app-shell[data-theme="dark"] .contact-panel .chat-panel-heading-copy h2 {
+  color: #e2ecef;
+}
+
+.app-shell[data-theme="dark"] .contact-panel .chat-panel-heading-copy p {
+  color: #9cabb1;
+}
+
+.app-shell[data-theme="dark"] .contact-panel .chat-panel-close,
+.app-shell[data-theme="dark"] .contact-panel .chat-panel-form footer button:not([type="submit"]):not(.danger-button),
+.app-shell[data-theme="dark"] .contact-panel .chat-panel-form input:not([type="checkbox"]):not([type="radio"]),
+.app-shell[data-theme="dark"] .contact-panel .chat-panel-form select,
+.app-shell[data-theme="dark"] .contact-panel .chat-panel-form textarea {
+  border-color: #344b55;
+  color: #e2ecef;
+  background: #1a3039;
+}
+
+.app-shell[data-theme="dark"] .contact-panel .chat-panel-form label,
+.app-shell[data-theme="dark"] .contact-panel .chat-panel-form .confirm-end-content {
+  color: #bccbd0;
+}
+
+.app-shell[data-theme="dark"] .contact-panel .chat-panel-form .transfer-options legend {
+  color: #bccbd0;
+}
+
+.app-shell[data-theme="dark"] .contact-panel .chat-panel-form .transfer-option {
+  border-color: #344b55;
+  color: #dce7eb;
+  background: #1a3039;
+}
+
+.app-shell[data-theme="dark"] .contact-panel .chat-panel-form .transfer-option:hover,
+.app-shell[data-theme="dark"] .contact-panel .chat-panel-form .transfer-option.selected {
+  border-color: #4a7483;
+  background: #203b45;
+}
+
+.app-shell[data-theme="dark"] .contact-panel .chat-panel-form .transfer-option strong {
+  color: #e2ecef;
+}
+
+.app-shell[data-theme="dark"] .contact-panel .chat-panel-form .transfer-option small {
+  color: #a7b8bf;
+}
+
+.app-shell[data-theme="dark"] .contact-panel .chat-panel-form .transfer-radio {
+  border-color: #81949c;
+}
+
+.app-shell[data-theme="dark"] .contact-panel .chat-panel-form .transfer-option.selected .transfer-radio {
+  border-color: #72c6cf;
+}
+
+.app-shell[data-theme="dark"] .contact-panel .chat-panel-form .transfer-radio i {
+  background: #72c6cf;
+}
+
+.app-shell[data-theme="dark"] .contact-panel .chat-panel-form .transfer-empty {
+  color: #e3c58f;
+  background: #3a3428;
+}
+
+.app-shell[data-theme="dark"] .contact-panel .chat-panel-form .modal-footer,
+.app-shell[data-theme="dark"] .contact-panel .chat-panel-form > footer,
+.app-shell[data-theme="dark"] .contact-panel .chat-panel-form form > footer {
+  border-color: #2a3c44;
+}
+
+.app-shell[data-theme="dark"] .contact-panel .chat-panel-form footer button[type="submit"] {
+  border-color: #268d83;
+  background: #268d83;
+}
