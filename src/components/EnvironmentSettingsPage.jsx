@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import Icon from './Icon.jsx'
+import ConfirmDeleteHolidayModal from './ConfirmDeleteHolidayModal.jsx'
 import {
   getEnvironmentSettingsValidationError,
   messageTypes,
@@ -53,26 +54,16 @@ export default function EnvironmentSettingsPage({ settings, onSave }) {
   const [activeSection, setActiveSection] = useState('businessHours')
   const [activeMessageType, setActiveMessageType] = useState(messageTypes[0].key)
   const [holidayForm, setHolidayForm] = useState({ date: '', name: '' })
+  const [holidayToDelete, setHolidayToDelete] = useState(null)
   const [messageDrafts, setMessageDrafts] = useState(() => Object.fromEntries(messageTypes.map(({ key }) => [key, ''])))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const holidayGroups = groupHolidaysByMonth(draft.holidays)
 
-  function updateSchedule(day, change) {
-    setDraft((current) => ({
-      ...current,
-      businessHours: {
-        ...current.businessHours,
-        [day]: { ...current.businessHours[day], ...change },
-      },
-    }))
-    setSuccess('')
-  }
-
-  function addHoliday(event) {
-    event.preventDefault()
+  function addHoliday() {
     const name = holidayForm.name.trim()
+    if (!holidayForm.date || !name) return
     if (draft.holidays.some((holiday) => holiday.date === holidayForm.date)) {
       setError('Já existe um feriado cadastrado nessa data.')
       return
@@ -84,6 +75,26 @@ export default function EnvironmentSettingsPage({ settings, onSave }) {
     }))
     setHolidayForm({ date: '', name: '' })
     setError('')
+    setSuccess('')
+  }
+
+  function deleteHoliday() {
+    setDraft((current) => ({
+      ...current,
+      holidays: current.holidays.filter((item) => item.id !== holidayToDelete.id),
+    }))
+    setHolidayToDelete(null)
+    setSuccess('')
+  }
+
+  function updateSchedule(day, change) {
+    setDraft((current) => ({
+      ...current,
+      businessHours: {
+        ...current.businessHours,
+        [day]: { ...current.businessHours[day], ...change },
+      },
+    }))
     setSuccess('')
   }
 
@@ -200,35 +211,58 @@ export default function EnvironmentSettingsPage({ settings, onSave }) {
             </div>
           </section>}
 
-          {activeSection === 'holidays' && <section className="environment-settings-card">
-            <div className="environment-settings-card-heading">
-              <div><h3>Lista de feriados</h3><p>Feriados nacionais marcados com asterisco (*) já vêm pré-configurados.</p></div>
-            </div>
-            <div className="holiday-list">
-              {holidayGroups.map((group) => (
-                <section className="holiday-month-group" key={group.key}>
-                  <h4 className="holiday-month-heading">{group.label}</h4>
-                  {group.holidays.map((holiday) => (
-                    <div className="holiday-row" key={holiday.id}>
-                      <span className="holiday-item-label">
-                        {holiday.day} - {holiday.name}
-                        {holiday.isNational && <span className="holiday-national-mark" title="Feriado nacional pré-configurado" aria-label="Feriado nacional pré-configurado">*</span>}
-                      </span>
-                      <button type="button" className="secondary-button holiday-remove" title={`Remover feriado ${holiday.name}`} aria-label={`Remover feriado ${holiday.name}`} onClick={() => { setDraft({ ...draft, holidays: draft.holidays.filter((item) => item.id !== holiday.id) }); setSuccess('') }}>
-                        <Icon name="trash" size={15} />
-                      </button>
-                    </div>
-                  ))}
-                </section>
-              ))}
-              {!holidayGroups.length && <p className="environment-settings-empty">Nenhum feriado cadastrado.</p>}
-            </div>
-            <div className="holiday-entry">
-              <label><span>Data</span><input type="date" value={holidayForm.date} onChange={(event) => setHolidayForm({ ...holidayForm, date: event.target.value })} /></label>
-              <label><span>Nome do feriado</span><input maxLength={100} placeholder="Ex.: Natal" value={holidayForm.name} onChange={(event) => setHolidayForm({ ...holidayForm, name: event.target.value })} /></label>
-              <button type="button" className="secondary-button" disabled={!holidayForm.date || !holidayForm.name.trim()} onClick={addHoliday}><Icon name="plus" size={15} />Adicionar feriado</button>
-            </div>
-          </section>}
+          {activeSection === 'holidays' && <div className="holiday-settings-grid">
+            <section className="environment-settings-card holiday-list-card">
+              <div className="environment-settings-card-heading holiday-list-heading">
+                <div>
+                  <h3>Lista de Feriados</h3>
+                  <p>Note que alguns feriados nacionais (Marcados com asterisco (*)) já estão pré configurados.</p>
+                </div>
+              </div>
+              <div className="holiday-list">
+                {holidayGroups.map((group) => (
+                  <section className="holiday-month-group" key={group.key}>
+                    <h4 className="holiday-month-heading">{group.label}</h4>
+                    {group.holidays.map((holiday) => (
+                      <div className="holiday-row" key={holiday.id}>
+                        <span className="holiday-item-label">
+                          {holiday.day} - {holiday.name}
+                          {holiday.isNational && <span className="holiday-national-mark" title="Feriado nacional pré-configurado" aria-label="Feriado nacional pré-configurado">*</span>}
+                        </span>
+                        <button type="button" className="secondary-button holiday-remove" title={`Remover feriado ${holiday.name}`} aria-label={`Remover feriado ${holiday.name}`} onClick={() => setHolidayToDelete(holiday)}>
+                          <Icon name="trash" size={15} />
+                        </button>
+                      </div>
+                    ))}
+                  </section>
+                ))}
+                {!holidayGroups.length && <p className="environment-settings-empty">Nenhum feriado cadastrado.</p>}
+              </div>
+            </section>
+            <section className="environment-settings-card holiday-create-card">
+              <span className="holiday-info" title="Feriados nacionais pré-configurados são marcados com asterisco (*)" aria-label="Informações sobre feriados">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5m0-8h.01" /></svg>
+              </span>
+              <svg className="holiday-create-icon" viewBox="0 0 64 64" aria-hidden="true">
+                <rect x="3" y="13" width="58" height="46" rx="2" />
+                <path d="M22 4v14M42 4v14" />
+                <g className="holiday-calendar-days">
+                  <rect x="13" y="28" width="8" height="8" rx="1" />
+                  <rect x="28" y="28" width="8" height="8" rx="1" />
+                  <rect x="43" y="28" width="8" height="8" rx="1" />
+                  <rect x="13" y="43" width="8" height="8" rx="1" />
+                  <rect x="28" y="43" width="8" height="8" rx="1" />
+                  <rect x="43" y="43" width="8" height="8" rx="1" />
+                </g>
+              </svg>
+              <h3>Novo Feriado</h3>
+              <div className="holiday-entry">
+                <label><span>Nome</span><input type="text" maxLength={100} value={holidayForm.name} onChange={(event) => setHolidayForm({ ...holidayForm, name: event.target.value })} /></label>
+                <label><span>Dia</span><input type="date" value={holidayForm.date} onChange={(event) => setHolidayForm({ ...holidayForm, date: event.target.value })} /></label>
+                <button type="button" className="primary-button" disabled={!holidayForm.date || !holidayForm.name.trim()} onClick={addHoliday}>Cadastrar</button>
+              </div>
+            </section>
+          </div>}
 
           {activeSection === 'messages' && <section className="environment-settings-card">
             <div className="environment-settings-card-heading">
@@ -275,6 +309,13 @@ export default function EnvironmentSettingsPage({ settings, onSave }) {
           <button type="submit" className="primary-button" disabled={saving}><Icon name="check" size={16} />{saving ? 'Salvando...' : 'Salvar configurações'}</button>
         </footer>
       </form>
+      {holidayToDelete && (
+        <ConfirmDeleteHolidayModal
+          holiday={holidayToDelete}
+          onCancel={() => setHolidayToDelete(null)}
+          onConfirm={deleteHoliday}
+        />
+      )}
     </div>
   )
 }

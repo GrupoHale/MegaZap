@@ -1356,7 +1356,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       <div className={`inbox-layout ${mobileChatOpen ? 'mobile-chat-open' : ''} ${selected ? 'has-selection' : ''}`}>
         <section className="conversation-list">
           <div className="list-heading">
-            <div><h2>Conversas</h2><span className="conversation-count">{allConversations.length}</span></div>
+            <div><h2>Conversas</h2></div>
             <button className="new-conversation" aria-label="Abrir conversa" title="Abrir conversa" onClick={() => { setContactSearch(''); openModal('contactPicker') }}><Icon name="plus" size={17} /></button>
           </div>
           <label className="search-field"><Icon name="search" size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar conversa..." /></label>
