@@ -415,8 +415,8 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     setHistoryFilter(null)
   }, [selectedId])
 
-  const customerWindowOpen = isCustomerWindowOpen(chatMessages)
-  const customerMessages = chatMessages.filter((item) => item.from === 'customer')
+  const customerWindowOpen = isCustomerWindowOpen(allChatMessages)
+  const customerMessages = allChatMessages.filter((item) => item.from === 'customer')
   const latestIncomingMessageId = customerMessages[customerMessages.length - 1]?.id
   const awaitingTemplateReply = samePhone(templateReplyCheckpoint?.phone, selectedPhone)
     && (templateReplyCheckpoint.messageCount !== undefined
@@ -425,13 +425,10 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const requiresInitialTemplate = selected?.status === 'Em atendimento'
     && !previewOnly
     && !customerWindowOpen
-    && !awaitingTemplateReply
   const showTemplateAction = requiresInitialTemplate
-    || (awaitingTemplateReply && selected?.status === 'Em atendimento' && !previewOnly)
   const canReply = canSendFreeformMessage({
     conversation: selected,
     previewOnly,
-    awaitingTemplateReply,
     customerWindowOpen,
   })
   const quickReplyCommandMatch = canReply ? getQuickReplyCommand(message) : null
@@ -1330,7 +1327,8 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       setSelectedId(conversationId)
       setTestInbox(snapshot)
       setFilter('Em andamento')
-      const shouldSendGreeting = customerWindowOpen
+      const currentMessages = getMessagesForPhone(snapshot.messagesByPhone, selectedPhone)
+      const shouldSendGreeting = isCustomerWindowOpen(currentMessages)
       if (shouldSendGreeting) {
         try {
           const greetingSnapshot = await sendTestMessage({

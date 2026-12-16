@@ -10,11 +10,10 @@ export function isCustomerWindowOpen(messages, now = Date.now()) {
   return Number.isFinite(timestamp) && now - timestamp < CUSTOMER_WINDOW_MS
 }
 
-export function canSendFreeformMessage({ conversation, previewOnly, awaitingTemplateReply, customerWindowOpen }) {
+export function canSendFreeformMessage({ conversation, previewOnly, customerWindowOpen }) {
   return Boolean(conversation)
     && conversation.status !== 'Resolvido'
     && !previewOnly
     && !conversation.requiresOperatorStart
-    && !awaitingTemplateReply
     && customerWindowOpen
 }

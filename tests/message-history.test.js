@@ -114,4 +114,10 @@ test('requires a customer message within 24 hours for freeform replies', () => {
     awaitingTemplateReply: false,
     customerWindowOpen: true,
   }), true)
+  assert.equal(canSendFreeformMessage({
+    conversation: activeConversation,
+    previewOnly: false,
+    awaitingTemplateReply: true,
+    customerWindowOpen: true,
+  }), true)
 })
