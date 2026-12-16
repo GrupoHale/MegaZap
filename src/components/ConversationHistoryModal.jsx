@@ -11,7 +11,6 @@ export default function ConversationHistoryModal({ contact, onClose, onLoadInCha
   function handleSubmit(event) {
     event.preventDefault()
     onLoadInChat?.(startDate, endDate)
-    onClose()
   }
 
   return (
@@ -45,7 +44,7 @@ export default function ConversationHistoryModal({ contact, onClose, onLoadInCha
         </form>
         <footer className="modal-footer">
           <button type="button" className="secondary-button" onClick={onClose}>Cancelar</button>
-          <button type="submit" form="history-form" className="primary-button"><Icon name="send" size={16} /> Carregar no chat</button>
+          <button type="submit" form="history-form" className="primary-button"><Icon name="search" size={16} /> Consultar</button>
         </footer>
       </section>
     </div>

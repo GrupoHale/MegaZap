@@ -1330,7 +1330,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       setSelectedId(conversationId)
       setTestInbox(snapshot)
       setFilter('Em andamento')
-      const shouldSendGreeting = !previewOnly && customerWindowOpen
+      const shouldSendGreeting = customerWindowOpen
       if (shouldSendGreeting) {
         try {
           const greetingSnapshot = await sendTestMessage({
@@ -1345,12 +1345,10 @@ export default function Inbox({ conversations, contacts, companies = [], departm
           return
         }
       }
-      setSendFeedback(previewOnly
-        ? 'Atendimento iniciado.'
-        : shouldSendGreeting
-          ? 'Atendimento iniciado e mensagem de apresentação enviada.'
-          : configuredGreeting
-            ? 'Atendimento iniciado. A mensagem automática não foi enviada porque a janela de atendimento do WhatsApp está fechada.'
+      setSendFeedback(shouldSendGreeting
+        ? 'Atendimento iniciado e mensagem de apresentação enviada.'
+        : configuredGreeting
+          ? 'Atendimento iniciado. A mensagem automática não foi enviada porque a janela de atendimento do WhatsApp está fechada.'
           : 'Atendimento iniciado. Envie um template aprovado para iniciar a conversa.')
     } catch (error) {
       setSendError(`Não foi possível iniciar o atendimento: ${error.message}`)
@@ -1679,7 +1677,6 @@ export default function Inbox({ conversations, contacts, companies = [], departm
                 onClose={() => setHistoryOpen(false)}
                 onLoadInChat={(start, end) => {
                   setHistoryFilter({ start, end })
-                  setHistoryOpen(false)
                 }}
               />
             ) : appointmentOpen && selected ? (
