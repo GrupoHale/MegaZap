@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   createDefaultEnvironmentSettings,
+  formatEnvironmentMessage,
   getEnvironmentSettingsValidationError,
   getInboundEnvironmentMessage,
   normalizeEnvironmentSettings,
@@ -66,6 +67,16 @@ test('selects the after-hours message outside the configured schedule and none i
   assert.equal(getInboundEnvironmentMessage(settings, new Date('2025-01-06T14:00:00.000Z')), null)
 })
 
+test('formats operator and contact variables in automatic messages', () => {
+  assert.equal(
+    formatEnvironmentMessage('Olá, {contato}! Meu nome é {operador}.\n{CONTATO}', {
+      operatorName: 'Ana',
+      contactName: 'Mariana',
+    }),
+    'Olá, Mariana! Meu nome é Ana.\nMariana',
+  )
+})
+
 test('rejects invalid business hours and duplicate holiday dates', () => {
   const settings = createDefaultEnvironmentSettings()
   settings.businessHours.monday.end = settings.businessHours.monday.start
@@ -83,7 +94,7 @@ test('sends and records the configured outside-hours reply for an inbound messag
   const settings = createDefaultEnvironmentSettings()
   settings.timezone = 'UTC'
   for (const day of Object.values(settings.businessHours)) day.enabled = false
-  settings.messages.afterHours = ['Estamos fora do expediente.']
+  settings.messages.afterHours = ['Olá, {contato}! {operador} está fora do expediente.']
   const rows = new Map([['environment-settings', JSON.stringify(settings)]])
   const DB = {
     prepare() {
@@ -126,6 +137,6 @@ test('sends and records the configured outside-hours reply for an inbound messag
 
   assert.equal(response.status, 200)
   assert.equal(body.automaticMessage, 'afterHours')
-  assert.equal(messages.at(-1).text, 'Estamos fora do expediente.')
+  assert.equal(messages.at(-1).text, 'Olá, Cliente! um atendente da equipe está fora do expediente.')
   assert.equal(messages.at(-1).source, 'automation')
 })

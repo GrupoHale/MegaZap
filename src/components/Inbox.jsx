@@ -23,7 +23,7 @@ import {
   getConversationOperatorName, getMessageDateInfo, getMessageOperatorName, getMessagesForPhone,
 } from '../utils/messageHistory.js'
 import { calculateLeadTemperature, refreshCachedLeadTemperature } from '../utils/leadTemperature.js'
-import { selectEnvironmentMessage } from '../utils/environmentSettings.js'
+import { formatEnvironmentMessage, selectEnvironmentMessage } from '../utils/environmentSettings.js'
 import { getQuickReplyCommand } from '../utils/quickReplies.js'
 
 const statusClass = { Aguardando: 'waiting', 'Em atendimento': 'in-progress', Resolvido: 'resolved' }
@@ -1186,7 +1186,13 @@ export default function Inbox({ conversations, contacts, companies = [], departm
     const automaticMessages = getTransferNotificationMessages({
       departmentName: department.name,
       operatorName: operator?.name,
-      waitingMessage: operator ? '' : selectEnvironmentMessage(environmentSettings, 'waiting'),
+      waitingMessage: operator ? '' : formatEnvironmentMessage(
+        selectEnvironmentMessage(environmentSettings, 'waiting'),
+        {
+          operatorName: currentOperator?.name || getConversationOperatorName(selected) || 'um atendente da equipe',
+          contactName: selected.name,
+        },
+      ),
     })
 
     if (!customerWindowOpen) {
@@ -1256,7 +1262,10 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       onEndConversation(resolved.id)
       setTestInbox(snapshot)
       setSearch('')
-      const endingMessage = selectEnvironmentMessage(environmentSettings, 'end')
+      const endingMessage = formatEnvironmentMessage(selectEnvironmentMessage(environmentSettings, 'end'), {
+        operatorName: currentOperator?.name || conversation.assignedOperator || 'um atendente da equipe',
+        contactName: conversation.name,
+      })
       if (endingMessage) {
         if (!customerWindowOpen) {
           setSendFeedback('Atendimento encerrado. A mensagem automática não foi enviada porque a janela de atendimento do WhatsApp está fechada.')
@@ -1289,7 +1298,10 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       return
     }
     const operatorName = currentOperator?.name || getConversationOperatorName(selected)
-    const configuredGreeting = selectEnvironmentMessage(environmentSettings, 'start')
+    const configuredGreeting = formatEnvironmentMessage(selectEnvironmentMessage(environmentSettings, 'start'), {
+      operatorName: operatorName || 'um atendente da equipe',
+      contactName: selected.name,
+    })
     const greeting = configuredGreeting
       || `Olá! Meu nome é ${operatorName}.\nA partir de agora, estou responsável pelo seu atendimento. 👩🏻‍💻`
     setSending(true)

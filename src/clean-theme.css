@@ -2764,6 +2764,27 @@ select:focus-visible {
   gap: 9px;
 }
 
+.automatic-message-editor {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+
+.automatic-message-variables {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  color: #7c8990;
+  font-size: 11px;
+}
+
+.automatic-message-variables .secondary-button {
+  min-height: 26px;
+  padding: 2px 8px;
+  font: inherit;
+}
+
 .automatic-message-item textarea,
 .automatic-message-add textarea {
   width: 100%;
@@ -2886,6 +2907,10 @@ select:focus-visible {
 
 .app-shell[data-theme="dark"] .automatic-message-group {
   border-color: #354851;
+}
+
+.app-shell[data-theme="dark"] .automatic-message-variables {
+  color: #9aabb3;
 }
 
 @media (max-width: 680px) {

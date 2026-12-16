@@ -4,7 +4,7 @@ import {
   sendToGupshup, storeIncomingMedia,
 } from '../_lib/inbox.js'
 import { generateGroqLeadReply, isAiAutoReplyEnabled } from '../_lib/groq.js'
-import { getInboundEnvironmentMessage, normalizeEnvironmentSettings } from '../../src/utils/environmentSettings.js'
+import { formatEnvironmentMessage, getInboundEnvironmentMessage, normalizeEnvironmentSettings } from '../../src/utils/environmentSettings.js'
 import { getQueueNameForDepartment } from '../../src/utils/conversationQueue.js'
 
 export function onRequestGet() {
@@ -122,9 +122,15 @@ export async function onRequestPost(context) {
       ? await env.DB.prepare('SELECT value FROM app_data WHERE key = ?').bind('environment-settings').first()
       : null
     const environmentSettings = normalizeEnvironmentSettings(savedSettings ? JSON.parse(savedSettings.value) : null)
-    const automaticMessage = getInboundEnvironmentMessage(environmentSettings)
     const conversation = getOrCreateConversation(state, incoming.phone, incoming.name, 'customer')
     if (incoming.referral && !conversation.referral) conversation.referral = incoming.referral
+    const automaticMessage = getInboundEnvironmentMessage(environmentSettings)
+    if (automaticMessage) {
+      automaticMessage.text = formatEnvironmentMessage(automaticMessage.text, {
+        operatorName: conversation.assignedOperator?.trim() || 'um atendente da equipe',
+        contactName: conversation.name || incoming.name,
+      })
+    }
     const media = incoming.media
       ? await storeIncomingMedia(env, incoming, new URL(request.url).origin)
       : null

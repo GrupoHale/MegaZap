@@ -193,6 +193,15 @@ export function selectEnvironmentMessage(settings, type) {
   return messages[Math.floor(Math.random() * messages.length)]
 }
 
+export function formatEnvironmentMessage(message, { operatorName, contactName } = {}) {
+  if (typeof message !== 'string') return ''
+  const variables = { operador: operatorName, contato: contactName }
+  return message.replace(/\{(operador|contato)\}/gi, (token, name) => {
+    const value = variables[name.toLocaleLowerCase('pt-BR')]
+    return typeof value === 'string' && value.trim() ? value.trim() : token
+  })
+}
+
 export function getInboundEnvironmentMessage(settings, date = new Date()) {
   if (!settings || !isValidTimezone(settings.timezone)) return null
   const local = getLocalDateTime(date, settings.timezone)

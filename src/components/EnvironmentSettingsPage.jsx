@@ -125,6 +125,40 @@ export default function EnvironmentSettingsPage({ settings, onSave }) {
     setSuccess('')
   }
 
+  function addMessageVariable(type, variable, messageIndex = null) {
+    const appendVariable = (message) => `${message}${message && !/\s$/.test(message) ? ' ' : ''}{${variable}}`
+    const message = messageIndex === null ? messageDrafts[type] : draft.messages[type][messageIndex]
+    if (appendVariable(message).length > 1000) {
+      setError('Cada mensagem aceita até 1000 caracteres.')
+      return
+    }
+    if (messageIndex === null) {
+      setMessageDrafts((current) => ({ ...current, [type]: appendVariable(current[type]) }))
+    } else {
+      setDraft((current) => ({
+        ...current,
+        messages: {
+          ...current.messages,
+          [type]: current.messages[type].map((message, index) => (
+            index === messageIndex ? appendVariable(message) : message
+          )),
+        },
+      }))
+    }
+    setError('')
+    setSuccess('')
+  }
+
+  function renderMessageVariables(type, messageIndex = null) {
+    return (
+      <div className="automatic-message-variables" aria-label="Inserir variável na mensagem">
+        <span>Inserir variável:</span>
+        <button type="button" className="secondary-button" onClick={() => addMessageVariable(type, 'operador', messageIndex)}>{'{operador}'}</button>
+        <button type="button" className="secondary-button" onClick={() => addMessageVariable(type, 'contato', messageIndex)}>{'{contato}'}</button>
+      </div>
+    )
+  }
+
   function selectSection(section) {
     setActiveSection(section)
     setError('')
@@ -290,13 +324,19 @@ export default function EnvironmentSettingsPage({ settings, onSave }) {
                 <div className="automatic-messages-list">
                   {draft.messages[key].map((message, index) => (
                     <div className="automatic-message-item" key={`${key}-${index}`}>
-                      <textarea rows="2" maxLength={1000} aria-label={`${title}, mensagem ${index + 1}`} value={message} onChange={(event) => updateMessage(key, index, event.target.value)} />
+                      <div className="automatic-message-editor">
+                        <textarea rows="2" maxLength={1000} aria-label={`${title}, mensagem ${index + 1}`} value={message} onChange={(event) => updateMessage(key, index, event.target.value)} />
+                        {renderMessageVariables(key, index)}
+                      </div>
                       <button type="button" className="secondary-button" aria-label={`Remover mensagem ${index + 1} de ${title}`} onClick={() => { setDraft((current) => ({ ...current, messages: { ...current.messages, [key]: current.messages[key].filter((_, itemIndex) => itemIndex !== index) } })); setSuccess('') }}>Remover</button>
                     </div>
                   ))}
                   {!draft.messages[key].length && <p className="environment-settings-empty">Nenhuma mensagem cadastrada nesta situação.</p>}
                   <div className="automatic-message-add">
-                    <textarea rows="2" maxLength={1000} placeholder="Digite uma nova mensagem..." aria-label={`Nova mensagem: ${title}`} value={messageDrafts[key]} onChange={(event) => setMessageDrafts((current) => ({ ...current, [key]: event.target.value }))} />
+                    <div className="automatic-message-editor">
+                      <textarea rows="2" maxLength={1000} placeholder="Digite uma nova mensagem..." aria-label={`Nova mensagem: ${title}`} value={messageDrafts[key]} onChange={(event) => setMessageDrafts((current) => ({ ...current, [key]: event.target.value }))} />
+                      {renderMessageVariables(key)}
+                    </div>
                     <button type="button" className="secondary-button" disabled={!messageDrafts[key].trim() || draft.messages[key].length >= 20} onClick={() => addMessage(key)}><Icon name="plus" size={15} />Adicionar mensagem</button>
                   </div>
                 </div>
