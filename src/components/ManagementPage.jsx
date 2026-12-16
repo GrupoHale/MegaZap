@@ -41,7 +41,6 @@ function RecordCard({ page, record, companyName, menuOpen, onToggleMenu, onClose
             {menuOpen && <div className="record-actions-menu" role="menu">
               <button type="button" role="menuitem" onClick={() => { onCloseMenu(); onEditContact(record) }}>Editar</button>
               <button type="button" role="menuitem" onClick={() => { onCloseMenu(); onDeleteContact(record) }}>Excluir</button>
-              <button type="button" role="menuitem" onClick={() => { onCloseMenu(); onContactHistory(record) }}>Histórico de conversa</button>
             </div>}
           </div>
         </> : <div className="record-menu-wrap">
@@ -148,3 +147,4 @@ export default function ManagementPage({ page, config, records, contacts = [], c
     </div>
   )
 }
+ 
