@@ -124,11 +124,7 @@ export default function StartChatModal({
         </div> : <form onSubmit={submit}>
           <div className="modal-fields">
             <button type="button" className="template-picker-back" onClick={() => { setTemplateRecordId(''); setParams([]); setError('') }}><Icon name="chevron" size={15} /> Voltar à lista de templates</button>
-            <label className="form-field">
-              <span>WhatsApp do contato</span>
-              <input value={contact.phone || ''} readOnly />
-            </label>
-            <div className="template-preview"><strong>{template.name}</strong><span>{template.gupshupId}</span></div>
+           
             {template && parameterIndexes.map((index, position) => (
               <label className="form-field" key={index}>
                 <span>Parâmetro {`{{${index}}}`}</span>
@@ -144,23 +140,15 @@ export default function StartChatModal({
                 />
               </label>
             ))}
-            {template && <label className="form-field">
-              <span>Textos de retorno dos botões (opcional)</span>
-              <textarea
-                rows="2"
-                value={postbackTextsInput}
-                onChange={(event) => setPostbackTextsInput(event.target.value)}
-                placeholder={'[{"index":0,"text":"Quero saber mais"}]'}
-              />
-            </label>}
+            {template && <label className="form-field"></label>}
+            
             {template?.message && <div className="template-preview"><strong>Prévia</strong><span>{previewText}</span></div>}
           </div>
           {error && <p className="start-chat-error" role="alert">{error}</p>}
-          <p className="modal-footnote">O número e os parâmetros serão enviados ao template pelo backend. A janela de atendimento começa após a resposta do contato.</p>
           <footer className="modal-footer">
             <button type="button" className="secondary-button" onClick={onClose} disabled={sending}>Cancelar</button>
             <button type="submit" className="primary-button" disabled={!template || sending}>
-              <Icon name="send" size={16} />{sending ? 'Enviando...' : 'Enviar template'}
+              <Icon name="send" size={16} />{sending ? 'Enviando..' : 'Enviar template'}
             </button>
           </footer>
         </form>}

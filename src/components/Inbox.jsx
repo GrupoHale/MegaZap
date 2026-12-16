@@ -1619,7 +1619,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
                     aria-autocomplete="list"
                     aria-expanded={Boolean(quickReplyCommandMatch)}
                     aria-controls={quickReplyCommandMatch ? 'quick-reply-command-list' : undefined}
-                    placeholder={!selected ? 'Aguardando uma conversa' : previewOnly || awaitingTemplateReply ? 'Aguardando início ou resposta do contato' : canReply ? 'Digite sua mensagem...' : selected?.status === 'Resolvido' ? 'Atendimento encerrado' : 'Aguardando resposta do contato para liberar o chat'}
+                    placeholder={!selected ? 'Aguardando uma conversa' : previewOnly || awaitingTemplateReply ? 'Inicie o atendimento para enviar mensagem' : canReply ? 'Digite sua mensagem...' : selected?.status === 'Resolvido' ? 'Atendimento encerrado' : 'Aguardando resposta'}
                     rows="1"
                     disabled={!selected || !canReply || sending}
                   />
