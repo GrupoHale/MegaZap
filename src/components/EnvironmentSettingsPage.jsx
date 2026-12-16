@@ -56,6 +56,8 @@ export default function EnvironmentSettingsPage({ settings, onSave }) {
   const [holidayForm, setHolidayForm] = useState({ date: '', name: '' })
   const [holidayToDelete, setHolidayToDelete] = useState(null)
   const [messageDrafts, setMessageDrafts] = useState(() => Object.fromEntries(messageTypes.map(({ key }) => [key, ''])))
+  const [editingMessage, setEditingMessage] = useState(null)
+  const [openMessageMenu, setOpenMessageMenu] = useState(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
@@ -109,6 +111,30 @@ export default function EnvironmentSettingsPage({ settings, onSave }) {
     setSuccess('')
   }
 
+  function saveEditedMessage(type, index) {
+    if (editingMessage?.type !== type || editingMessage.index !== index) return
+    const text = editingMessage.text.trim()
+    if (!text) {
+      setError('A mensagem não pode ficar vazia.')
+      return
+    }
+    updateMessage(type, index, text)
+    setEditingMessage(null)
+    setError('')
+  }
+
+  function deleteMessage(type, index) {
+    setDraft((current) => ({
+      ...current,
+      messages: {
+        ...current.messages,
+        [type]: current.messages[type].filter((_, itemIndex) => itemIndex !== index),
+      },
+    }))
+    setOpenMessageMenu(null)
+    setSuccess('')
+  }
+
   function addMessage(type) {
     const text = messageDrafts[type].trim()
     if (!text) return
@@ -127,13 +153,20 @@ export default function EnvironmentSettingsPage({ settings, onSave }) {
 
   function addMessageVariable(type, variable, messageIndex = null) {
     const appendVariable = (message) => `${message}${message && !/\s$/.test(message) ? ' ' : ''}{${variable}}`
-    const message = messageIndex === null ? messageDrafts[type] : draft.messages[type][messageIndex]
+    const editingExistingMessage = messageIndex !== null
+      && editingMessage?.type === type
+      && editingMessage.index === messageIndex
+    const message = messageIndex === null
+      ? messageDrafts[type]
+      : editingExistingMessage ? editingMessage.text : draft.messages[type][messageIndex]
     if (appendVariable(message).length > 1000) {
       setError('Cada mensagem aceita até 1000 caracteres.')
       return
     }
     if (messageIndex === null) {
       setMessageDrafts((current) => ({ ...current, [type]: appendVariable(current[type]) }))
+    } else if (editingExistingMessage) {
+      setEditingMessage((current) => ({ ...current, text: appendVariable(current.text) }))
     } else {
       setDraft((current) => ({
         ...current,
@@ -147,6 +180,12 @@ export default function EnvironmentSettingsPage({ settings, onSave }) {
     }
     setError('')
     setSuccess('')
+  }
+
+  function toggleMessageMenu(type, index) {
+    setOpenMessageMenu((current) => (
+      current?.type === type && current.index === index ? null : { type, index }
+    ))
   }
 
   function renderMessageVariables(type, messageIndex = null) {
@@ -169,6 +208,10 @@ export default function EnvironmentSettingsPage({ settings, onSave }) {
     event.preventDefault()
     setError('')
     setSuccess('')
+    if (editingMessage) {
+      setError('Salve ou cancele a edição da mensagem antes de salvar as configurações.')
+      return
+    }
     if (holidayForm.date || holidayForm.name.trim()) {
       setError('Adicione ou limpe o feriado preenchido antes de salvar as configurações.')
       return
@@ -312,7 +355,7 @@ export default function EnvironmentSettingsPage({ settings, onSave }) {
                   aria-controls="automatic-message-panel"
                   className={activeMessageType === key ? 'active' : ''}
                   key={key}
-                  onClick={() => { setActiveMessageType(key); setError(''); setSuccess('') }}
+                  onClick={() => { setActiveMessageType(key); setOpenMessageMenu(null); setError(''); setSuccess('') }}
                 >
                   {title}
                 </button>
@@ -322,15 +365,55 @@ export default function EnvironmentSettingsPage({ settings, onSave }) {
               <div className="automatic-message-panel" id="automatic-message-panel" role="tabpanel" aria-labelledby={`automatic-message-tab-${key}`} key={key}>
                 <div className="automatic-message-heading"><h4>{title}</h4><p>{description}</p></div>
                 <div className="automatic-messages-list">
-                  {draft.messages[key].map((message, index) => (
-                    <div className="automatic-message-item" key={`${key}-${index}`}>
-                      <div className="automatic-message-editor">
-                        <textarea rows="2" maxLength={1000} aria-label={`${title}, mensagem ${index + 1}`} value={message} onChange={(event) => updateMessage(key, index, event.target.value)} />
-                        {renderMessageVariables(key, index)}
+                  {draft.messages[key].map((message, index) => {
+                    const isEditing = editingMessage?.type === key && editingMessage.index === index
+                    const menuOpen = openMessageMenu?.type === key && openMessageMenu.index === index
+                    return (
+                      <div className={`automatic-message-item ${menuOpen ? 'menu-open' : ''}`} key={`${key}-${index}`}>
+                        {isEditing ? (
+                          <div className="automatic-message-editor">
+                            <textarea
+                              rows="2"
+                              maxLength={1000}
+                              aria-label={`Editar mensagem ${index + 1} de ${title}`}
+                              value={editingMessage.text}
+                              onChange={(event) => setEditingMessage((current) => ({ ...current, text: event.target.value }))}
+                            />
+                            {renderMessageVariables(key, index)}
+                            <div className="automatic-message-edit-actions">
+                              <button type="button" className="secondary-button" onClick={() => { setEditingMessage(null); setError('') }}>Cancelar</button>
+                              <button type="button" className="primary-button" onClick={() => saveEditedMessage(key, index)}>Salvar</button>
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            <p className="automatic-message-text">{message}</p>
+                            <div className="record-menu-wrap automatic-message-menu-wrap">
+                              <button
+                                type="button"
+                                className="icon-button"
+                                aria-label={`Opções da mensagem ${index + 1} de ${title}`}
+                                aria-haspopup="menu"
+                                aria-expanded={menuOpen}
+                                disabled={Boolean(editingMessage)}
+                                onClick={() => toggleMessageMenu(key, index)}
+                              >
+                                <Icon name="more" size={18} />
+                              </button>
+                              {menuOpen && <div className="record-actions-menu" role="menu">
+                                <button type="button" role="menuitem" onClick={() => {
+                                  setEditingMessage({ type: key, index, text: message })
+                                  setOpenMessageMenu(null)
+                                  setError('')
+                                }}>Editar</button>
+                                <button type="button" role="menuitem" onClick={() => deleteMessage(key, index)}>Excluir</button>
+                              </div>}
+                            </div>
+                          </>
+                        )}
                       </div>
-                      <button type="button" className="secondary-button" aria-label={`Remover mensagem ${index + 1} de ${title}`} onClick={() => { setDraft((current) => ({ ...current, messages: { ...current.messages, [key]: current.messages[key].filter((_, itemIndex) => itemIndex !== index) } })); setSuccess('') }}>Remover</button>
-                    </div>
-                  ))}
+                    )
+                  })}
                   {!draft.messages[key].length && <p className="environment-settings-empty">Nenhuma mensagem cadastrada nesta situação.</p>}
                   <div className="automatic-message-add">
                     <div className="automatic-message-editor">

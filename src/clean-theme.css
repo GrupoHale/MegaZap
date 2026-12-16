@@ -2764,10 +2764,42 @@ select:focus-visible {
   gap: 9px;
 }
 
+.automatic-message-item {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid #dce2e4;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.automatic-message-item.menu-open {
+  z-index: 20;
+}
+
 .automatic-message-editor {
   display: grid;
   min-width: 0;
   gap: 6px;
+}
+
+.automatic-message-text {
+  min-width: 0;
+  margin: 3px 0;
+  color: #52636c;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.automatic-message-menu-wrap {
+  align-self: start;
+}
+
+.automatic-message-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .automatic-message-variables {
@@ -2913,6 +2945,15 @@ select:focus-visible {
   color: #9aabb3;
 }
 
+.app-shell[data-theme="dark"] .automatic-message-item {
+  border-color: #40545d;
+  background: #192a33;
+}
+
+.app-shell[data-theme="dark"] .automatic-message-text {
+  color: #c4d2d8;
+}
+
 @media (max-width: 680px) {
   .environment-settings-page {
     padding: 14px;
@@ -2960,7 +3001,6 @@ select:focus-visible {
     grid-template-columns: minmax(0, 1fr) 30px;
   }
 
-  .automatic-message-item,
   .automatic-message-add {
     grid-template-columns: 1fr;
   }
