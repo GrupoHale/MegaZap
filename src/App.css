@@ -758,6 +758,12 @@
   background: #f8efcf;
 }
 
+.avatar.operator-avatar {
+  color: #000;
+  font-weight: 700;
+  background: #fff;
+}
+
 .online-indicator {
   position: absolute;
   width: 9px;

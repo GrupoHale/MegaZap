@@ -30,7 +30,7 @@ function RecordCard({ page, record, companyName, menuOpen, onToggleMenu, onClose
   if (page === 'contacts' || page === 'operators') {
     return (
       <div className={`record-card person-card ${menuOpen ? 'menu-open' : ''}`}>
-        <Avatar name={record.name} initials={record.initials || initials(record.name)} color={record.color || 'blue'} />
+        <Avatar name={record.name} initials={record.initials || initials(record.name)} color={record.color || 'blue'} className={page === 'operators' ? 'operator-avatar' : ''} />
         <div className="record-main"><strong>{record.name}</strong><span>{page === 'contacts' ? record.phone : record.email}</span></div>
         <div className="record-extra">{page === 'contacts' ? ((companyName || record.company) && <span className="company-label">{companyName || record.company}</span>) : record.department}</div>
         <span className="role-pill">{page === 'contacts' ? 'Contato' : record.role || 'Operador'}</span>

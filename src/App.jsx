@@ -43,6 +43,27 @@ const pageConfig = {
   templates: { title: 'Templates', subtitle: 'Cadastre modelos aprovados na Gupshup para iniciar conversas pelo WhatsApp.', addLabel: 'Novo template' },
 }
 
+const platformRoutes = {
+  '/atendimentos': { activePage: 'inbox', workspace: 'service' },
+  '/crm': { activePage: 'crm', workspace: 'crm' },
+  '/agenda': { activePage: 'agenda', workspace: 'agenda' },
+  '/rotina': { activePage: 'routine', workspace: 'routine' },
+  '/tickets': { activePage: 'ticket', workspace: 'ticket' },
+}
+
+const platformPaths = {
+  inbox: '/atendimentos',
+  crm: '/crm',
+  agenda: '/agenda',
+  routine: '/rotina',
+  ticket: '/tickets',
+}
+
+function getPlatformRoute(pathname) {
+  const normalizedPath = pathname.replace(/\/+$/, '') || '/'
+  return platformRoutes[normalizedPath] || platformRoutes['/atendimentos']
+}
+
 function App() {
   const [theme, setTheme] = useState(() => {
     try {
@@ -55,7 +76,7 @@ function App() {
   const [authLoaded, setAuthLoaded] = useState(false)
   const [authError, setAuthError] = useState('')
   const [setupRequired, setSetupRequired] = useState(false)
-  const [activePage, setActivePage] = useState('inbox')
+  const [activePage, setActivePage] = useState(() => getPlatformRoute(window.location.pathname).activePage)
   const [profileOpen, setProfileOpen] = useState(false)
 
   function handleLogin(user) {
@@ -71,11 +92,13 @@ function App() {
       setWorkspaceLoaded(false)
       setEnvironmentSettingsLoaded(false)
       setActivePage('inbox')
+      setWorkspace('service')
+      window.history.replaceState(null, '', platformPaths.inbox)
     } catch (error) {
       setStoreError(`Não foi possível encerrar a sessão: ${error.message}`)
     }
   }
-  const [workspace, setWorkspace] = useState('service')
+  const [workspace, setWorkspace] = useState(() => getPlatformRoute(window.location.pathname).workspace)
   const [crmSection, setCrmSection] = useState('Visão geral')
   const [agendaSection, setAgendaSection] = useState('Calendário')
   const [data, setData] = useState(initialData)
@@ -134,6 +157,23 @@ function App() {
         if (active) setAuthLoaded(true)
       })
     return () => { active = false }
+  }, [])
+
+  useEffect(() => {
+    function syncPlatformRoute() {
+      const route = getPlatformRoute(window.location.pathname)
+      setActivePage(route.activePage)
+      setWorkspace(route.workspace)
+      if (!platformRoutes[window.location.pathname.replace(/\/+$/, '') || '/']) {
+        window.history.replaceState(null, '', '/atendimentos')
+      }
+    }
+
+    if (!platformRoutes[window.location.pathname.replace(/\/+$/, '') || '/']) {
+      window.history.replaceState(null, '', '/atendimentos')
+    }
+    window.addEventListener('popstate', syncPlatformRoute)
+    return () => window.removeEventListener('popstate', syncPlatformRoute)
   }, [])
 
   useEffect(() => {
@@ -228,6 +268,48 @@ function App() {
     const next = theme === 'dark' ? 'light' : 'dark'
     setTheme(next)
     try { window.localStorage.setItem('megazap-theme', next) } catch { /* Theme still changes for this session. */ }
+  }
+
+  function navigateToPage(page) {
+    if (page === 'settings' && authUser.role !== 'admin') return
+
+    if (page.startsWith('crm:')) {
+      setCrmSection(page.slice(4))
+      setActivePage('crm')
+    } else if (page.startsWith('agenda:')) {
+      setAgendaSection(page.slice(7))
+      setActivePage('agenda')
+    } else {
+      setActivePage(page)
+    }
+
+    const routePath = platformPaths[page] || (page.startsWith('crm:') ? platformPaths.crm : page.startsWith('agenda:') ? platformPaths.agenda : null)
+    if (routePath && window.location.pathname !== routePath) {
+      window.history.pushState(null, '', routePath)
+    }
+  }
+
+  function changeWorkspace(nextWorkspace) {
+    setWorkspace(nextWorkspace)
+    if (nextWorkspace === 'crm') {
+      setActivePage('crm')
+    } else if (nextWorkspace === 'agenda') {
+      setActivePage('agenda')
+      setAgendaSection('Calendário')
+    } else if (nextWorkspace === 'routine') {
+      setActivePage('routine')
+    } else if (nextWorkspace === 'ticket') {
+      setActivePage('ticket')
+    } else if (activePage === 'crm' || activePage === 'agenda' || activePage === 'routine' || activePage === 'ticket' || activePage === 'settings') {
+      setActivePage('inbox')
+    }
+
+    const routePath = nextWorkspace === 'service'
+      ? platformPaths.inbox
+      : platformPaths[nextWorkspace === 'ticket' ? 'ticket' : nextWorkspace]
+    if (routePath && window.location.pathname !== routePath) {
+      window.history.pushState(null, '', routePath)
+    }
   }
 
   async function saveRecord(record) {
@@ -592,8 +674,8 @@ function App() {
         />
       ) : (
         <>
-          <Sidebar user={authUser} activePage={activePage === 'crm' ? crmSection : activePage === 'agenda' ? agendaSection : activePage} workspace={workspace} onNavigate={(page) => { if (page === 'settings' && authUser.role !== 'admin') return; if (page.startsWith('crm:')) { setCrmSection(page.slice(4)); setActivePage('crm') } else if (page.startsWith('agenda:')) { setAgendaSection(page.slice(7)); setActivePage('agenda') } else { setActivePage(page) } }} />
-          <PageHeader theme={theme} onToggleTheme={toggleTheme} workspace={workspace} user={authUser} profileOpen={profileOpen} onOpenProfile={() => setProfileOpen(true)} onWorkspaceChange={(next) => { setWorkspace(next); if (next === 'crm') { setActivePage('crm') } else if (next === 'agenda') { setActivePage('agenda'); setAgendaSection('Calendário') } else if (next === 'routine') setActivePage('routine'); else if (next === 'ticket') setActivePage('ticket'); else if (activePage === 'crm' || activePage === 'agenda' || activePage === 'routine' || activePage === 'ticket' || activePage === 'settings') setActivePage('inbox') }} />
+          <Sidebar user={authUser} activePage={activePage === 'crm' ? crmSection : activePage === 'agenda' ? agendaSection : activePage} workspace={workspace} onNavigate={navigateToPage} />
+          <PageHeader theme={theme} onToggleTheme={toggleTheme} workspace={workspace} user={authUser} profileOpen={profileOpen} onOpenProfile={() => setProfileOpen(true)} onWorkspaceChange={changeWorkspace} />
           {storeError && <div role="alert" className="app-store-error">{storeError}</div>}
           <main className="main-area">
             <div className="page-transition" key={activePage}>
