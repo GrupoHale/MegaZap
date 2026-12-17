@@ -555,17 +555,685 @@
     }
 }
 
-.agenda-service-icon.custom{color:#287f9e;background:#e9f4f8}.agenda-service-card footer .agenda-service-actions{display:flex;align-items:center;gap:7px}.agenda-service-card footer .agenda-service-actions>button{height:29px;display:inline-flex;align-items:center;justify-content:center;gap:3px;padding:0 7px;border:0;border-radius:5px;color:#287f9e;background:transparent;font-size:10px;font-weight:600;cursor:pointer}.agenda-service-card footer .agenda-service-actions>button:hover{background:#eef6f8}.agenda-service-card footer .agenda-service-actions>.agenda-service-delete{width:30px;padding:0;border:1px solid #f2d8d8;color:#d34b4b;background:#fff5f5}.agenda-service-card footer .agenda-service-actions>.agenda-service-delete:hover{border-color:#e8baba;color:#bd3030;background:#ffe9e9}.app-shell[data-theme="dark"] .agenda-service-card footer .agenda-service-actions>.agenda-service-delete{border-color:#694040;color:#ff8585;background:#38292c}.app-shell[data-theme="dark"] .agenda-service-card footer .agenda-service-actions>.agenda-service-delete:hover{background:#4a2f33}
-.agenda-team-dashboard{min-height:0}.agenda-team-dashboard-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.agenda-team-dashboard-card{min-width:0;padding:14px;border:1px solid #e5ebee;border-radius:9px;background:#fff}.agenda-team-dashboard-card.overloaded{border-color:#edb6b2}.agenda-team-dashboard-person{display:flex;align-items:center;gap:9px;margin-bottom:12px}.agenda-team-dashboard-person>span{display:grid;flex:1;gap:3px}.agenda-team-dashboard-person strong{color:#344b55;font-size:12px}.agenda-team-dashboard-person small{color:#84939a;font-size:10px}.agenda-load-ok,.agenda-load-alert{width:9px;height:9px;border-radius:50%;background:#56ae88}.agenda-load-alert{background:#dc625a;box-shadow:0 0 0 3px #dc625a20}.agenda-workload-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.agenda-workload-summary>div{display:grid;gap:4px;padding:8px;border-radius:6px;background:#f6f9fa}.agenda-workload-summary small{color:#829198;font-size:9px}.agenda-workload-summary strong{color:#334953;font-size:16px}.agenda-workload-days{height:90px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin:12px 0 8px}.agenda-workload-days>div{display:grid;grid-template-rows:14px 1fr 13px;justify-items:center;gap:3px}.agenda-workload-days>div>span{color:#6d7e85;font-size:9px}.agenda-workload-days>div>i{width:100%;height:100%;display:flex;align-items:flex-end;overflow:hidden;border-radius:4px;background:#eef3f4}.agenda-workload-days>div>i>b{width:100%;min-height:2px;border-radius:4px;background:#55aa85;transition:height .2s}.agenda-workload-days>div.over-limit>i>b{background:#d85b53}.agenda-workload-days>div>small{color:#89979d;font-size:8px;text-transform:capitalize}.agenda-overload-message{display:flex;align-items:center;gap:5px;margin:0 0 8px;color:#c44e48;font-size:9px}.agenda-technician-appointments{max-height:200px;display:grid;align-content:start;overflow-y:auto;border-top:1px solid #edf1f2}.agenda-technician-appointment{min-height:43px;display:flex;align-items:center;gap:8px;border-bottom:1px solid #edf1f2}.agenda-technician-time{width:38px;color:#637780;font-size:10px;font-weight:700}.agenda-technician-service{min-width:0;display:grid;flex:1;gap:3px}.agenda-technician-service strong{overflow:hidden;color:#40545e;font-size:10px;text-overflow:ellipsis;white-space:nowrap}.agenda-technician-service small{color:#89979d;font-size:9px}.agenda-technician-appointment>button{width:27px;height:27px;display:grid;place-items:center;border:1px solid #dcebe3;border-radius:6px;color:#318260;background:#f0f8f3;cursor:pointer}.agenda-technician-appointment>button:hover,.agenda-technician-appointment>button.done{color:#fff;background:#39936d}.agenda-technician-appointment.completed .agenda-technician-service strong{text-decoration:line-through;color:#89979d}.agenda-team-no-appointments{padding:12px 0;color:#89979d;font-size:10px}.agenda-team-empty{min-height:210px;display:grid;justify-items:center;align-content:center;gap:10px;color:#829198;text-align:center}.agenda-team-empty strong{color:#40545e;font-size:13px}.agenda-team-empty span{font-size:10px}.agenda-team-empty .agenda-primary{margin-top:5px}.agenda-form-error{margin:0;color:#c44e48;font-size:10px}.routine-modal footer button:disabled{opacity:.5;cursor:not-allowed}.app-shell[data-theme="dark"] .agenda-team-dashboard-card{border-color:#2a3b44;background:#14232b}.app-shell[data-theme="dark"] .agenda-team-dashboard-card.overloaded{border-color:#80504c}.app-shell[data-theme="dark"] .agenda-team-dashboard-person strong,.app-shell[data-theme="dark"] .agenda-team-empty strong{color:#dce8ec}.app-shell[data-theme="dark"] .agenda-workload-summary>div{background:#1b3039}.app-shell[data-theme="dark"] .agenda-workload-summary strong{color:#d0dfe4}.app-shell[data-theme="dark"] .agenda-workload-days>div>i{background:#263941}.app-shell[data-theme="dark"] .agenda-technician-appointments,.app-shell[data-theme="dark"] .agenda-technician-appointment{border-color:#2b3b43}.app-shell[data-theme="dark"] .agenda-technician-service strong{color:#cfdee3}.app-shell[data-theme="dark"] .agenda-technician-appointment>button{border-color:#365548;color:#7ccea4;background:#1d362b}
-@media(max-width:850px){.agenda-team-dashboard-grid{grid-template-columns:1fr}}
-.agenda-team-heading-actions{display:flex;align-items:center;gap:9px}.agenda-team-heading-actions .routine-date-controls strong{margin-left:3px;font-size:10px}.agenda-team-heading-actions .agenda-primary{flex:0 0 auto}.app-shell[data-theme="dark"] .agenda-team-heading-actions .routine-date-controls>button{border-color:#2a3b44;color:#b5c5cb;background:#172a33}
-@media(max-width:700px){.agenda-team-heading-actions{width:100%;justify-content:space-between;flex-wrap:wrap}.agenda-team-heading-actions .routine-date-controls{gap:3px}.agenda-team-heading-actions .routine-date-controls strong{font-size:9px}.agenda-team-heading-actions .agenda-primary{height:32px;font-size:10px}}
-.agenda-technician-status{flex:0 0 auto;padding:4px 7px;border-radius:10px;color:#9a702c;background:#fbf2e3;font-size:9px}.agenda-technician-status.done{color:#338364;background:#e9f5ef}.agenda-complete-service{display:inline-flex;align-items:center;justify-content:center;gap:6px!important;border-color:#cfe7d9!important;color:#287b58!important;background:#eff8f2!important}.agenda-complete-service:hover{background:#e2f3e9!important}.agenda-complete-service.completed{border-color:#e7d9c2!important;color:#8a672d!important;background:#fbf5e9!important}.app-shell[data-theme="dark"] .agenda-technician-status{color:#e2bb70;background:#3d3425}.app-shell[data-theme="dark"] .agenda-technician-status.done{color:#82d1a5;background:#1d362b}.app-shell[data-theme="dark"] .agenda-complete-service{border-color:#365548!important;color:#8bd3a9!important;background:#1d362b!important}
-.agenda-tech-header-actions{display:flex;align-items:center;gap:8px}.agenda-technician-filter-trigger{width:29px;height:29px;display:grid;place-items:center;border:1px solid #e1e9ec;border-radius:6px;color:#72858d;background:#fff;cursor:pointer}.agenda-technician-filter-trigger:hover,.agenda-technician-filter-trigger.active{border-color:#9bcbd8;color:#187fa2;background:#eef8fa}.agenda-technician-day-filter{display:flex;align-items:center;gap:8px;margin:-3px 0 10px;padding:8px 9px;border:1px solid #e5ebee;border-radius:6px;color:#74858d;background:#f8fafb;font-size:9px}.agenda-technician-day-filter select{min-width:0;flex:1;height:29px;padding:0 7px;border:1px solid #dfe7ea;border-radius:5px;color:#526771;background:#fff;font-size:10px;text-transform:capitalize}.app-shell[data-theme="dark"] .agenda-technician-filter-trigger{border-color:#2a3b44;color:#a9bac1;background:#172a33}.app-shell[data-theme="dark"] .agenda-technician-filter-trigger:hover,.app-shell[data-theme="dark"] .agenda-technician-filter-trigger.active{border-color:#347b90;color:#82cddd;background:#1b3b46}.app-shell[data-theme="dark"] .agenda-technician-day-filter{border-color:#2a3b44;color:#a9bac1;background:#172a33}.app-shell[data-theme="dark"] .agenda-technician-day-filter select{border-color:#2a3b44;color:#dce8ec;background:#20313a}
-.agenda-board-status{padding:3px 6px;border-radius:10px;color:#92712f;background:#fbf2e3;font-size:8px}.agenda-board-status.done{color:#338364;background:#e9f5ef}.app-shell[data-theme="dark"] .agenda-board-status{color:#e2bb70;background:#3d3425}.app-shell[data-theme="dark"] .agenda-board-status.done{color:#82d1a5;background:#1d362b}
-.agenda-role-fieldset{display:grid;gap:8px;margin:0;padding:10px;border:1px solid #dfe7ea;border-radius:7px}.agenda-role-fieldset legend{padding:0 4px;color:#536a74;font-size:10px;font-weight:600}.agenda-role-fieldset>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.agenda-modal .agenda-role-fieldset>div>label{display:flex;align-items:center;gap:7px;padding:7px;border:1px solid #e7edef;border-radius:6px;color:#60747c;background:#fff;font-size:10px;cursor:pointer}.agenda-modal .agenda-role-fieldset input[type="checkbox"]{width:14px;height:14px;flex:0 0 auto;margin:0;accent-color:#1886ad}.app-shell[data-theme="dark"] .agenda-role-fieldset{border-color:#2a3b44}.app-shell[data-theme="dark"] .agenda-role-fieldset legend{color:#c1d0d5}.app-shell[data-theme="dark"] .agenda-modal .agenda-role-fieldset>div>label{border-color:#2a3b44;color:#c1d0d5;background:#172a33}
-.agenda-schedule-error{padding:9px 10px;border:1px solid #efc1bd;border-radius:6px;color:#b42318!important;background:#fff0ef;font-size:11px;font-weight:600}.app-shell[data-theme="dark"] .agenda-schedule-error{border-color:#7d3c37;color:#ff9b91!important;background:#3d2527}
-.app-shell[data-theme="dark"] .agenda-modal,.app-shell[data-theme="dark"] .crm-modal{border-color:#273942;color:#dce8ec;background:#14232b;box-shadow:0 20px 70px #0008}.app-shell[data-theme="dark"] .agenda-modal h2,.app-shell[data-theme="dark"] .crm-modal h2{color:#dce8ec}.app-shell[data-theme="dark"] .agenda-modal>p,.app-shell[data-theme="dark"] .crm-modal>p{color:#9aadb5}.app-shell[data-theme="dark"] .agenda-modal label,.app-shell[data-theme="dark"] .crm-modal label{color:#c1d0d5}.app-shell[data-theme="dark"] .agenda-modal input,.app-shell[data-theme="dark"] .agenda-modal select,.app-shell[data-theme="dark"] .agenda-modal textarea,.app-shell[data-theme="dark"] .crm-modal input,.app-shell[data-theme="dark"] .crm-modal select{border-color:#2a3b44;color:#dce8ec;background:#172a33}.app-shell[data-theme="dark"] .agenda-modal input::placeholder,.app-shell[data-theme="dark"] .agenda-modal textarea::placeholder,.app-shell[data-theme="dark"] .crm-modal input::placeholder{color:#8398a1}.app-shell[data-theme="dark"] .agenda-modal-close,.app-shell[data-theme="dark"] .crm-modal-close{color:#b5c5cb}.app-shell[data-theme="dark"] .agenda-modal-icon,.app-shell[data-theme="dark"] .crm-modal-icon{color:#72c2d4;background:#1b3b46}.app-shell[data-theme="dark"] .agenda-modal footer,.app-shell[data-theme="dark"] .crm-modal footer{border-color:#30424c}.app-shell[data-theme="dark"] .agenda-modal footer button,.app-shell[data-theme="dark"] .crm-modal footer button{border-color:#2a3b44;color:#c1d0d5;background:#172a33}.app-shell[data-theme="dark"] .agenda-modal footer button[type="submit"],.app-shell[data-theme="dark"] .crm-modal footer button[type="submit"]{border-color:#1680a5;color:#fff;background:#1886ad}
+.agenda-service-icon.custom {
+    color: #287f9e;
+    background: #e9f4f8
+}
+
+.agenda-service-card footer .agenda-service-actions {
+    display: flex;
+    align-items: center;
+    gap: 7px
+}
+
+.agenda-service-card footer .agenda-service-actions>button {
+    height: 29px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 0 7px;
+    border: 0;
+    border-radius: 5px;
+    color: #287f9e;
+    background: transparent;
+    font-size: 10px;
+    font-weight: 600;
+    cursor: pointer
+}
+
+.agenda-service-card footer .agenda-service-actions>button:hover {
+    background: #eef6f8
+}
+
+.agenda-service-card footer .agenda-service-actions>.agenda-service-delete {
+    width: 30px;
+    padding: 0;
+    border: 1px solid #f2d8d8;
+    color: #d34b4b;
+    background: #fff5f5
+}
+
+.agenda-service-card footer .agenda-service-actions>.agenda-service-delete:hover {
+    border-color: #e8baba;
+    color: #bd3030;
+    background: #ffe9e9
+}
+
+.app-shell[data-theme="dark"] .agenda-service-card footer .agenda-service-actions>.agenda-service-delete {
+    border-color: #694040;
+    color: #ff8585;
+    background: #38292c
+}
+
+.app-shell[data-theme="dark"] .agenda-service-card footer .agenda-service-actions>.agenda-service-delete:hover {
+    background: #4a2f33
+}
+
+.agenda-team-dashboard {
+    min-height: 0
+}
+
+.agenda-team-dashboard-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px
+}
+
+.agenda-team-dashboard-card {
+    min-width: 0;
+    padding: 14px;
+    border: 1px solid #e5ebee;
+    border-radius: 9px;
+    background: #fff
+}
+
+.agenda-team-dashboard-card.overloaded {
+    border-color: #edb6b2
+}
+
+.agenda-team-dashboard-person {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-bottom: 12px
+}
+
+.agenda-team-dashboard-person>span {
+    display: grid;
+    flex: 1;
+    gap: 3px
+}
+
+.agenda-team-dashboard-person strong {
+    color: #344b55;
+    font-size: 12px
+}
+
+.agenda-team-dashboard-person small {
+    color: #84939a;
+    font-size: 10px
+}
+
+.agenda-load-ok,
+.agenda-load-alert {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #56ae88
+}
+
+.agenda-load-alert {
+    background: #dc625a;
+    box-shadow: 0 0 0 3px #dc625a20
+}
+
+.agenda-workload-summary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px
+}
+
+.agenda-workload-summary>div {
+    display: grid;
+    gap: 4px;
+    padding: 8px;
+    border-radius: 6px;
+    background: #f6f9fa
+}
+
+.agenda-workload-summary small {
+    color: #829198;
+    font-size: 9px
+}
+
+.agenda-workload-summary strong {
+    color: #334953;
+    font-size: 16px
+}
+
+.agenda-workload-days {
+    height: 90px;
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 5px;
+    margin: 12px 0 8px
+}
+
+.agenda-workload-days>div {
+    display: grid;
+    grid-template-rows: 14px 1fr 13px;
+    justify-items: center;
+    gap: 3px
+}
+
+.agenda-workload-days>div>span {
+    color: #6d7e85;
+    font-size: 9px
+}
+
+.agenda-workload-days>div>i {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: flex-end;
+    overflow: hidden;
+    border-radius: 4px;
+    background: #eef3f4
+}
+
+.agenda-workload-days>div>i>b {
+    width: 100%;
+    min-height: 2px;
+    border-radius: 4px;
+    background: #55aa85;
+    transition: height .2s
+}
+
+.agenda-workload-days>div.over-limit>i>b {
+    background: #d85b53
+}
+
+.agenda-workload-days>div>small {
+    color: #89979d;
+    font-size: 8px;
+    text-transform: capitalize
+}
+
+.agenda-overload-message {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin: 0 0 8px;
+    color: #c44e48;
+    font-size: 9px
+}
+
+.agenda-technician-appointments {
+    max-height: 200px;
+    display: grid;
+    align-content: start;
+    overflow-y: auto;
+    border-top: 1px solid #edf1f2
+}
+
+.agenda-technician-appointment {
+    min-height: 43px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-bottom: 1px solid #edf1f2
+}
+
+.agenda-technician-time {
+    width: 38px;
+    color: #637780;
+    font-size: 10px;
+    font-weight: 700
+}
+
+.agenda-technician-service {
+    min-width: 0;
+    display: grid;
+    flex: 1;
+    gap: 3px
+}
+
+.agenda-technician-service strong {
+    overflow: hidden;
+    color: #40545e;
+    font-size: 10px;
+    text-overflow: ellipsis;
+    white-space: nowrap
+}
+
+.agenda-technician-service small {
+    color: #89979d;
+    font-size: 9px
+}
+
+.agenda-technician-appointment>button {
+    width: 27px;
+    height: 27px;
+    display: grid;
+    place-items: center;
+    border: 1px solid #dcebe3;
+    border-radius: 6px;
+    color: #318260;
+    background: #f0f8f3;
+    cursor: pointer
+}
+
+.agenda-technician-appointment>button:hover,
+.agenda-technician-appointment>button.done {
+    color: #fff;
+    background: #39936d
+}
+
+.agenda-technician-appointment.completed .agenda-technician-service strong {
+    text-decoration: line-through;
+    color: #89979d
+}
+
+.agenda-team-no-appointments {
+    padding: 12px 0;
+    color: #89979d;
+    font-size: 10px
+}
+
+.agenda-team-empty {
+    min-height: 210px;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 10px;
+    color: #829198;
+    text-align: center
+}
+
+.agenda-team-empty strong {
+    color: #40545e;
+    font-size: 13px
+}
+
+.agenda-team-empty span {
+    font-size: 10px
+}
+
+.agenda-team-empty .agenda-primary {
+    margin-top: 5px
+}
+
+.agenda-form-error {
+    margin: 0;
+    color: #c44e48;
+    font-size: 10px
+}
+
+.routine-modal footer button:disabled {
+    opacity: .5;
+    cursor: not-allowed
+}
+
+.app-shell[data-theme="dark"] .agenda-team-dashboard-card {
+    border-color: #2a3b44;
+    background: #14232b
+}
+
+.app-shell[data-theme="dark"] .agenda-team-dashboard-card.overloaded {
+    border-color: #80504c
+}
+
+.app-shell[data-theme="dark"] .agenda-team-dashboard-person strong,
+.app-shell[data-theme="dark"] .agenda-team-empty strong {
+    color: #dce8ec
+}
+
+.app-shell[data-theme="dark"] .agenda-workload-summary>div {
+    background: #1b3039
+}
+
+.app-shell[data-theme="dark"] .agenda-workload-summary strong {
+    color: #d0dfe4
+}
+
+.app-shell[data-theme="dark"] .agenda-workload-days>div>i {
+    background: #263941
+}
+
+.app-shell[data-theme="dark"] .agenda-technician-appointments,
+.app-shell[data-theme="dark"] .agenda-technician-appointment {
+    border-color: #2b3b43
+}
+
+.app-shell[data-theme="dark"] .agenda-technician-service strong {
+    color: #cfdee3
+}
+
+.app-shell[data-theme="dark"] .agenda-technician-appointment>button {
+    border-color: #365548;
+    color: #7ccea4;
+    background: #1d362b
+}
+
+@media(max-width:850px) {
+    .agenda-team-dashboard-grid {
+        grid-template-columns: 1fr
+    }
+}
+
+.agenda-team-heading-actions {
+    display: flex;
+    align-items: center;
+    gap: 9px
+}
+
+.agenda-team-heading-actions .routine-date-controls strong {
+    margin-left: 3px;
+    font-size: 10px
+}
+
+.agenda-team-heading-actions .agenda-primary {
+    flex: 0 0 auto
+}
+
+.app-shell[data-theme="dark"] .agenda-team-heading-actions .routine-date-controls>button {
+    border-color: #2a3b44;
+    color: #b5c5cb;
+    background: #172a33
+}
+
+@media(max-width:700px) {
+    .agenda-team-heading-actions {
+        width: 100%;
+        justify-content: space-between;
+        flex-wrap: wrap
+    }
+
+    .agenda-team-heading-actions .routine-date-controls {
+        gap: 3px
+    }
+
+    .agenda-team-heading-actions .routine-date-controls strong {
+        font-size: 9px
+    }
+
+    .agenda-team-heading-actions .agenda-primary {
+        height: 32px;
+        font-size: 10px
+    }
+}
+
+.agenda-technician-status {
+    flex: 0 0 auto;
+    padding: 4px 7px;
+    border-radius: 10px;
+    color: #9a702c;
+    background: #fbf2e3;
+    font-size: 9px
+}
+
+.agenda-technician-status.done {
+    color: #338364;
+    background: #e9f5ef
+}
+
+.agenda-complete-service {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px !important;
+    border-color: #cfe7d9 !important;
+    color: #287b58 !important;
+    background: #eff8f2 !important
+}
+
+.agenda-complete-service:hover {
+    background: #e2f3e9 !important
+}
+
+.agenda-complete-service.completed {
+    border-color: #e7d9c2 !important;
+    color: #8a672d !important;
+    background: #fbf5e9 !important
+}
+
+.app-shell[data-theme="dark"] .agenda-technician-status {
+    color: #e2bb70;
+    background: #3d3425
+}
+
+.app-shell[data-theme="dark"] .agenda-technician-status.done {
+    color: #82d1a5;
+    background: #1d362b
+}
+
+.app-shell[data-theme="dark"] .agenda-complete-service {
+    border-color: #365548 !important;
+    color: #8bd3a9 !important;
+    background: #1d362b !important
+}
+
+.agenda-tech-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px
+}
+
+.agenda-technician-filter-trigger {
+    width: 29px;
+    height: 29px;
+    display: grid;
+    place-items: center;
+    border: 1px solid #e1e9ec;
+    border-radius: 6px;
+    color: #72858d;
+    background: #fff;
+    cursor: pointer
+}
+
+.agenda-technician-filter-trigger:hover,
+.agenda-technician-filter-trigger.active {
+    border-color: #9bcbd8;
+    color: #187fa2;
+    background: #eef8fa
+}
+
+.agenda-technician-day-filter {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: -3px 0 10px;
+    padding: 8px 9px;
+    border: 1px solid #e5ebee;
+    border-radius: 6px;
+    color: #74858d;
+    background: #f8fafb;
+    font-size: 9px
+}
+
+.agenda-technician-day-filter select {
+    min-width: 0;
+    flex: 1;
+    height: 29px;
+    padding: 0 7px;
+    border: 1px solid #dfe7ea;
+    border-radius: 5px;
+    color: #526771;
+    background: #fff;
+    font-size: 10px;
+    text-transform: capitalize
+}
+
+.app-shell[data-theme="dark"] .agenda-technician-filter-trigger {
+    border-color: #2a3b44;
+    color: #a9bac1;
+    background: #172a33
+}
+
+.app-shell[data-theme="dark"] .agenda-technician-filter-trigger:hover,
+.app-shell[data-theme="dark"] .agenda-technician-filter-trigger.active {
+    border-color: #347b90;
+    color: #82cddd;
+    background: #1b3b46
+}
+
+.app-shell[data-theme="dark"] .agenda-technician-day-filter {
+    border-color: #2a3b44;
+    color: #a9bac1;
+    background: #172a33
+}
+
+.app-shell[data-theme="dark"] .agenda-technician-day-filter select {
+    border-color: #2a3b44;
+    color: #dce8ec;
+    background: #20313a
+}
+
+.agenda-board-status {
+    padding: 3px 6px;
+    border-radius: 10px;
+    color: #92712f;
+    background: #fbf2e3;
+    font-size: 8px
+}
+
+.agenda-board-status.done {
+    color: #338364;
+    background: #e9f5ef
+}
+
+.app-shell[data-theme="dark"] .agenda-board-status {
+    color: #e2bb70;
+    background: #3d3425
+}
+
+.app-shell[data-theme="dark"] .agenda-board-status.done {
+    color: #82d1a5;
+    background: #1d362b
+}
+
+.agenda-role-fieldset {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 10px;
+    border: 1px solid #dfe7ea;
+    border-radius: 7px
+}
+
+.agenda-role-fieldset legend {
+    padding: 0 4px;
+    color: #536a74;
+    font-size: 10px;
+    font-weight: 600
+}
+
+.agenda-role-fieldset>div {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px
+}
+
+.agenda-modal .agenda-role-fieldset>div>label {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px;
+    border: 1px solid #e7edef;
+    border-radius: 6px;
+    color: #60747c;
+    background: #fff;
+    font-size: 10px;
+    cursor: pointer
+}
+
+.agenda-modal .agenda-role-fieldset input[type="checkbox"] {
+    width: 14px;
+    height: 14px;
+    flex: 0 0 auto;
+    margin: 0;
+    accent-color: #1886ad
+}
+
+.app-shell[data-theme="dark"] .agenda-role-fieldset {
+    border-color: #2a3b44
+}
+
+.app-shell[data-theme="dark"] .agenda-role-fieldset legend {
+    color: #c1d0d5
+}
+
+.app-shell[data-theme="dark"] .agenda-modal .agenda-role-fieldset>div>label {
+    border-color: #2a3b44;
+    color: #c1d0d5;
+    background: #172a33
+}
+
+.agenda-schedule-error {
+    padding: 9px 10px;
+    border: 1px solid #efc1bd;
+    border-radius: 6px;
+    color: #b42318 !important;
+    background: #fff0ef;
+    font-size: 11px;
+    font-weight: 600
+}
+
+.app-shell[data-theme="dark"] .agenda-schedule-error {
+    border-color: #7d3c37;
+    color: #ff9b91 !important;
+    background: #3d2527
+}
+
+.app-shell[data-theme="dark"] .agenda-modal,
+.app-shell[data-theme="dark"] .crm-modal {
+    border-color: #273942;
+    color: #dce8ec;
+    background: #14232b;
+    box-shadow: 0 20px 70px #0008
+}
+
+.app-shell[data-theme="dark"] .agenda-modal h2,
+.app-shell[data-theme="dark"] .crm-modal h2 {
+    color: #dce8ec
+}
+
+.app-shell[data-theme="dark"] .agenda-modal>p,
+.app-shell[data-theme="dark"] .crm-modal>p {
+    color: #9aadb5
+}
+
+.app-shell[data-theme="dark"] .agenda-modal label,
+.app-shell[data-theme="dark"] .crm-modal label {
+    color: #c1d0d5
+}
+
+.app-shell[data-theme="dark"] .agenda-modal input,
+.app-shell[data-theme="dark"] .agenda-modal select,
+.app-shell[data-theme="dark"] .agenda-modal textarea,
+.app-shell[data-theme="dark"] .crm-modal input,
+.app-shell[data-theme="dark"] .crm-modal select {
+    border-color: #2a3b44;
+    color: #dce8ec;
+    background: #172a33
+}
+
+.app-shell[data-theme="dark"] .agenda-modal input::placeholder,
+.app-shell[data-theme="dark"] .agenda-modal textarea::placeholder,
+.app-shell[data-theme="dark"] .crm-modal input::placeholder {
+    color: #8398a1
+}
+
+.app-shell[data-theme="dark"] .agenda-modal-close,
+.app-shell[data-theme="dark"] .crm-modal-close {
+    color: #b5c5cb
+}
+
+.app-shell[data-theme="dark"] .agenda-modal-icon,
+.app-shell[data-theme="dark"] .crm-modal-icon {
+    color: #72c2d4;
+    background: #1b3b46
+}
+
+.app-shell[data-theme="dark"] .agenda-modal footer,
+.app-shell[data-theme="dark"] .crm-modal footer {
+    border-color: #30424c
+}
+
+.app-shell[data-theme="dark"] .agenda-modal footer button,
+.app-shell[data-theme="dark"] .crm-modal footer button {
+    border-color: #2a3b44;
+    color: #c1d0d5;
+    background: #172a33
+}
+
+.app-shell[data-theme="dark"] .agenda-modal footer button[type="submit"],
+.app-shell[data-theme="dark"] .crm-modal footer button[type="submit"] {
+    border-color: #1680a5;
+    color: #fff;
+    background: #1886ad
+}
 
 .routine-card.insert-before {
     position: relative;

@@ -46,15 +46,18 @@ select:focus-visible {
 }
 
 .brand {
-  width: 44px;
+  width: 52px;
   height: 44px;
   justify-content: center;
   margin: 0 0 18px;
 }
 
 .brand img {
-  width: 38px;
-  height: 38px;
+  width: auto;
+  height: 34px;
+  max-width: none;
+  flex-shrink: 0;
+  object-fit: contain;
   border-radius: 10px;
   box-shadow: 0 1px 3px #1f334012;
   transition: transform .16s ease, box-shadow .16s ease;
@@ -70,6 +73,20 @@ select:focus-visible {
 .nav-item>span,
 .workspace-copy {
   display: none;
+}
+
+.login-icon {
+  width: 72px;
+  height: 48px;
+  background: #fff;
+}
+
+.login-icon img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: inherit;
 }
 
 .side-nav {
@@ -460,7 +477,7 @@ select:focus-visible {
   padding-right: 40px;
 }
 
-.template-search-field > svg {
+.template-search-field>svg {
   position: absolute;
   top: 50%;
   right: 12px;
@@ -722,7 +739,7 @@ select:focus-visible {
   font-weight: 600;
 }
 
-.company-contact-chip > span {
+.company-contact-chip>span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -797,7 +814,7 @@ select:focus-visible {
   accent-color: #078da0;
 }
 
-.company-contact-option > span {
+.company-contact-option>span {
   display: grid;
   gap: 2px;
 }
@@ -1038,7 +1055,7 @@ select:focus-visible {
   overflow-y: auto;
 }
 
-.inbox-contact-options > button {
+.inbox-contact-options>button {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1052,12 +1069,12 @@ select:focus-visible {
   cursor: pointer;
 }
 
-.inbox-contact-options > button:hover {
+.inbox-contact-options>button:hover {
   border-color: #d9e7ed;
   background: #f3f8fa;
 }
 
-.inbox-contact-options > button > span:nth-child(2) {
+.inbox-contact-options>button>span:nth-child(2) {
   display: grid;
   flex: 1;
   gap: 3px;
@@ -1067,7 +1084,7 @@ select:focus-visible {
   color: #7d8d95;
 }
 
-.app-shell[data-theme="dark"] .inbox-contact-options > button:hover {
+.app-shell[data-theme="dark"] .inbox-contact-options>button:hover {
   border-color: #284b57;
   background: #172a32;
 }
@@ -1137,7 +1154,13 @@ select:focus-visible {
   }
 
   .brand {
+    width: 48px;
+    height: 40px;
     margin-bottom: 16px;
+  }
+
+  .brand img {
+    height: 32px;
   }
 
   .nav-item {
@@ -1241,11 +1264,11 @@ select:focus-visible {
   color: #00d6e6;
 }
 
-.app-shell[data-theme="dark"] .user-profile-details > div span {
+.app-shell[data-theme="dark"] .user-profile-details>div span {
   color: #a7b8bf;
 }
 
-.app-shell[data-theme="dark"] .user-profile-details > div strong {
+.app-shell[data-theme="dark"] .user-profile-details>div strong {
   color: #e0e9ed;
 }
 
@@ -1263,8 +1286,13 @@ select:focus-visible {
 }
 
 @keyframes page-fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 .topbar {
@@ -1333,7 +1361,7 @@ select:focus-visible {
   align-items: center;
 }
 
-  .topbar-brand img {
+.topbar-brand img {
   width: 32px;
   height: 32px;
   border-radius: 8px;
@@ -1603,7 +1631,7 @@ select:focus-visible {
     gap: 10px;
   }
 
-.topbar-brand img {
+  .topbar-brand img {
     width: 30px;
     height: 30px;
   }
@@ -1838,7 +1866,7 @@ select:focus-visible {
   color: #e2ebef;
 }
 
-.app-shell[data-theme="dark"] .composer-audio-review-actions > span {
+.app-shell[data-theme="dark"] .composer-audio-review-actions>span {
   color: #9babb4;
 }
 

@@ -112,16 +112,16 @@
   background: #f5f8f7;
 }
 
-.app-shell .contact-panel .chat-panel-form > form,
-.app-shell .contact-panel .chat-panel-form > .modal-fields,
-.app-shell .contact-panel .chat-panel-form > .confirm-end-content {
+.app-shell .contact-panel .chat-panel-form>form,
+.app-shell .contact-panel .chat-panel-form>.modal-fields,
+.app-shell .contact-panel .chat-panel-form>.confirm-end-content {
   width: 100%;
   min-width: 0;
   margin: 0;
 }
 
-.app-shell .contact-panel .chat-panel-form > form,
-.app-shell .contact-panel .chat-panel-form > .modal-fields {
+.app-shell .contact-panel .chat-panel-form>form,
+.app-shell .contact-panel .chat-panel-form>.modal-fields {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -171,8 +171,8 @@
 }
 
 .app-shell .contact-panel .chat-panel-form .modal-footer,
-.app-shell .contact-panel .chat-panel-form > footer,
-.app-shell .contact-panel .chat-panel-form form > footer {
+.app-shell .contact-panel .chat-panel-form>footer,
+.app-shell .contact-panel .chat-panel-form form>footer {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
@@ -287,8 +287,8 @@
 }
 
 .app-shell[data-theme="dark"] .contact-panel .chat-panel-form .modal-footer,
-.app-shell[data-theme="dark"] .contact-panel .chat-panel-form > footer,
-.app-shell[data-theme="dark"] .contact-panel .chat-panel-form form > footer {
+.app-shell[data-theme="dark"] .contact-panel .chat-panel-form>footer,
+.app-shell[data-theme="dark"] .contact-panel .chat-panel-form form>footer {
   border-color: #2a3c44;
 }
 

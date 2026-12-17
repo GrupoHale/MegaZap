@@ -935,8 +935,15 @@
 }
 
 @keyframes crm-side-panel-in {
-    from { transform: translateX(20px); opacity: .7 }
-    to { transform: translateX(0); opacity: 1 }
+    from {
+        transform: translateX(20px);
+        opacity: .7
+    }
+
+    to {
+        transform: translateX(0);
+        opacity: 1
+    }
 }
 
 .crm-modal-close {

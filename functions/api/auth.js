@@ -37,7 +37,8 @@ function responseWithCookie(data, request, token, maxAge = SESSION_TTL_SECONDS) 
   const response = json(data)
   const headers = new Headers(response.headers)
   const secure = new URL(request.url).protocol === 'https:' ? '; Secure' : ''
-  headers.append('Set-Cookie', `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`)
+  const persistence = maxAge === null ? '' : `; Max-Age=${maxAge}`
+  headers.append('Set-Cookie', `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax${persistence}${secure}`)
   return new Response(response.body, { status: response.status, headers })
 }
 
@@ -110,7 +111,12 @@ export async function onRequestPostLogin({ env, request }) {
       VALUES (?, ?, ?, ?)
     `).bind(await hashToken(token), user.id, now + SESSION_TTL_MS, now).run()
 
-    return responseWithCookie({ user: publicUser(user) }, request, token)
+    return responseWithCookie(
+      { user: publicUser(user) },
+      request,
+      token,
+      payload.rememberMe === false ? null : SESSION_TTL_SECONDS,
+    )
   } catch (error) {
     return errorResponse(error)
   }

@@ -149,6 +149,31 @@ test('rejects invalid credentials with the same response', async () => {
   assert.deepEqual(await response.json(), { error: 'E-mail ou senha inválidos.' })
 })
 
+test('creates a session cookie that expires when the browser closes if remember me is disabled', async () => {
+  const password = 'safe-password-123'
+  const DB = createDatabase([{
+    id: 'user-1',
+    name: 'User',
+    email: 'user@example.com',
+    password_hash: await bcrypt.hash(password, 4),
+    role: 'user',
+    is_active: 1,
+    created_at: 1,
+  }])
+  const response = await onRequestPostLogin({
+    env: { DB },
+    request: jsonRequest('https://megazap.test/api/auth/login', 'POST', {
+      email: 'user@example.com',
+      password,
+      rememberMe: false,
+    }),
+  })
+
+  assert.equal(response.status, 200)
+  assert.match(response.headers.get('Set-Cookie'), /HttpOnly; SameSite=Lax; Secure$/)
+  assert.doesNotMatch(response.headers.get('Set-Cookie'), /Max-Age=/)
+})
+
 test('administrators can create users while other roles cannot', async () => {
   const adminPassword = 'admin-password-123'
   const DB = createDatabase([{

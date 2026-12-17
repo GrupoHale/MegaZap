@@ -216,25 +216,25 @@
   gap: 12px 14px;
 }
 
-.user-profile-details > .avatar {
+.user-profile-details>.avatar {
   grid-row: span 2;
   width: 44px;
   height: 44px;
   font-size: 15px;
 }
 
-.user-profile-details > div {
+.user-profile-details>div {
   display: grid;
   gap: 3px;
   min-width: 0;
 }
 
-.user-profile-details > div span {
+.user-profile-details>div span {
   color: #78878f;
   font-size: 12px;
 }
 
-.user-profile-details > div strong {
+.user-profile-details>div strong {
   overflow-wrap: anywhere;
   color: #263b45;
   font-size: 14px;
@@ -1310,7 +1310,7 @@
   overflow-y: auto;
 }
 
-.composer-popover-list > button {
+.composer-popover-list>button {
   width: 100%;
   display: grid;
   gap: 4px;
@@ -1323,17 +1323,17 @@
   cursor: pointer;
 }
 
-.composer-popover-list > button:hover,
-.composer-popover-list > button.selected,
-.composer-emoji-grid > button:hover {
+.composer-popover-list>button:hover,
+.composer-popover-list>button.selected,
+.composer-emoji-grid>button:hover {
   background: #f0f6ff;
 }
 
-.composer-popover-list > button strong {
+.composer-popover-list>button strong {
   font-size: 11px;
 }
 
-.composer-popover-list > button span {
+.composer-popover-list>button span {
   display: -webkit-box;
   overflow: hidden;
   color: #79877f;
@@ -1359,7 +1359,7 @@
   gap: 3px;
 }
 
-.composer-emoji-grid > button {
+.composer-emoji-grid>button {
   width: 32px;
   height: 32px;
   display: grid;
@@ -1421,7 +1421,7 @@
   font-size: 12px;
 }
 
-.composer-audio-panel > div {
+.composer-audio-panel>div {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1481,13 +1481,13 @@
   justify-content: space-between;
 }
 
-.composer-audio-review-actions > span {
+.composer-audio-review-actions>span {
   color: #859189;
   font-size: 11px;
   white-space: nowrap;
 }
 
-.composer-audio-review-actions > div {
+.composer-audio-review-actions>div {
   display: flex;
   gap: 8px;
 }
@@ -1509,7 +1509,9 @@
 }
 
 @keyframes audio-recording-pulse {
-  50% { opacity: .35; }
+  50% {
+    opacity: .35;
+  }
 }
 
 .composer-input textarea {
@@ -1584,18 +1586,18 @@
 }
 
 .app-shell[data-theme="dark"] .composer-popover-title,
-.app-shell[data-theme="dark"] .composer-popover-list > button {
+.app-shell[data-theme="dark"] .composer-popover-list>button {
   color: #d0dfe4;
 }
 
-.app-shell[data-theme="dark"] .composer-popover-list > button span,
+.app-shell[data-theme="dark"] .composer-popover-list>button span,
 .app-shell[data-theme="dark"] .composer-popover-empty {
   color: #9aadb5;
 }
 
-.app-shell[data-theme="dark"] .composer-popover-list > button:hover,
-.app-shell[data-theme="dark"] .composer-popover-list > button.selected,
-.app-shell[data-theme="dark"] .composer-emoji-grid > button:hover {
+.app-shell[data-theme="dark"] .composer-popover-list>button:hover,
+.app-shell[data-theme="dark"] .composer-popover-list>button.selected,
+.app-shell[data-theme="dark"] .composer-emoji-grid>button:hover {
   background: #203944;
 }
 
@@ -1614,7 +1616,7 @@
     flex-direction: column;
   }
 
-  .composer-audio-review-actions > div {
+  .composer-audio-review-actions>div {
     width: 100%;
   }
 
@@ -1681,7 +1683,7 @@ kbd {
   background: #fff;
 }
 
-.history-panel-heading > div {
+.history-panel-heading>div {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -2500,7 +2502,9 @@ kbd {
 }
 
 @keyframes spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .chat-media-input {
@@ -2553,7 +2557,7 @@ kbd {
   background: #f7f9f8;
 }
 
-.chat-document > span {
+.chat-document>span {
   flex: 1;
   max-width: 100%;
   overflow: hidden;
@@ -2562,7 +2566,7 @@ kbd {
   white-space: nowrap;
 }
 
-.chat-document > a,
+.chat-document>a,
 .chat-audio-download {
   display: grid;
   flex: 0 0 auto;

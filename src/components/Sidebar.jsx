@@ -51,7 +51,7 @@ export default function Sidebar({ activePage, onNavigate, user, workspace = 'ser
   return (
     <aside className="sidebar">
       <a className="brand" href="#" onClick={(event) => { event.preventDefault(); onNavigate(workspace === 'crm' ? 'crm:Visão geral' : workspace === 'agenda' ? 'agenda:Calendário' : workspace === 'ticket' ? 'ticket' : 'inbox') }}>
-        <img src="favicon.png" alt="" />
+        <img src="/favicon.png" alt="" />
         <span>Mega<span className="brand-light">Zap</span></span>
       </a>
 
