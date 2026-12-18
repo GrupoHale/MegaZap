@@ -56,7 +56,7 @@ export default function Login({ onLogin, initialError = '', setupRequired = fals
           <div className="login-chat-heading"><FieldIcon name="whatsapp" /> WhatsApp</div>
           <div className="login-chat-contact">
             <span className="login-chat-avatar">MS</span>
-            <span><strong>Mariana Silva</strong><small><i /> Online</small></span>
+            <span><strong>João</strong><small><i /> Online</small></span>
           </div>
           <div className="login-chat-message">
             <span className="login-chat-avatar login-chat-avatar-small">M</span>
