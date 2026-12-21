@@ -39,6 +39,14 @@
   height: 100%;
   object-fit: cover;
   object-position: center;
+
+  /* Bloquear a seleção da imagem da tela de login*/
+  -webkit-user-drag: none; /* Chrome, Safari, Edge */
+  user-drag: none;
+  -webkit-user-select: none; /* Safari */
+  -moz-user-select: none; /* Firefox */
+  -ms-user-select: none; /* IE/Edge */
+  user-select: none;
 }
 
 .login-brand,
@@ -312,6 +320,10 @@
   font-weight: 600;
 }
 
+.login-language:hover {
+  cursor: pointer;
+}
+
 .login-language .login-form-icon {
   width: 14px;
   height: 14px;
@@ -502,6 +514,11 @@
   color: #216f79;
   font-size: 13px;
   font-weight: 600;
+}
+
+.login-text-link:hover {
+  text-decoration: underline;
+    cursor: pointer;
 }
 
 .login-submit {

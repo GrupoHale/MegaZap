@@ -186,7 +186,7 @@
   display: flex;
   align-items: stretch;
   gap: 22px;
-  overflow-x: auto;
+  overflow-x: hidden;
   padding: 0 17px;
   border-bottom: 1px solid #e8edef;
 }

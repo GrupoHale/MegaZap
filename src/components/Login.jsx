@@ -55,16 +55,16 @@ export default function Login({ onLogin, initialError = '', setupRequired = fals
         <div className="login-chat-preview" aria-hidden="true">
           <div className="login-chat-heading"><FieldIcon name="whatsapp" /> WhatsApp</div>
           <div className="login-chat-contact">
-            <span className="login-chat-avatar">MS</span>
+            <span className="login-chat-avatar">J</span>
             <span><strong>João</strong><small><i /> Online</small></span>
           </div>
           <div className="login-chat-message">
-            <span className="login-chat-avatar login-chat-avatar-small">M</span>
+            <span className="login-chat-avatar login-chat-avatar-small">J</span>
             <span className="login-chat-bubble"><i /><i /><i /></span>
           </div>
           <div className="login-chat-ai"><FieldIcon name="sparkle" /> IA: Resposta gerada</div>
           <div className="login-chat-message login-chat-last">
-            <span className="login-chat-avatar login-chat-avatar-small">M</span>
+            <span className="login-chat-avatar login-chat-avatar-small">J</span>
             <span className="login-chat-bubble login-chat-reply">Tempo de resposta: &lt; 1 min</span>
           </div>
         </div>
@@ -83,7 +83,7 @@ export default function Login({ onLogin, initialError = '', setupRequired = fals
       <section className="login-content" aria-labelledby="login-title">
         <nav className="login-utility-nav" aria-label="Preferências e suporte">
           <span className="login-language"><FieldIcon name="globe" /> PT-BR <span aria-hidden="true">⌄</span></span>
-          <span className="login-support">Suporte</span>
+          {/*<span className="login-support">Suporte</span>*/}
         </nav>
 
         <form className="login-form-card" onSubmit={handleSubmit}>
@@ -110,7 +110,7 @@ export default function Login({ onLogin, initialError = '', setupRequired = fals
                   autoFocus
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
-                  placeholder="nome@empresa.com.br"
+                  placeholder="nome@email.com"
                   disabled={loading}
                 />
               </span>
@@ -154,7 +154,6 @@ export default function Login({ onLogin, initialError = '', setupRequired = fals
             </div>
 
             {error && <p className="login-form-error" role="alert">{error}</p>}
-            {!error && setupRequired && <p className="login-setup-notice">Nenhum usuário inicial foi criado. Use <code>npm run admin:create</code> localmente ou <code>npm run admin:create -- --remote</code> para cadastrar o primeiro administrador.</p>}
 
             <button type="submit" className="login-submit" disabled={loading}>
               {loading ? (
