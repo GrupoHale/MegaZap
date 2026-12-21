@@ -12,6 +12,7 @@ import ConfirmDeleteQuickReplyModal from './components/ConfirmDeleteQuickReplyMo
 import OperatorPasswordResetModal from './components/OperatorPasswordResetModal.jsx'
 import UserProfileModal from './components/UserProfileModal.jsx'
 import EnvironmentSettingsPage from './components/EnvironmentSettingsPage.jsx'
+import AdminPanel from './components/AdminPanel.jsx'
 import ConversationHistoryModal from './components/ConversationHistoryModal.jsx'
 import Login from './components/Login.jsx'
 import CRM from './components/CRM.jsx'
@@ -64,6 +65,11 @@ function getPlatformRoute(pathname) {
   return platformRoutes[normalizedPath] || platformRoutes['/atendimentos']
 }
 
+function isSuperAdmin(user) {
+  return user?.role === 'admin'
+    && user.email?.trim().toLowerCase() === 'suporte@grupohale.com.br'
+}
+
 function App() {
   const [theme, setTheme] = useState(() => {
     try {
@@ -76,12 +82,16 @@ function App() {
   const [authLoaded, setAuthLoaded] = useState(false)
   const [authError, setAuthError] = useState('')
   const [setupRequired, setSetupRequired] = useState(false)
+  const [adminRoute, setAdminRoute] = useState(false)
   const [activePage, setActivePage] = useState(() => getPlatformRoute(window.location.pathname).activePage)
   const [profileOpen, setProfileOpen] = useState(false)
 
   function handleLogin(user) {
     setAuthUser(user)
     setAuthError('')
+    const destination = isSuperAdmin(user) ? '/admin' : platformPaths.inbox
+    window.history.replaceState(null, '', destination)
+    setAdminRoute(isSuperAdmin(user))
   }
 
   async function handleLogout() {
@@ -93,6 +103,7 @@ function App() {
       setEnvironmentSettingsLoaded(false)
       setActivePage('inbox')
       setWorkspace('service')
+      setAdminRoute(false)
       window.history.replaceState(null, '', platformPaths.inbox)
     } catch (error) {
       setStoreError(`Não foi possível encerrar a sessão: ${error.message}`)
@@ -149,6 +160,10 @@ function App() {
         if (!active) return
         setAuthUser(result.user)
         setSetupRequired(result.setupRequired)
+        const path = window.location.pathname.replace(/\/+$/, '') || '/'
+        if (result.user && isSuperAdmin(result.user) && path === '/') {
+          window.history.replaceState(null, '', '/admin')
+        }
       })
       .catch((error) => {
         if (active) setAuthError(error.message)
@@ -161,20 +176,30 @@ function App() {
 
   useEffect(() => {
     function syncPlatformRoute() {
+      const path = window.location.pathname.replace(/\/+$/, '') || '/'
+      if (path === '/admin') {
+        if (authUser && !isSuperAdmin(authUser)) {
+          window.history.replaceState(null, '', platformPaths.inbox)
+          setAdminRoute(false)
+          return
+        }
+        setAdminRoute(Boolean(authUser && isSuperAdmin(authUser)))
+        return
+      }
+
+      setAdminRoute(false)
       const route = getPlatformRoute(window.location.pathname)
       setActivePage(route.activePage)
       setWorkspace(route.workspace)
-      if (!platformRoutes[window.location.pathname.replace(/\/+$/, '') || '/']) {
+      if (!platformRoutes[path]) {
         window.history.replaceState(null, '', '/atendimentos')
       }
     }
 
-    if (!platformRoutes[window.location.pathname.replace(/\/+$/, '') || '/']) {
-      window.history.replaceState(null, '', '/atendimentos')
-    }
     window.addEventListener('popstate', syncPlatformRoute)
+    syncPlatformRoute()
     return () => window.removeEventListener('popstate', syncPlatformRoute)
-  }, [])
+  }, [authUser])
 
   useEffect(() => {
     if (!authUser) return undefined
@@ -671,6 +696,13 @@ function App() {
           onLogin={handleLogin}
           initialError={authError}
           setupRequired={setupRequired}
+        />
+      ) : adminRoute && isSuperAdmin(authUser) ? (
+        <AdminPanel
+          user={authUser}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          onLogout={handleLogout}
         />
       ) : (
         <>
