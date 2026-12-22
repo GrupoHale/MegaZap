@@ -60,6 +60,7 @@ export default function PageHeader({ theme, onToggleTheme, workspace, onWorkspac
         </div>
       </div>
       <div className="topbar-actions">
+        {adminLabMode && user?.isPlatformAdmin && user?.impersonating && user?.tenantName && <span className="admin-tenant-indicator">Cliente: <strong>{user.tenantName}</strong></span>}
         {adminLabMode && <button type="button" className="topbar-lab-back" onClick={onReturnToAdmin}><Icon name="grid" size={16} /><span>Voltar ao admin</span></button>}
         <ThemeToggle theme={theme} onToggle={onToggleTheme} />
         <button type="button" className="topbar-profile" aria-label={`Abrir perfil de ${user?.name || 'usuário'}`} aria-haspopup="dialog" aria-expanded={profileOpen} title="Meu perfil" onClick={onOpenProfile}>

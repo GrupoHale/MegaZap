@@ -15,6 +15,7 @@ function publicUser(user) {
     role: user.role,
     createdAt: user.created_at,
     tenantId: user.tenantId ?? user.tenant_id ?? null,
+    tenantName: user.tenant_name ?? null,
     isPlatformAdmin: Boolean(user.isPlatformAdmin),
     impersonating: Boolean(user.impersonating),
     features: user.features || null,
@@ -71,7 +72,7 @@ export async function getAuthenticatedUser(request, env) {
   const session = await db.prepare(`
     SELECT users.id, users.name, users.email, users.role, users.created_at,
       users.tenant_id, user_sessions.impersonated_tenant_id, environments.is_blocked,
-      environments.features
+      environments.features, environments.name AS tenant_name
     FROM user_sessions
     JOIN users ON users.id = user_sessions.user_id
     LEFT JOIN environments ON environments.id = COALESCE(users.tenant_id, user_sessions.impersonated_tenant_id)
@@ -119,7 +120,8 @@ export async function onRequestPostLogin({ env, request }) {
 
     const user = await db.prepare(`
       SELECT users.id, users.name, users.email, users.password_hash, users.role,
-        users.is_active, users.created_at, users.tenant_id, environments.is_blocked, environments.features
+        users.is_active, users.created_at, users.tenant_id, environments.is_blocked,
+        environments.features, environments.name AS tenant_name
       FROM users
       LEFT JOIN environments ON environments.id = users.tenant_id
       WHERE LOWER(users.email) = LOWER(?)

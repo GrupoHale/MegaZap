@@ -185,6 +185,24 @@ select:focus-visible {
   gap: 10px;
 }
 
+.admin-tenant-indicator {
+  max-width: min(34vw, 320px);
+  overflow: hidden;
+  padding: 7px 10px;
+  border: 1px solid #ffffff42;
+  border-radius: 8px;
+  color: #ffffffd6;
+  background: #ffffff14;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-tenant-indicator strong {
+  color: #fff;
+  font-weight: 650;
+}
+
 .topbar .icon-button {
   color: #fff;
 }
