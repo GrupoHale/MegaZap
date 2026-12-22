@@ -20,11 +20,6 @@ class_name = "InboxState"
 tag = "v1"
 new_sqlite_classes = ["InboxState"]
 
-[[d1_databases]]
-binding = "DB"
-database_name = "megazap-db"
-database_id = "7313a732-58df-4ec6-b937-dea55e3516a2"
-
 [assets]
 directory = "./dist"
 binding = "ASSETS"

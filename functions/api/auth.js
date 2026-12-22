@@ -1,7 +1,9 @@
 import bcrypt from 'bcryptjs'
 import { errorResponse, json, readPayload, RequestError } from '../_lib/inbox.js'
+import { getDB } from '../_lib/db.js'
 
 const SESSION_COOKIE = 'megazap_session'
+const SUPER_ADMIN_EMAIL = 'suporte@grupohale.com.br'
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7
 const SESSION_TTL_MS = SESSION_TTL_SECONDS * 1000
 
@@ -12,6 +14,10 @@ function publicUser(user) {
     email: user.email,
     role: user.role,
     createdAt: user.created_at,
+    tenantId: user.tenantId ?? user.tenant_id ?? null,
+    isPlatformAdmin: Boolean(user.isPlatformAdmin),
+    impersonating: Boolean(user.impersonating),
+    features: user.features || null,
   }
 }
 
@@ -57,27 +63,44 @@ function isValidPassword(password) {
 
 export async function getAuthenticatedUser(request, env) {
   const token = getSessionToken(request)
-  if (!token || !env.DB) return null
+  if (!token) return null
 
+  const db = getDB(env, { authLookup: true })
   const tokenHash = await hashToken(token)
   const now = Date.now()
-  const session = await env.DB.prepare(`
-    SELECT users.id, users.name, users.email, users.role, users.created_at
+  const session = await db.prepare(`
+    SELECT users.id, users.name, users.email, users.role, users.created_at,
+      users.tenant_id, user_sessions.impersonated_tenant_id, environments.is_blocked,
+      environments.features
     FROM user_sessions
     JOIN users ON users.id = user_sessions.user_id
+    LEFT JOIN environments ON environments.id = users.tenant_id
     WHERE user_sessions.token_hash = ? AND user_sessions.expires_at > ? AND users.is_active = 1
+      AND (users.tenant_id IS NULL OR environments.is_blocked = FALSE)
   `).bind(tokenHash, now).first()
 
-  return session ? publicUser(session) : null
+  if (!session) return null
+  const isPlatformAdmin = session.email?.trim().toLowerCase() === SUPER_ADMIN_EMAIL
+    && session.role === 'admin'
+    && session.tenant_id === null
+  if (!isPlatformAdmin && !session.tenant_id) return null
+  return publicUser({
+    ...session,
+    tenantId: isPlatformAdmin
+      ? session.impersonated_tenant_id
+      : session.tenant_id,
+    isPlatformAdmin,
+    impersonating: isPlatformAdmin && Boolean(session.impersonated_tenant_id),
+  })
 }
 
 export async function onRequestGetSession({ env, request }) {
   try {
-    if (!env.DB) throw new Error('D1 binding "DB" não configurado.')
+    const db = getDB(env, { authLookup: true })
     const user = await getAuthenticatedUser(request, env)
     if (user) return json({ user, setupRequired: false })
 
-    const result = await env.DB.prepare('SELECT COUNT(*) AS count FROM users').first()
+    const result = await db.prepare('SELECT COUNT(*) AS count FROM users').first()
     return json({ user: null, setupRequired: Number(result?.count || 0) === 0 })
   } catch (error) {
     return errorResponse(error)
@@ -86,7 +109,7 @@ export async function onRequestGetSession({ env, request }) {
 
 export async function onRequestPostLogin({ env, request }) {
   try {
-    if (!env.DB) throw new Error('D1 binding "DB" não configurado.')
+    const db = getDB(env, { authLookup: true })
     const payload = await readPayload(request)
     const email = normalizeEmail(payload.email)
     const password = typeof payload.password === 'string' ? payload.password : ''
@@ -94,25 +117,39 @@ export async function onRequestPostLogin({ env, request }) {
       return json({ error: 'E-mail ou senha inválidos.' }, 401)
     }
 
-    const user = await env.DB.prepare(`
-      SELECT id, name, email, password_hash, role, is_active, created_at
-      FROM users WHERE email = ? COLLATE NOCASE
+    const user = await db.prepare(`
+      SELECT users.id, users.name, users.email, users.password_hash, users.role,
+        users.is_active, users.created_at, users.tenant_id, environments.is_blocked, environments.features
+      FROM users
+      LEFT JOIN environments ON environments.id = users.tenant_id
+      WHERE LOWER(users.email) = LOWER(?)
     `).bind(email).first()
     const passwordMatches = await bcrypt.compare(password, user?.password_hash || '$2b$12$wxzZ/LGEWz1WbOKJ1wm1AOjd/c9sKpsJbARqj7r0resnG9Ivl3KOa')
-    if (!user || user.is_active !== 1 || !passwordMatches) {
+    const isPlatformAdmin = email === SUPER_ADMIN_EMAIL && user?.role === 'admin' && user?.tenant_id === null
+    if (!user || user.is_active !== 1 || !passwordMatches
+      || (!isPlatformAdmin && (!user.tenant_id || user.is_blocked))) {
       return json({ error: 'E-mail ou senha inválidos.' }, 401)
     }
 
     const token = createSessionToken()
     const now = Date.now()
-    await env.DB.prepare('DELETE FROM user_sessions WHERE expires_at <= ?').bind(now).run()
-    await env.DB.prepare(`
-      INSERT INTO user_sessions (token_hash, user_id, expires_at, created_at)
-      VALUES (?, ?, ?, ?)
-    `).bind(await hashToken(token), user.id, now + SESSION_TTL_MS, now).run()
+    const sessionDB = getDB(env, {
+      tenantId: user.tenant_id,
+      isPlatformAdmin,
+    })
+    await sessionDB.prepare('DELETE FROM user_sessions WHERE expires_at <= ?').bind(now).run()
+    await sessionDB.prepare(`
+      INSERT INTO user_sessions (token_hash, user_id, expires_at, created_at, tenant_id)
+      VALUES (?, ?, ?, ?, ?)
+    `).bind(await hashToken(token), user.id, now + SESSION_TTL_MS, now, user.tenant_id).run()
 
     return responseWithCookie(
-      { user: publicUser(user) },
+      { user: publicUser({
+        ...user,
+        tenantId: user.tenant_id,
+        isPlatformAdmin,
+        features: user.features,
+      }) },
       request,
       token,
       payload.rememberMe === false ? null : SESSION_TTL_SECONDS,
@@ -125,8 +162,8 @@ export async function onRequestPostLogin({ env, request }) {
 export async function onRequestPostLogout({ env, request }) {
   try {
     const token = getSessionToken(request)
-    if (token && env.DB) {
-      await env.DB.prepare('DELETE FROM user_sessions WHERE token_hash = ?').bind(await hashToken(token)).run()
+    if (token && (env.DATABASE_URL || env.DB)) {
+      await getDB(env, { authLookup: true }).prepare('DELETE FROM user_sessions WHERE token_hash = ?').bind(await hashToken(token)).run()
     }
     return responseWithCookie({ loggedOut: true }, request, '', 0)
   } catch (error) {
@@ -134,17 +171,18 @@ export async function onRequestPostLogout({ env, request }) {
   }
 }
 
-async function requireAdministrator(request, env) {
+async function requireTenantAdministrator(request, env) {
   const user = await getAuthenticatedUser(request, env)
   if (!user) throw new RequestError(401, 'Faça login para continuar.')
+  if (!user.tenantId) throw new RequestError(403, 'Selecione um ambiente antes de gerenciar usuários.')
   if (user.role !== 'admin') throw new RequestError(403, 'Apenas administradores podem gerenciar usuários.')
   return user
 }
 
 export async function onRequestPostUsers({ env, request }) {
   try {
-    if (!env.DB) throw new Error('D1 binding "DB" não configurado.')
-    await requireAdministrator(request, env)
+    const user = await requireTenantAdministrator(request, env)
+    const db = getDB(env, { tenantId: user.tenantId, isPlatformAdmin: user.isPlatformAdmin })
     const payload = await readPayload(request)
     const name = typeof payload.name === 'string' ? payload.name.trim().slice(0, 100) : ''
     const email = normalizeEmail(payload.email)
@@ -156,16 +194,16 @@ export async function onRequestPostUsers({ env, request }) {
     if (!isValidPassword(password)) throw new RequestError(400, 'A senha deve ter pelo menos 6 caracteres e no máximo 72 bytes.')
     if (!['admin', 'user'].includes(role)) throw new RequestError(400, 'Perfil de usuário inválido.')
 
-    const existing = await env.DB.prepare('SELECT id FROM users WHERE email = ? COLLATE NOCASE').bind(email).first()
+    const existing = await db.prepare('SELECT id FROM users WHERE LOWER(email) = LOWER(?)').bind(email).first()
     if (existing) throw new RequestError(409, 'Já existe um usuário com esse e-mail.')
 
     const id = crypto.randomUUID()
     const now = Date.now()
     const passwordHash = await bcrypt.hash(password, 12)
-    await env.DB.prepare(`
-      INSERT INTO users (id, name, email, password_hash, role, is_active, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, 1, ?, ?)
-    `).bind(id, name, email, passwordHash, role, now, now).run()
+    await db.prepare(`
+      INSERT INTO users (id, name, email, password_hash, role, is_active, created_at, updated_at, tenant_id)
+      VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)
+    `).bind(id, name, email, passwordHash, role, now, now, user.tenantId).run()
 
     return json({
       id,
@@ -175,7 +213,7 @@ export async function onRequestPostUsers({ env, request }) {
       createdAt: now,
     }, 201)
   } catch (error) {
-    if (/UNIQUE constraint failed:\s*users\.email/i.test(error?.message || '')) {
+    if (error?.code === '23505' || /UNIQUE constraint failed:\s*users\.email/i.test(error?.message || '')) {
       return json({ error: 'Já existe um usuário com esse e-mail.' }, 409)
     }
     return errorResponse(error)
@@ -184,8 +222,8 @@ export async function onRequestPostUsers({ env, request }) {
 
 export async function onRequestPostResetUserPassword({ env, request }) {
   try {
-    if (!env.DB) throw new Error('D1 binding "DB" não configurado.')
-    await requireAdministrator(request, env)
+    const administrator = await requireTenantAdministrator(request, env)
+    const db = getDB(env, { tenantId: administrator.tenantId, isPlatformAdmin: administrator.isPlatformAdmin })
     const payload = await readPayload(request)
     const email = normalizeEmail(payload.email)
     const password = typeof payload.password === 'string' ? payload.password : ''
@@ -193,15 +231,15 @@ export async function onRequestPostResetUserPassword({ env, request }) {
     if (!isValidEmail(email)) throw new RequestError(400, 'Informe um e-mail válido.')
     if (!isValidPassword(password)) throw new RequestError(400, 'A senha deve ter pelo menos 6 caracteres e no máximo 72 bytes.')
 
-    const user = await env.DB.prepare('SELECT id FROM users WHERE email = ? COLLATE NOCASE').bind(email).first()
+    const user = await db.prepare('SELECT id FROM users WHERE LOWER(email) = LOWER(?)').bind(email).first()
     if (!user) throw new RequestError(404, 'Não existe uma conta de acesso para este operador.')
 
     const passwordHash = await bcrypt.hash(password, 12)
     const now = Date.now()
-    await env.DB.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?')
+    await db.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?')
       .bind(passwordHash, now, user.id)
       .run()
-    await env.DB.prepare('DELETE FROM user_sessions WHERE user_id = ?').bind(user.id).run()
+    await db.prepare('DELETE FROM user_sessions WHERE user_id = ?').bind(user.id).run()
 
     return json({ updated: true })
   } catch (error) {
@@ -211,9 +249,9 @@ export async function onRequestPostResetUserPassword({ env, request }) {
 
 export async function onRequestPostChangePassword({ env, request }) {
   try {
-    if (!env.DB) throw new Error('D1 binding "DB" não configurado.')
     const user = await getAuthenticatedUser(request, env)
     if (!user) throw new RequestError(401, 'Faça login para continuar.')
+    const db = getDB(env, { tenantId: user.tenantId, isPlatformAdmin: user.isPlatformAdmin })
 
     const payload = await readPayload(request)
     const currentPassword = typeof payload.currentPassword === 'string' ? payload.currentPassword : ''
@@ -223,18 +261,18 @@ export async function onRequestPostChangePassword({ env, request }) {
     }
 
     const currentPasswordBytes = new TextEncoder().encode(currentPassword).length
-    const account = await env.DB.prepare('SELECT password_hash FROM users WHERE id = ?').bind(user.id).first()
+    const account = await db.prepare('SELECT password_hash FROM users WHERE id = ?').bind(user.id).first()
     const currentPasswordMatches = currentPasswordBytes <= 72
       && await bcrypt.compare(currentPassword, account?.password_hash || '$2b$12$wxzZ/LGEWz1WbOKJ1wm1AOjd/c9sKpsJbARqj7r0resnG9Ivl3KOa')
     if (!currentPasswordMatches) throw new RequestError(401, 'A senha atual está incorreta.')
 
     const passwordHash = await bcrypt.hash(newPassword, 12)
     const now = Date.now()
-    await env.DB.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?')
+    await db.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?')
       .bind(passwordHash, now, user.id)
       .run()
     const currentTokenHash = await hashToken(getSessionToken(request))
-    await env.DB.prepare('DELETE FROM user_sessions WHERE user_id = ? AND token_hash != ?')
+    await db.prepare('DELETE FROM user_sessions WHERE user_id = ? AND token_hash != ?')
       .bind(user.id, currentTokenHash)
       .run()
 

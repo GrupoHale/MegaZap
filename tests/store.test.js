@@ -104,27 +104,22 @@ test('persists shared environment settings and restricts writes to administrator
   assert.deepEqual(await loaded.json(), value)
 })
 
-test('reports missing D1 migrations with a deploy action', async () => {
-  const response = errorResponse(new Error('D1_ERROR: no such table: app_data'))
+test('reports missing PostgreSQL migrations with a deploy action', async () => {
+  const error = new Error('relation "megazap.app_data" does not exist')
+  error.code = '42P01'
+  const response = errorResponse(error)
 
   assert.equal(response.status, 503)
   assert.deepEqual(await response.json(), {
-    error: 'O banco D1 ainda não tem o esquema da aplicação. Execute npm run db:migrate:remote e publique novamente.',
+    error: 'O PostgreSQL ainda não tem o esquema da aplicação. Execute npm run db:migrate:postgres e publique novamente.',
   })
 })
 
-test('reports when the configured D1 database is unavailable', async () => {
-  const response = errorResponse(new Error('D1_ERROR: database not found'))
+test('reports when DATABASE_URL is missing', async () => {
+  const response = errorResponse(new Error('DATABASE_URL is not configured for this Worker.'))
 
   assert.equal(response.status, 503)
-  assert.match((await response.json()).error, /mesma conta Cloudflare/)
-})
-
-test('reports when the D1 binding is missing', async () => {
-  const response = errorResponse(new Error('D1 binding "DB" not configured.'))
-
-  assert.equal(response.status, 503)
-  assert.match((await response.json()).error, /binding DB não está configurado/)
+  assert.match((await response.json()).error, /DATABASE_URL não está configurada/)
 })
 
 test('shares atendimento contacts with the workspace contact list', async () => {

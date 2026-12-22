@@ -6,6 +6,7 @@ import {
 import { generateGroqLeadReply, isAiAutoReplyEnabled } from '../_lib/groq.js'
 import { formatEnvironmentMessage, getInboundEnvironmentMessage, normalizeEnvironmentSettings } from '../../src/utils/environmentSettings.js'
 import { getQueueNameForDepartment } from '../../src/utils/conversationQueue.js'
+import { getDB } from '../_lib/db.js'
 
 export function onRequestGet() {
   return json({ status: 'ok', endpoint: 'gupshup-webhook' })
@@ -118,8 +119,8 @@ export async function onRequestPost(context) {
       console.info('Gupshup webhook ignored', { reason: 'duplicate' })
       return json({ received: true, duplicate: true })
     }
-    const savedSettings = env.DB
-      ? await env.DB.prepare('SELECT value FROM app_data WHERE key = ?').bind('environment-settings').first()
+    const savedSettings = env.DATABASE_URL || env.DB
+      ? await getDB(env).prepare('SELECT value FROM app_data WHERE key = ?').bind('environment-settings').first()
       : null
     const environmentSettings = normalizeEnvironmentSettings(savedSettings ? JSON.parse(savedSettings.value) : null)
     const conversation = getOrCreateConversation(state, incoming.phone, incoming.name, 'customer')

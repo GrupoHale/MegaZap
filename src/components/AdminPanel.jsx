@@ -1,5 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Icon from './Icon.jsx'
+import {
+  createEnvironmentUser,
+  deleteEnvironmentUser,
+  fetchAdminData,
+  impersonateEnvironment,
+  publishAdminAnnouncement,
+  resetEnvironmentUserPassword,
+  saveEnvironment,
+  setEnvironmentBlocked,
+} from '../services/admin.js'
 import './AdminPanel.css'
 
 const navigation = [
@@ -8,44 +18,7 @@ const navigation = [
   { id: 'users', label: 'Usuários', icon: 'users' },
   { id: 'finance', label: 'Financeiro', icon: 'layers' },
   { id: 'announcements', label: 'Avisos e novidades', icon: 'message' },
-]
-
-const initialEnvironments = [
-  {
-    id: 'env-1', name: 'Acme Vendas', owner: 'Mariana Costa', email: 'mariana@acme.com.br',
-    plan: 'Pro', monthly: 799, billing: 'Em dia', renewal: '25 dez, 2026', blocked: false,
-    features: { Atendimento: true, CRM: true, Agenda: true, Tickets: true },
-    users: [
-      { name: 'Mariana Costa', email: 'mariana@acme.com.br', role: 'Administradora' },
-      { name: 'Lucas Ferreira', email: 'lucas@acme.com.br', role: 'Operador' },
-    ],
-  },
-  {
-    id: 'env-2', name: 'Clínica Horizonte', owner: 'Rafael Mendes', email: 'rafael@horizonte.com.br',
-    plan: 'Essencial', monthly: 399, billing: 'Pendente', renewal: '18 dez, 2026', blocked: false,
-    features: { Atendimento: true, CRM: false, Agenda: true, Tickets: false },
-    users: [
-      { name: 'Rafael Mendes', email: 'rafael@horizonte.com.br', role: 'Administrador' },
-      { name: 'Ana Paula', email: 'ana@horizonte.com.br', role: 'Operadora' },
-    ],
-  },
-  {
-    id: 'env-3', name: 'Grupo Solaris', owner: 'Paulo Nunes', email: 'paulo@solaris.com.br',
-    plan: 'Business', monthly: 1299, billing: 'Em dia', renewal: '04 jan, 2027', blocked: false,
-    features: { Atendimento: true, CRM: true, Agenda: false, Tickets: true },
-    users: [
-      { name: 'Paulo Nunes', email: 'paulo@solaris.com.br', role: 'Administrador' },
-      { name: 'Beatriz Lima', email: 'beatriz@solaris.com.br', role: 'Operadora' },
-    ],
-  },
-  {
-    id: 'env-4', name: 'Estúdio Aurora', owner: 'Camila Rocha', email: 'camila@aurora.com.br',
-    plan: 'Essencial', monthly: 399, billing: 'Pendente', renewal: '12 dez, 2026', blocked: true,
-    features: { Atendimento: true, CRM: false, Agenda: false, Tickets: false },
-    users: [
-      { name: 'Camila Rocha', email: 'camila@aurora.com.br', role: 'Administradora' },
-    ],
-  },
+  { id: 'lab', label: 'Lab', icon: 'flask' },
 ]
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -57,6 +30,10 @@ const emptyEnvironmentForm = {
   plan: 'Essencial',
   monthly: '399',
   features: { Atendimento: true, CRM: false, Agenda: false, Tickets: false },
+  gupshupAppId: '',
+  gupshupSource: '',
+  gupshupAppName: '',
+  gupshupApiKey: '',
 }
 
 function initials(name = '') {
@@ -127,20 +104,23 @@ function ActionMenu({ label, options }) {
   )
 }
 
-export default function AdminPanel({ user, theme, onToggleTheme, onLogout }) {
+export default function AdminPanel({ user, theme, onToggleTheme, onLogout, onOpenLab }) {
   const [section, setSection] = useState('overview')
-  const [environments, setEnvironments] = useState(initialEnvironments)
+  const [environments, setEnvironments] = useState([])
+  const [users, setUsers] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [search, setSearch] = useState('')
   const [showEnvironmentForm, setShowEnvironmentForm] = useState(false)
+  const [showLabConfirmation, setShowLabConfirmation] = useState(false)
   const [editingEnvironment, setEditingEnvironment] = useState(null)
   const [showUserForm, setShowUserForm] = useState(false)
-  const [userForm, setUserForm] = useState({ environmentId: initialEnvironments[0].id, name: '', email: '', role: 'Operador' })
+  const [userForm, setUserForm] = useState({ environmentId: '', name: '', email: '', role: 'Operador' })
   const [pendingAction, setPendingAction] = useState(null)
+  const [temporaryCredential, setTemporaryCredential] = useState(null)
+  const [labEnvironmentId, setLabEnvironmentId] = useState('')
   const [notice, setNotice] = useState('')
-  const [announcements, setAnnouncements] = useState([
-    { title: 'Novidades no HaleChat', audience: 'Todos os ambientes', date: '16 dez, 2026', status: 'Publicado' },
-    { title: 'Manutenção programada', audience: 'Todos os ambientes', date: '10 dez, 2026', status: 'Publicado' },
-  ])
+  const [announcements, setAnnouncements] = useState([])
   const [environmentForm, setEnvironmentForm] = useState(emptyEnvironmentForm)
   const noticeTimer = useRef(null)
 
@@ -154,10 +134,27 @@ export default function AdminPanel({ user, theme, onToggleTheme, onLogout }) {
       !query || `${environment.name} ${environment.owner} ${environment.email}`.toLocaleLowerCase('pt-BR').includes(query)
     ))
   }, [environments, search])
-  const users = useMemo(() => environments.flatMap((environment) => (
-    environment.users.map((account) => ({ ...account, environment: environment.name, environmentId: environment.id }))
-  )), [environments])
   useEffect(() => () => window.clearTimeout(noticeTimer.current), [])
+
+  async function reloadAdminData() {
+    setLoadError('')
+    try {
+      const data = await fetchAdminData()
+      setEnvironments(data.environments)
+      setUsers(data.users)
+      setAnnouncements(data.announcements)
+      setUserForm((current) => ({
+        ...current,
+        environmentId: current.environmentId || data.environments[0]?.id || '',
+      }))
+    } catch (error) {
+      setLoadError(error.message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => { reloadAdminData() }, [])
 
   function showMessage(message) {
     setNotice(message)
@@ -174,11 +171,15 @@ export default function AdminPanel({ user, theme, onToggleTheme, onLogout }) {
       plan: environment.plan,
       monthly: String(environment.monthly),
       features: { ...emptyEnvironmentForm.features, ...environment.features },
+      gupshupAppId: environment.gupshupAppId || '',
+      gupshupSource: environment.gupshupSource || '',
+      gupshupAppName: environment.gupshupAppName || '',
+      gupshupApiKey: '',
     } : { ...emptyEnvironmentForm, features: { ...emptyEnvironmentForm.features } })
     setShowEnvironmentForm(true)
   }
 
-  function saveEnvironment(event) {
+  async function saveEnvironmentForm(event) {
     event.preventDefault()
     const values = {
       name: environmentForm.name.trim(),
@@ -187,68 +188,131 @@ export default function AdminPanel({ user, theme, onToggleTheme, onLogout }) {
       plan: environmentForm.plan,
       monthly: Number(environmentForm.monthly),
       features: environmentForm.features,
+      gupshupAppId: environmentForm.gupshupAppId.trim(),
+      gupshupSource: environmentForm.gupshupSource.trim(),
+      gupshupAppName: environmentForm.gupshupAppName.trim(),
+      gupshupApiKey: environmentForm.gupshupApiKey,
     }
-    if (editingEnvironment) {
-      setEnvironments((current) => current.map((item) => item.id === editingEnvironment.id ? { ...item, ...values } : item))
-      showMessage(`Ambiente ${values.name} atualizado nesta prévia. Nenhum dado foi gravado.`)
-    } else {
-      const newEnvironment = {
-        id: crypto.randomUUID(),
-        ...values,
-        billing: 'Em dia',
-        renewal: 'A definir',
-        blocked: false,
-        users: [{ name: values.owner, email: values.email, role: 'Administradora' }],
+    try {
+      const result = await saveEnvironment(values, editingEnvironment?.id)
+      await reloadAdminData()
+      if (result.temporaryPassword) {
+        setTemporaryCredential({
+          email: values.email,
+          password: result.temporaryPassword,
+          webhookUrl: `${window.location.origin}/webhooks/gupshup/${result.environment.webhookToken}`,
+        })
       }
-      setEnvironments((current) => [newEnvironment, ...current])
-      showMessage('Ambiente incluído nesta prévia. Nenhum dado foi gravado.')
+      showMessage(editingEnvironment ? 'Ambiente atualizado.' : 'Ambiente criado com isolamento de dados.')
+      setShowEnvironmentForm(false)
+      setEditingEnvironment(null)
+    } catch (error) {
+      showMessage(error.message)
     }
-    setShowEnvironmentForm(false)
-    setEditingEnvironment(null)
   }
 
-  function toggleEnvironmentBlock(environment) {
-    const nextBlocked = !environment.blocked
-    setEnvironments((current) => current.map((item) => (
-      item.id === environment.id ? { ...item, blocked: nextBlocked } : item
-    )))
-    showMessage(`Prévia: ${environment.name} ${nextBlocked ? 'marcado como bloqueado' : 'marcado como ativo'}. O acesso real não foi alterado.`)
+  async function toggleEnvironmentBlock(environment) {
+    try {
+      await setEnvironmentBlocked(environment.id, !environment.blocked)
+      await reloadAdminData()
+      showMessage(`${environment.name} ${environment.blocked ? 'desbloqueado' : 'bloqueado'}.`)
+    } catch (error) {
+      showMessage(error.message)
+    }
   }
 
-  function saveUser(event) {
+  async function saveUser(event) {
     event.preventDefault()
-    const newUser = { name: userForm.name.trim(), email: userForm.email.trim(), role: userForm.role }
-    setEnvironments((current) => current.map((environment) => (
-      environment.id === userForm.environmentId
-        ? { ...environment, users: [...environment.users, newUser] }
-        : environment
-    )))
-    setShowUserForm(false)
-    setUserForm((current) => ({ ...current, name: '', email: '' }))
-    showMessage('Usuário adicionado à prévia. Nenhum acesso real foi criado.')
+    try {
+      const result = await createEnvironmentUser({
+        ...userForm,
+        role: userForm.role === 'Administradora' ? 'admin' : 'user',
+      })
+      await reloadAdminData()
+      setShowUserForm(false)
+      setUserForm((current) => ({ ...current, name: '', email: '' }))
+      setTemporaryCredential({ email: userForm.email, password: result.temporaryPassword })
+      showMessage('Usuário criado.')
+    } catch (error) {
+      showMessage(error.message)
+    }
   }
 
-  function deleteUser(account) {
-    setEnvironments((current) => current.map((environment) => (
-      environment.id === account.environmentId
-        ? { ...environment, users: environment.users.filter((item) => item.email !== account.email) }
-        : environment
-    )))
-    setPendingAction(null)
-    showMessage('Usuário removido da prévia. Nenhuma conta real foi excluída.')
+  async function deleteUser(account) {
+    try {
+      await deleteEnvironmentUser(account)
+      await reloadAdminData()
+      setPendingAction(null)
+      showMessage('Usuário excluído.')
+    } catch (error) {
+      showMessage(error.message)
+    }
   }
 
-  function publishAnnouncement(event) {
+  async function confirmPendingAction() {
+    if (pendingAction?.type === 'delete-user') {
+      await deleteUser(pendingAction.account)
+      return
+    }
+    if (pendingAction?.type === 'reset') {
+      try {
+        const result = await resetEnvironmentUserPassword(pendingAction.account)
+        await reloadAdminData()
+        setTemporaryCredential({
+          email: pendingAction.account.email,
+          password: result.temporaryPassword,
+        })
+        setPendingAction(null)
+        showMessage('Senha redefinida e sessões anteriores encerradas.')
+      } catch (error) {
+        showMessage(error.message)
+      }
+      return
+    }
+    if (pendingAction?.type === 'impersonate') {
+      try {
+        await impersonateEnvironment(pendingAction.environment.id)
+        await onOpenLab()
+      } catch (error) {
+        showMessage(error.message)
+      } finally {
+        setPendingAction(null)
+      }
+    }
+  }
+
+  async function openSelectedLab() {
+    const environment = environments.find((item) => item.id === labEnvironmentId)
+    if (!environment) {
+      showMessage('Selecione um ambiente para abrir o Lab.')
+      return
+    }
+    try {
+      await impersonateEnvironment(environment.id)
+      await onOpenLab()
+    } catch (error) {
+      showMessage(error.message)
+    } finally {
+      setShowLabConfirmation(false)
+    }
+  }
+
+  async function publishAnnouncement(event) {
     event.preventDefault()
-    const form = new FormData(event.currentTarget)
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
     const title = String(form.get('announcement-title') || '').trim()
-    if (!title) return
-    setAnnouncements((current) => [
-      { title, audience: String(form.get('announcement-audience') || 'Todos os ambientes'), date: 'Agora', status: 'Rascunho local' },
-      ...current,
-    ])
-    event.currentTarget.reset()
-    showMessage('Aviso adicionado à prévia; não foi enviado aos ambientes.')
+    const body = String(form.get('announcement-body') || '').trim()
+    const environmentId = String(form.get('announcement-audience') || 'all')
+    if (!title || !body) return
+    try {
+      const result = await publishAdminAnnouncement({ title, body, environmentId })
+      await reloadAdminData()
+      formElement.reset()
+      showMessage(`Aviso enviado para ${result.recipients} ambiente(s).`)
+    } catch (error) {
+      showMessage(error.message)
+    }
   }
 
   function renderEnvironmentRows(rows, { showActions = true } = {}) {
@@ -286,7 +350,7 @@ export default function AdminPanel({ user, theme, onToggleTheme, onLogout }) {
         <p className="admin-nav-label">PAINEL DO SISTEMA</p>
         <nav className="admin-navigation" aria-label="Navegação administrativa">
           {navigation.map((item) => (
-            <button type="button" key={item.id} className={section === item.id ? 'selected' : ''} onClick={() => setSection(item.id)}>
+            <button type="button" key={item.id} title={item.label} aria-label={item.label} className={`${section === item.id ? 'selected' : ''} ${item.id === 'lab' ? 'admin-lab-item' : ''}`} onClick={() => item.id === 'lab' ? setShowLabConfirmation(true) : setSection(item.id)}>
               <Icon name={item.icon} size={18} /><span>{item.label}</span>
               {item.id === 'environments' && <small>{environmentCount}</small>}
             </button>
@@ -294,7 +358,7 @@ export default function AdminPanel({ user, theme, onToggleTheme, onLogout }) {
         </nav>
         <div className="admin-sidebar-bottom">
           <div className="admin-account"><span>{initials(user.name) || 'SA'}</span><div><strong>{user.name}</strong><small>Super administrador</small></div></div>
-          <button type="button" className="admin-logout" onClick={onLogout}><Icon name="login" size={17} />Sair do painel</button>
+          <button type="button" className="admin-logout" aria-label="Sair do painel" onClick={onLogout}><Icon name="login" size={17} />Sair do painel</button>
         </div>
       </aside>
 
@@ -302,14 +366,15 @@ export default function AdminPanel({ user, theme, onToggleTheme, onLogout }) {
         <header className="admin-topbar">
           <div className="admin-breadcrumb"><span>Administração</span><Icon name="chevron" size={14} /><strong>{activeSection.label}</strong></div>
           <div className="admin-topbar-actions">
-            <span className="admin-preview-badge"><i /> Prévia sem persistência</span>
+            <span className="admin-preview-badge"><i /> Dados persistentes</span>
             <button type="button" className="admin-icon-button" aria-label={theme === 'dark' ? 'Usar tema claro' : 'Usar tema escuro'} onClick={onToggleTheme}><Icon name={theme === 'dark' ? 'sun' : 'moon'} size={18} /></button>
             <span className="admin-user-avatar">{initials(user.name) || 'SA'}</span>
           </div>
         </header>
 
-        <div className="admin-content">
-          <div className="admin-preview-notice"><Icon name="alert" size={17} /><span><strong>Modo de prévia.</strong> Esta tela não está conectada aos dados reais. Alterações são temporárias; bloqueios, senhas, avisos e personificação não serão aplicados ao sistema.</span></div>
+        <div className="admin-content" key={section}>
+          {loading && <div role="status" className="admin-empty">Carregando ambientes e usuários...</div>}
+          {loadError && <div role="alert" className="admin-preview-notice"><Icon name="alert" size={17} /><span>{loadError}</span><button type="button" className="admin-text-button" onClick={reloadAdminData}>Tentar novamente</button></div>}
 
           <div className="admin-page-heading">
             <div><p className="admin-eyebrow">HaleChat</p><h1>{section === 'overview' ? 'Visão geral' : activeSection.label}</h1><p>{section === 'overview' ? 'Acompanhe os ambientes e a operação da plataforma.' : `Gerencie ${activeSection.label.toLocaleLowerCase('pt-BR')} da plataforma.`}</p></div>
@@ -318,10 +383,10 @@ export default function AdminPanel({ user, theme, onToggleTheme, onLogout }) {
 
           {notice && <div role="status" className="admin-toast">{notice}</div>}
 
-          {section === 'overview' && (
+            {section === 'overview' && (
             <>
               <div className="admin-metrics">
-                <MetricCard label="Ambientes" value={environmentCount} note="Cadastrados na prévia" icon="building" tone="blue" />
+                <MetricCard label="Ambientes" value={environmentCount} note="Cadastrados" icon="building" tone="blue" />
                 <MetricCard label="Receita recorrente mensal" value={currency.format(currentRevenue)} note="Ambientes não bloqueados" icon="layers" tone="green" />
                 <MetricCard label="Receita projetada anual" value={currency.format(currentRevenue * 12)} note="Projeção baseada na mensalidade" icon="calendar" tone="violet" />
                 <MetricCard label="Mensalidades pendentes" value={pendingCount} note="Requerem acompanhamento" icon="alert" tone="orange" />
@@ -330,12 +395,10 @@ export default function AdminPanel({ user, theme, onToggleTheme, onLogout }) {
                 <section className="admin-card admin-revenue-card">
                   <div className="admin-card-heading"><div><h2>Faturamento</h2><p>Receita recorrente mensal estimada</p></div><span className="admin-period-select">Últimos 6 meses <Icon name="down" size={14} /></span></div>
                   <div className="admin-chart-summary"><strong>{currency.format(currentRevenue)}</strong><span>MRR atual</span></div>
-                  <div className="admin-chart" aria-label="Gráfico ilustrativo de faturamento mensal">
-                    {[38, 52, 45, 70, 61, 88].map((height, index) => <div className="admin-chart-column" key={index}><span style={{ height: `${height}%` }} /><small>{['jul', 'ago', 'set', 'out', 'nov', 'dez'][index]}</small></div>)}
-                  </div>
+                  <div className="admin-empty">O histórico de faturamento será exibido quando houver cobranças registradas.</div>
                 </section>
                 <section className="admin-card admin-health-card">
-                  <div className="admin-card-heading"><div><h2>Saúde dos ambientes</h2><p>Status financeiro na prévia</p></div><Icon name="more" size={20} /></div>
+                  <div className="admin-card-heading"><div><h2>Saúde dos ambientes</h2><p>Status financeiro dos ambientes</p></div><Icon name="more" size={20} /></div>
                   <div className="admin-health-total"><strong>{environmentCount}</strong><span>ambientes no total</span></div>
                   <div className="admin-health-line"><span><i className="dot-green" />Em dia</span><strong>{environments.filter((item) => item.billing === 'Em dia').length}</strong></div>
                   <div className="admin-health-line"><span><i className="dot-orange" />Pendentes</span><strong>{pendingCount}</strong></div>
@@ -349,19 +412,19 @@ export default function AdminPanel({ user, theme, onToggleTheme, onLogout }) {
                 </section>
               </div>
             </>
-          )}
+            )}
 
-          {section === 'environments' && (
+            {section === 'environments' && (
             <section className="admin-card admin-directory-card">
-              <div className="admin-card-heading"><div><h2>Todos os ambientes</h2><p>{environmentCount} ambientes nesta prévia</p></div><label className="admin-search"><Icon name="search" size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar ambiente..." /></label></div>
+              <div className="admin-card-heading"><div><h2>Todos os ambientes</h2><p>{environmentCount} ambientes cadastrados</p></div><label className="admin-search"><Icon name="search" size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar ambiente..." /></label></div>
               {renderEnvironmentRows(filteredEnvironments)}
             </section>
-          )}
+            )}
 
-          {section === 'users' && (
+            {section === 'users' && (
             <section className="admin-card admin-directory-card">
               <div className="admin-card-heading">
-                <div><h2>Usuários dos ambientes</h2><p>{users.length} usuários ilustrativos</p></div>
+                <div><h2>Usuários dos ambientes</h2><p>{users.length} usuários cadastrados</p></div>
                 <div className="admin-directory-actions">
                   <label className="admin-search"><Icon name="search" size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar usuário ou ambiente..." /></label>
                   <button type="button" className="admin-primary-button" onClick={() => setShowUserForm(true)}><Icon name="plus" size={16} /> Criar usuário</button>
@@ -369,8 +432,7 @@ export default function AdminPanel({ user, theme, onToggleTheme, onLogout }) {
               </div>
               <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Usuário</th><th>Ambiente</th><th>Perfil</th><th>Acesso</th><th>Ações</th></tr></thead><tbody>
                 {users.filter((account) => `${account.name} ${account.email} ${account.environment}`.toLocaleLowerCase('pt-BR').includes(search.trim().toLocaleLowerCase('pt-BR'))).map((account) => {
-                  const environment = environments.find((item) => item.id === account.environmentId)
-                  return <tr key={`${account.email}-${account.environmentId}`}><td><span className="admin-tenant-cell"><span className="admin-user-avatar admin-small-avatar">{initials(account.name)}</span><span><strong>{account.name}</strong><small>{account.email}</small></span></span></td><td>{account.environment}</td><td>{account.role}</td><td><StatusBadge>{environment?.blocked ? 'Bloqueado' : 'Ativo'}</StatusBadge></td><td><ActionMenu label={account.name} options={[
+                  return <tr key={account.id}><td><span className="admin-tenant-cell"><span className="admin-user-avatar admin-small-avatar">{initials(account.name)}</span><span><strong>{account.name}</strong><small>{account.email}</small></span></span></td><td>{account.environment}</td><td>{account.role}</td><td><StatusBadge>{account.blocked ? 'Bloqueado' : 'Ativo'}</StatusBadge></td><td><ActionMenu label={account.name} options={[
                     { label: 'Redefinir senha', onClick: () => setPendingAction({ type: 'reset', account }) },
                     { label: 'Excluir', danger: true, onClick: () => setPendingAction({ type: 'delete-user', account }) },
                   ]} /></td></tr>
@@ -378,9 +440,9 @@ export default function AdminPanel({ user, theme, onToggleTheme, onLogout }) {
               </tbody></table></div>
               {!users.filter((account) => `${account.name} ${account.email} ${account.environment}`.toLocaleLowerCase('pt-BR').includes(search.trim().toLocaleLowerCase('pt-BR'))).length && <div className="admin-empty">Nenhum usuário encontrado.</div>}
             </section>
-          )}
+            )}
 
-          {section === 'finance' && (
+            {section === 'finance' && (
             <>
               <div className="admin-metrics">
                 <MetricCard label="Receita mensal estimada" value={currency.format(currentRevenue)} note="Ambientes ativos" icon="layers" tone="blue" />
@@ -388,11 +450,11 @@ export default function AdminPanel({ user, theme, onToggleTheme, onLogout }) {
                 <MetricCard label="Em dia" value={environments.filter((item) => item.billing === 'Em dia').length} note="Ambientes adimplentes" icon="check" tone="violet" />
                 <MetricCard label="Pendentes" value={pendingCount} note="Mensalidades em aberto" icon="alert" tone="orange" />
               </div>
-              <section className="admin-card admin-directory-card"><div className="admin-card-heading"><div><h2>Acompanhamento de mensalidades</h2><p>Valores ilustrativos, sem integração de cobrança</p></div></div>{renderEnvironmentRows(environments.filter((item) => item.billing === 'Pendente'), { showActions: false })}</section>
+              <section className="admin-card admin-directory-card"><div className="admin-card-heading"><div><h2>Acompanhamento de mensalidades</h2><p>Status financeiro cadastrado para cada ambiente</p></div></div>{renderEnvironmentRows(environments.filter((item) => item.billing === 'Pendente'), { showActions: false })}</section>
             </>
-          )}
+            )}
 
-          {section === 'announcements' && (
+            {section === 'announcements' && (
             <div className="admin-announcements-grid">
               <section className="admin-card admin-compose-card"><div className="admin-card-heading"><div><h2>Novo aviso</h2><p>Prepare uma comunicação para os ambientes.</p></div></div>
                 <form className="admin-form" onSubmit={publishAnnouncement}>
@@ -406,8 +468,7 @@ export default function AdminPanel({ user, theme, onToggleTheme, onLogout }) {
                 {announcements.map((item, index) => <article className="admin-announcement-row" key={`${item.title}-${index}`}><span className="admin-announcement-icon"><Icon name="message" size={18} /></span><div><strong>{item.title}</strong><small>{item.audience} · {item.date}</small></div><StatusBadge>{item.status === 'Publicado' ? 'Ativo' : 'Rascunho'}</StatusBadge></article>)}
               </section>
             </div>
-          )}
-
+            )}
         </div>
       </main>
 
@@ -422,6 +483,18 @@ export default function AdminPanel({ user, theme, onToggleTheme, onLogout }) {
           <fieldset className="admin-module-fieldset"><legend>Módulos liberados</legend>{featureNames.map((feature) => <label key={feature}><input type="checkbox" checked={Boolean(environmentForm.features[feature])} onChange={(event) => setEnvironmentForm((current) => ({ ...current, features: { ...current.features, [feature]: event.target.checked } }))} />{feature}</label>)}</fieldset>
           <div className="admin-modal-actions"><button type="button" className="admin-secondary-button" onClick={() => { setShowEnvironmentForm(false); setEditingEnvironment(null) }}>Cancelar</button><button type="submit" className="admin-primary-button">{editingEnvironment ? 'Salvar alterações' : 'Criar ambiente'}</button></div>
         </form>
+      </section></div>}
+
+      {showLabConfirmation && <div className="admin-modal-backdrop" role="presentation"><section className="admin-modal admin-lab-modal" role="dialog" aria-modal="true" aria-labelledby="admin-lab-title">
+        <button type="button" className="admin-modal-close" aria-label="Fechar" onClick={() => setShowLabConfirmation(false)}>×</button>
+        <span className="admin-modal-icon"><Icon name="flask" size={20} /></span>
+        <h2 id="admin-lab-title">Acessar o Lab em produção?</h2>
+        <p>Você abrirá a plataforma padrão com sua sessão de suporte. As alterações realizadas lá poderão afetar dados reais.</p>
+        <div className="admin-production-warning"><Icon name="alert" size={17} /><span>O Lab não é um ambiente isolado de testes.</span></div>
+        <div className="admin-modal-actions">
+          <button type="button" className="admin-secondary-button" onClick={() => setShowLabConfirmation(false)}>Cancelar</button>
+          <button type="button" className="admin-primary-button" onClick={() => { setShowLabConfirmation(false); onOpenLab() }}>Acessar Lab</button>
+        </div>
       </section></div>}
 
       {showUserForm && <div className="admin-modal-backdrop" role="presentation"><section className="admin-modal" role="dialog" aria-modal="true" aria-labelledby="create-user-title">

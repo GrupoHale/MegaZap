@@ -11,7 +11,7 @@ const platforms = [
   { id: 'ticket', label: 'Ticket', description: 'Solicitações e suporte', icon: 'ticket' },
 ]
 
-export default function PageHeader({ theme, onToggleTheme, workspace, onWorkspaceChange, user, profileOpen, onOpenProfile }) {
+export default function PageHeader({ theme, onToggleTheme, workspace, onWorkspaceChange, user, profileOpen, onOpenProfile, adminLabMode = false, onReturnToAdmin }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const switcherRef = useRef(null)
   const current = platforms.find((platform) => platform.id === workspace) || platforms[0]
@@ -50,6 +50,7 @@ export default function PageHeader({ theme, onToggleTheme, workspace, onWorkspac
         </div>
       </div>
       <div className="topbar-actions">
+        {adminLabMode && <button type="button" className="topbar-lab-back" onClick={onReturnToAdmin}><Icon name="grid" size={16} /><span>Voltar ao admin</span></button>}
         <ThemeToggle theme={theme} onToggle={onToggleTheme} />
         <button type="button" className="topbar-profile" aria-label={`Abrir perfil de ${user?.name || 'usuário'}`} aria-haspopup="dialog" aria-expanded={profileOpen} title="Meu perfil" onClick={onOpenProfile}>
           <Avatar initials={userInitials || 'U'} color="lilac" />

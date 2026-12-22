@@ -1,6 +1,6 @@
 # MegaZap
 
-Plataforma de atendimento, CRM, agenda, rotina e tickets. No Cloudflare, os dados de atendimento, cadastros compartilhados, negócios e atividades do CRM, catálogo de serviços e cartões de rotina são persistidos no D1 configurado no Wrangler. Tickets começam vazios e permanecem apenas na sessão atual.
+Plataforma de atendimento, CRM, agenda, rotina e tickets. No Cloudflare, os dados da aplicação são persistidos no PostgreSQL Neon, no schema isolado `megazap`. O Durable Object `MEGAZAP_STATE` continua responsável por atualizações em tempo real e mídias temporárias.
 
 ## Executar localmente
 
@@ -8,17 +8,17 @@ Plataforma de atendimento, CRM, agenda, rotina e tickets. No Cloudflare, os dado
 npm install
 ```
 
-Para usar o banco D1 local, aplique as migrações e inicie o Worker:
+Configure `DATABASE_URL` no `.env` com a conexão PostgreSQL e aplique o schema antes de iniciar o Worker:
 
 ```bash
-npm run db:migrate:local
+npm run db:migrate:postgres
 npm run admin:create
 npm run dev
 ```
 
-O Wrangler mantém o banco local em `.wrangler/state`. O comando compila os assets antes de iniciar o Worker; execute `npm run build` novamente depois de alterar o front-end. Para usar o front-end Vite com o backend de teste em memória (sem D1), execute `npm run api` e `npm run dev:vite` em terminais separados; esse modo não oferece autenticação persistida, então use `npm run dev` para validar login e D1.
+O comando compila os assets antes de iniciar o Worker; execute `npm run build` novamente depois de alterar o front-end. Para usar o front-end Vite com o backend de teste em memória, execute `npm run api` e `npm run dev:vite` em terminais separados; esse modo não oferece autenticação persistida.
 
-O primeiro administrador é criado uma única vez pelo terminal, sem senha padrão nem rota pública de cadastro. `npm run admin:create` solicita nome, e-mail e senha sem exibi-la; para o D1 remoto, use `npm run admin:create:remote` depois de aplicar as migrações. O terminal informa qual banco será usado. Após entrar, administradores podem cadastrar usuários e outros administradores na opção **Usuários**. As senhas são armazenadas como hashes bcrypt e as sessões usam cookies HttpOnly.
+O primeiro administrador é criado uma única vez pelo terminal, sem senha padrão nem rota pública de cadastro. `npm run admin:create` usa o `DATABASE_URL` do `.env` e solicita nome, e-mail e senha sem exibi-la. Após entrar, administradores podem cadastrar usuários e outros administradores na opção **Usuários**. As senhas são armazenadas como hashes bcrypt e as sessões usam cookies HttpOnly.
 
 Sem credenciais completas, `GUPSHUP_MODE=simulation` registra mensagens localmente. Com `GUPSHUP_API_KEY`, `GUPSHUP_SOURCE` e `GUPSHUP_APP_NAME` configurados, o envio usa produção por padrão; `GUPSHUP_MODE=sandbox` seleciona explicitamente o sandbox.
 
@@ -44,13 +44,20 @@ O chat permite enviar e receber imagens JPEG/PNG, áudios compatíveis e documen
 
 Na página **Templates**, cadastre o ID retornado pela Gupshup, o conteúdo com variáveis `{{1}}`, `{{2}}` e marque **Aprovado** somente após a aprovação real. A lista do seletor é consultada na API da Gupshup pelo `GUPSHUP_APP_ID`; se a consulta falhar ou retornar vazia, o seletor mostra o erro para diferenciar problemas de credenciais/app ID de uma conta sem templates. Na página **Contatos**, o botão de chat solicita os parâmetros e envia o template para o telefone do contato por `POST /api/template-messages`; após a aceitação da Gupshup, a conversa aparece na caixa de entrada.
 
-Crie o banco D1 na mesma conta Cloudflare em que o Worker será publicado e configure o ID retornado em `wrangler.toml` no binding `DB`. Faça login com `npx wrangler login` e execute:
+O schema PostgreSQL é criado no namespace isolado `megazap`; os objetos e dados existentes nos outros schemas do banco não são alterados. A migração cria somente estrutura e não copia dados do D1 nem do Durable Object. Se o schema `megazap` já contiver objetos sem o histórico de migração do MegaZap, o comando interrompe sem modificá-los.
 
 ```bash
-npm run db:create
+npm run db:migrate:postgres
 ```
 
-Copie o `database_id` exibido pelo comando para `wrangler.toml`. Confira também se o seletor de conta do Wrangler aponta para a mesma conta Cloudflare onde o Worker `megazap` será publicado. Em seguida, execute `npm run deploy:cloudflare`: o script aplica as migrações remotas e publica o Worker. Para aplicar as migrações separadamente, rode `npm run db:migrate:remote`. O binding D1 guarda o estado das conversas e mensagens, contatos, empresas, setores, operadores e filas, além dos negócios e atividades do CRM, cartões de serviços/agendamentos e cartões da rotina. Se o Durable Object antigo ainda tiver estado, ele é importado para D1 na primeira leitura. `MEGAZAP_STATE` continua sendo usado para WebSocket e mídias temporárias; KV não é necessário para a persistência normal.
+Configure `DATABASE_URL` como secret no Worker antes de publicar:
+
+```bash
+npx wrangler secret put DATABASE_URL
+npm run deploy:cloudflare
+```
+
+O comando de deploy aplica a migração usando o `.env` local, compila os assets e publica o Worker. Para publicar, autentique o Wrangler com `npx wrangler login`. As migrações antigas em `migrations/` são apenas o histórico do D1 e não são mais executadas.
 
 Em **Settings → Variables and Secrets**, configure `GUPSHUP_MODE` como `production`, `GUPSHUP_APP_ID` com o ID UUID do app que contém os templates, e `GUPSHUP_SOURCE` e `GUPSHUP_APP_NAME` com os dados do app de produção. Cadastre a chave de produção como secret `GUPSHUP_API_KEY` (em Workers, use `npx wrangler secret put GUPSHUP_API_KEY`). Para sandbox, use `GUPSHUP_MODE=sandbox` e as credenciais correspondentes. Nunca coloque a chave no código do front-end ou em arquivos versionados. Para apenas receber webhooks, mantenha o modo `simulation`; as credenciais de envio não são necessárias.
 
@@ -64,9 +71,9 @@ Atualizacoes em tempo real usam o Durable Object `MEGAZAP_STATE` e o WebSocket `
 
 Se o projeto foi criado no fluxo novo de Workers e a URL pública termina em `workers.dev`, publique também o Worker de roteamento deste repositório. O arquivo `wrangler.toml` aponta para `worker.js`, que encaminha `/webhooks/gupshup` e `/api/*` às Functions e serve o front-end pelos assets de `dist`.
 
-Na raiz deste projeto, execute `npm run deploy:cloudflare` após autenticar o Wrangler com `npx wrangler login` e preencher o ID do banco. O deploy exige que o projeto Workers possa publicar o Worker `megazap`. O endpoint GET do webhook deve responder `{"status":"ok","endpoint":"gupshup-webhook"}`.
+Na raiz deste projeto, execute `npm run deploy:cloudflare` após autenticar o Wrangler com `npx wrangler login` e configurar o secret `DATABASE_URL`. O deploy exige que o projeto Workers possa publicar o Worker `megazap`. O endpoint GET do webhook deve responder `{"status":"ok","endpoint":"gupshup-webhook"}`.
 
-Depois do primeiro deploy e da migração remota, crie o administrador inicial com `npm run admin:create:remote`. O comando exige uma sessão autenticada do Wrangler e não grava a senha em arquivos do repositório.
+Depois da migração, crie o administrador inicial com `npm run admin:create`. O comando usa a conexão do `.env` e não grava a senha em arquivos do repositório.
 
 ## Teste inicial da Gupshup
 
@@ -84,7 +91,7 @@ Depois do primeiro deploy e da migração remota, crie o administrador inicial c
    npm run gupshup:test
    ```
 
-Mensagens enviadas pela caixa de entrada e recebidas como eventos `message` no webhook criam/atualizam conversas no D1. Eventos de status são reconhecidos e ignorados; o conteúdo não é registrado em logs. A confirmação de envio da API indica que a Gupshup aceitou a mensagem para processamento; a entrega deve ser verificada pelo webhook. O teste de envio fixo só é executado quando `npm run gupshup:test` é chamado explicitamente.
+Mensagens enviadas pela caixa de entrada e recebidas como eventos `message` no webhook criam/atualizam conversas no PostgreSQL. Eventos de status são reconhecidos e ignorados; o conteúdo não é registrado em logs. A confirmação de envio da API indica que a Gupshup aceitou a mensagem para processamento; a entrega deve ser verificada pelo webhook. O teste de envio fixo só é executado quando `npm run gupshup:test` é chamado explicitamente.
 
 Para validar a aplicação:
 

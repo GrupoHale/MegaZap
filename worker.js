@@ -16,6 +16,23 @@ import {
   onRequestPostUsers,
 } from './functions/api/auth.js'
 import {
+  loadTenantRuntime,
+  onRequestDeleteImpersonation,
+  onRequestDeleteUser,
+  onRequestGetAdminAnnouncements,
+  onRequestGetEnvironments,
+  onRequestGetTenantAnnouncements,
+  onRequestGetUsers as getAdminUsers,
+  onRequestPostEnvironment,
+  onRequestPostEnvironmentBlock,
+  onRequestPostAdminAnnouncement,
+  onRequestPostImpersonate,
+  onRequestPostResetUser,
+  onRequestPostUser,
+  onRequestPutEnvironment,
+  resolveWebhookTenant,
+} from './functions/api/admin.js'
+import {
   onRequestGet as getWebhookStatus,
   onRequestPost as receiveWebhook,
 } from './functions/webhooks/gupshup.js'
@@ -160,9 +177,21 @@ export default {
       return json({ status: 'ok' })
     }
 
-    if (pathname === '/webhooks/gupshup') {
-      if (request.method === 'GET') return getWebhookStatus(context)
-      if (request.method === 'POST') return receiveWebhook(context)
+    if (pathname.startsWith('/webhooks/gupshup')) {
+      if (request.method === 'GET' && pathname === '/webhooks/gupshup') return getWebhookStatus(context)
+      if (request.method === 'POST') {
+        const webhookMatch = pathname.match(/^\/webhooks\/gupshup\/([a-f0-9]{64})$/i)
+        const token = webhookMatch?.[1]
+        if (!token) return json({ error: 'Informe o token do ambiente na URL do webhook.' }, 404)
+        try {
+          const environment = await resolveWebhookTenant(env, token)
+          if (!environment || environment.is_blocked) return json({ error: 'Ambiente não encontrado ou bloqueado.' }, 404)
+          context.env = await loadTenantRuntime(env, environment.id)
+          return receiveWebhook(context)
+        } catch (error) {
+          return errorResponse(error)
+        }
+      }
       return json({ error: 'Método não permitido.' }, 405)
     }
 
@@ -185,6 +214,50 @@ export default {
       }
     }
 
+    if (pathname.startsWith('/api/admin/')) {
+      if (!context.user?.isPlatformAdmin) return json({ error: 'Apenas o suporte pode gerenciar ambientes.' }, 403)
+      context.env = { ...env, IS_PLATFORM_ADMIN: true }
+      const environmentMatch = pathname.match(/^\/api\/admin\/environments\/([a-f0-9-]+)(\/block)?$/i)
+      const resetMatch = pathname.match(/^\/api\/admin\/users\/([a-f0-9-]+)\/password$/i)
+      const deleteUserMatch = pathname.match(/^\/api\/admin\/users\/([a-f0-9-]+)$/i)
+      if (pathname === '/api/admin/environments' && request.method === 'GET') return onRequestGetEnvironments(context)
+      if (pathname === '/api/admin/environments' && request.method === 'POST') return onRequestPostEnvironment(context)
+      if (environmentMatch && environmentMatch[2] && request.method === 'POST') {
+        return onRequestPostEnvironmentBlock({ ...context, params: { id: environmentMatch[1] } })
+      }
+      if (environmentMatch && !environmentMatch[2] && request.method === 'PUT') {
+        return onRequestPutEnvironment({ ...context, params: { id: environmentMatch[1] } })
+      }
+      if (pathname === '/api/admin/users' && request.method === 'GET') return getAdminUsers(context)
+      if (pathname === '/api/admin/users' && request.method === 'POST') return onRequestPostUser(context)
+      if (pathname === '/api/admin/announcements' && request.method === 'GET') return onRequestGetAdminAnnouncements(context)
+      if (pathname === '/api/admin/announcements' && request.method === 'POST') return onRequestPostAdminAnnouncement(context)
+      if (resetMatch && request.method === 'POST') {
+        return onRequestPostResetUser({ ...context, params: { id: resetMatch[1] } })
+      }
+      if (deleteUserMatch && request.method === 'DELETE') {
+        return onRequestDeleteUser({ ...context, params: { id: deleteUserMatch[1] } })
+      }
+      if (pathname === '/api/admin/impersonate' && request.method === 'POST') return onRequestPostImpersonate(context)
+      if (pathname === '/api/admin/impersonate' && request.method === 'DELETE') return onRequestDeleteImpersonation(context)
+      return json({ error: 'Rota administrativa não encontrada ou método não permitido.' }, 404)
+    }
+
+    if (pathname.startsWith('/api/')) {
+      try {
+        if (!context.user.tenantId) return json({ error: 'Selecione um ambiente no painel admin antes de acessar o Lab.' }, 403)
+        context.env = await loadTenantRuntime(env, context.user.tenantId, {
+          allowBlocked: context.user.isPlatformAdmin,
+        })
+      } catch (error) {
+        return errorResponse(error)
+      }
+    }
+
+    if (pathname === '/api/announcements' && request.method === 'GET') {
+      return onRequestGetTenantAnnouncements(context)
+    }
+
     if (pathname === '/api/inbox' && request.method === 'GET') {
       return getInbox(context)
     }
@@ -196,8 +269,8 @@ export default {
 
     if (pathname === '/api/inbox/events' && request.headers.get('Upgrade')?.toLowerCase() === 'websocket') {
       if (!env.MEGAZAP_STATE) return json({ error: 'Configure o binding Durable Object MEGAZAP_STATE para atualizações em tempo real.' }, 503)
-      const id = env.MEGAZAP_STATE.idFromName('megazap-inbox')
-      return env.MEGAZAP_STATE.get(id).fetch(request)
+      const id = context.env.MEGAZAP_STATE.idFromName(`megazap-inbox:${context.user.tenantId}`)
+      return context.env.MEGAZAP_STATE.get(id).fetch(request)
     }
 
     if (pathname === '/api/messages' && request.method === 'POST') {

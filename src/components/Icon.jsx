@@ -4,6 +4,7 @@ const paths = {
   layers: <><path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="m3 12 9 5 9-5M3 16l9 5 9-5" /></>,
   grid: <><rect x="3" y="3" width="8" height="8" rx="2" /><rect x="13" y="3" width="8" height="8" rx="2" /><rect x="3" y="13" width="8" height="8" rx="2" /><rect x="13" y="13" width="8" height="8" rx="2" /></>,
   building: <><path d="M3 21h18M5 21V5l7-3v19m0-14h7v14M8 7h1m-1 4h1m-1 4h1m8-2h1m-1 4h1" /></>,
+  flask: <><path d="M9 3h6" /><path d="M10 3v7L4.5 19a1.5 1.5 0 0 0 1.3 2.3h12.4a1.5 1.5 0 0 0 1.3-2.3L14 10V3Z" /><path d="M7.5 16h9" /></>,
   message: <><path d="M21 11.5a8.5 8.5 0 0 1-12.5 7.54L3 21l1.96-5.5A8.5 8.5 0 1 1 21 11.5Z" /><path d="M8 11h8M8 14h5" /></>,
   smile: <><circle cx="12" cy="12" r="9" /><path d="M8 14s1.5 2 4 2 4-2 4-2" /><path d="M9 9h.01M15 9h.01" /></>,
   zap: <path d="M13 2 3 14h7l-1 8 12-12h-7z" />,

@@ -1,5 +1,6 @@
 import { normalizePhone, samePhone, toWhatsAppDestination } from '../../src/utils/phone.js'
 import { DEFAULT_HUMAN_DEPARTMENT } from '../../src/utils/conversationQueue.js'
+import { getDB } from './db.js'
 
 const STORE_KEY = 'inbox-state'
 const DEFAULT_GUPSHUP_APP_ID = 'bf00ce26-a6aa-4b5a-96d3-7c70be307dba'
@@ -19,19 +20,19 @@ export function json(data, status = 200) {
 export function errorResponse(error) {
   if (error instanceof RequestError) return json({ error: error.message }, error.status)
   console.error('Falha interna na API:', error)
-  if (/no such table:\s*(?:app_data|users|user_sessions)\b/i.test(error?.message || '')) {
+  if (error?.code === '42P01' || /relation ["']?megazap\.(?:app_data|users|user_sessions)["']? does not exist/i.test(error?.message || '')) {
     return json({
-      error: 'O banco D1 ainda não tem o esquema da aplicação. Execute npm run db:migrate:remote e publique novamente.',
+      error: 'O PostgreSQL ainda não tem o esquema da aplicação. Execute npm run db:migrate:postgres e publique novamente.',
     }, 503)
   }
-  if (/D1 binding "DB" not configured/i.test(error?.message || '')) {
+  if (/DATABASE_URL is not configured/i.test(error?.message || '')) {
     return json({
-      error: 'O binding DB não está configurado neste Worker. Crie o banco D1, associe-o ao Worker e publique novamente.',
+      error: 'DATABASE_URL não está configurada neste Worker. Cadastre-a como secret no Cloudflare e publique novamente.',
     }, 503)
   }
-  if (/\bD1_ERROR\b|database (?:not found|does not exist)/i.test(error?.message || '')) {
+  if (/fetch failed|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|connection (?:refused|failed)/i.test(error?.message || '')) {
     return json({
-      error: 'O banco D1 configurado não foi encontrado ou está inacessível. Confirme se ele existe na mesma conta Cloudflare e se o ID em wrangler.toml está correto.',
+      error: 'O PostgreSQL configurado está inacessível. Confirme DATABASE_URL e a disponibilidade do banco.',
     }, 503)
   }
   return json({ error: 'Erro interno no servidor de teste.' }, 500)
@@ -63,11 +64,22 @@ export async function readPayload(request) {
 }
 
 export function getGupshupMode(env) {
+  if (env.DATABASE_TENANT_ID) {
+    const hasTenantCredentials = ['GUPSHUP_API_KEY', 'GUPSHUP_SOURCE', 'GUPSHUP_APP_NAME']
+      .every((key) => typeof env[key] === 'string' && env[key].trim())
+    return hasTenantCredentials ? 'production' : 'simulation'
+  }
   const configuredMode = String(env.GUPSHUP_MODE || '').trim().toLowerCase()
   if (['simulation', 'sandbox', 'production'].includes(configuredMode)) return configuredMode
   const hasProductionCredentials = ['GUPSHUP_API_KEY', 'GUPSHUP_SOURCE', 'GUPSHUP_APP_NAME']
     .every((key) => typeof env[key] === 'string' && env[key].trim())
   return hasProductionCredentials ? 'production' : 'simulation'
+}
+
+function getInboxStateStub(env) {
+  const namespace = env.DATABASE_TENANT_ID || 'unassigned'
+  const id = env.MEGAZAP_STATE.idFromName(`megazap-inbox:${namespace}`)
+  return env.MEGAZAP_STATE.get(id)
 }
 
 function deduplicatePhoneRecords(records, preferActive = false) {
@@ -109,19 +121,17 @@ function deduplicateStatePhones(state) {
 }
 
 export async function getState(env) {
-  if (env.DB) {
-    const stored = await env.DB.prepare('SELECT value FROM app_data WHERE key = ?').bind(STORE_KEY).first()
+  if (env.DATABASE_URL || env.DB) {
+    const db = getDB(env)
+    const stored = await db.prepare('SELECT value FROM app_data WHERE key = ?').bind(STORE_KEY).first()
     if (stored) {
       const state = JSON.parse(stored.value)
       if (deduplicateStatePhones(state)) await saveState(env, state)
       return state
     }
 
-    const [legacyState, workspaceRecord] = await Promise.all([
-      getLegacyState(env),
-      env.DB.prepare('SELECT value FROM app_data WHERE key = ?').bind('workspace').first(),
-    ])
-    const initialState = legacyState || createEmptyState()
+    const workspaceRecord = await db.prepare('SELECT value FROM app_data WHERE key = ?').bind('workspace').first()
+    const initialState = createEmptyState()
     if (workspaceRecord) {
       const workspace = JSON.parse(workspaceRecord.value)
       const workspaceContacts = workspace.data?.contacts
@@ -147,8 +157,7 @@ export async function getState(env) {
 
 async function getLegacyState(env) {
   if (env.MEGAZAP_STATE) {
-    const id = env.MEGAZAP_STATE.idFromName('megazap-inbox')
-    const stub = env.MEGAZAP_STATE.get(id)
+    const stub = getInboxStateStub(env)
     const response = await stub.fetch('https://inbox/state')
     const state = await response.json()
     if (state) {
@@ -177,17 +186,16 @@ async function getLegacyState(env) {
 }
 
 export async function saveState(env, state) {
-  if (env.DB) {
-    await env.DB.prepare(`
+  if (env.DATABASE_URL || env.DB) {
+    await getDB(env).prepare(`
       INSERT INTO app_data (key, value, updated_at) VALUES (?, ?, ?)
-      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+      ON CONFLICT(tenant_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
     `).bind(STORE_KEY, JSON.stringify(state), Date.now()).run()
     return
   }
 
   if (env.MEGAZAP_STATE) {
-    const id = env.MEGAZAP_STATE.idFromName('megazap-inbox')
-    const stub = env.MEGAZAP_STATE.get(id)
+    const stub = getInboxStateStub(env)
     const response = await stub.fetch('https://inbox/state', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -202,9 +210,8 @@ export async function saveState(env, state) {
 
 export async function notifyInboxSubscribers(env) {
   if (!env.MEGAZAP_STATE) return
-  const id = env.MEGAZAP_STATE.idFromName('megazap-inbox')
   try {
-    await env.MEGAZAP_STATE.get(id).fetch('https://inbox/notify', { method: 'POST' })
+    await getInboxStateStub(env).fetch('https://inbox/notify', { method: 'POST' })
   } catch {
     // A falha de notificaÃ§Ã£o nÃ£o deve causar reenvio do webhook pelo provedor.
   }
@@ -312,7 +319,7 @@ export async function storeTemporaryMedia(env, { id, data, mimeType, fileName })
   if (!env.MEGAZAP_STATE) {
     throw new RequestError(503, 'Configure o Durable Object MEGAZAP_STATE para hospedar mídias temporárias.')
   }
-  const stub = env.MEGAZAP_STATE.get(env.MEGAZAP_STATE.idFromName('megazap-inbox'))
+  const stub = getInboxStateStub(env)
   const response = await stub.fetch(`https://inbox/media/${id}`, {
     method: 'PUT',
     headers: {
@@ -671,7 +678,9 @@ export async function fetchGupshupTemplates(env) {
   if (!env.GUPSHUP_API_KEY?.trim()) {
     throw new RequestError(503, 'Configure GUPSHUP_API_KEY para consultar os templates da Gupshup.')
   }
-  const appId = env.GUPSHUP_APP_ID?.trim() || DEFAULT_GUPSHUP_APP_ID
+  const appId = env.GUPSHUP_APP_ID?.trim()
+    || (env.DATABASE_TENANT_ID ? '' : DEFAULT_GUPSHUP_APP_ID)
+  if (!appId) throw new RequestError(503, 'Configure o GUPSHUP_APP_ID deste ambiente.')
   let response
   try {
     response = await fetch(`https://api.gupshup.io/wa/app/${encodeURIComponent(appId)}/template`, {

@@ -1,13 +1,14 @@
 import { getQueueNameForDepartment } from '../../src/utils/conversationQueue.js'
+import { getPostgresDB } from './postgres.js'
 
 /**
- * Cloudflare D1 Database Layer for MegaZap
+ * PostgreSQL database layer for MegaZap, using D1-compatible query methods.
  * Provides persistent storage for conversations, contacts, companies, operators, messages, etc.
  */
 
 // ===== SCHEMA =====
 /*
--- Run this in D1 console or via wrangler d1 execute:
+-- Historical D1 schema reference. Current schema is postgres-migrations/0001_initial_schema.sql.
 CREATE TABLE IF NOT EXISTS companies (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -192,11 +193,16 @@ CREATE TABLE IF NOT EXISTS tickets (
 );
 */
 
-export function getDB(env) {
-  if (!env.DB) {
-    throw new Error('D1 binding "DB" not configured. Add [[d1_databases]] binding in wrangler.toml')
+export function getDB(env, options = {}) {
+  if (env.DATABASE_URL) {
+    return getPostgresDB(env, {
+      tenantId: env.DATABASE_TENANT_ID || null,
+      isPlatformAdmin: env.IS_PLATFORM_ADMIN === true,
+      ...options,
+    })
   }
-  return env.DB
+  if (env.DB) return env.DB
+  throw new Error('DATABASE_URL is not configured for this Worker.')
 }
 
 // ===== HELPERS =====
@@ -540,7 +546,7 @@ export async function getConversationTags(db, conversationId) {
 export async function setConversationTags(db, conversationId, tagIds) {
   await db.prepare('DELETE FROM conversation_tags WHERE conversation_id = ?').bind(conversationId).run()
   for (const tagId of tagIds) {
-    await db.prepare('INSERT OR IGNORE INTO conversation_tags (conversation_id, tag_id) VALUES (?, ?)').bind(conversationId, tagId).run()
+    await db.prepare('INSERT INTO conversation_tags (conversation_id, tag_id) VALUES (?, ?) ON CONFLICT (conversation_id, tag_id) DO NOTHING').bind(conversationId, tagId).run()
   }
 }
 

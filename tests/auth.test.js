@@ -22,7 +22,7 @@ function createDatabase(initialUsers = []) {
         return {
           async first() {
             if (statement.includes('select count(*) as count from users')) return { count: users.size }
-            if (statement.includes('from users where email =')) {
+            if (statement.includes('from users where email =') || statement.includes('from users where lower(email) =')) {
               return [...users.values()].find((user) => user.email.toLowerCase() === String(values[0]).toLowerCase()) || null
             }
             if (statement.includes('from users where id =')) {

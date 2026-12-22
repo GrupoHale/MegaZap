@@ -83,6 +83,7 @@ function App() {
   const [authError, setAuthError] = useState('')
   const [setupRequired, setSetupRequired] = useState(false)
   const [adminRoute, setAdminRoute] = useState(false)
+  const [adminLabMode, setAdminLabMode] = useState(false)
   const [activePage, setActivePage] = useState(() => getPlatformRoute(window.location.pathname).activePage)
   const [profileOpen, setProfileOpen] = useState(false)
 
@@ -92,6 +93,7 @@ function App() {
     const destination = isSuperAdmin(user) ? '/admin' : platformPaths.inbox
     window.history.replaceState(null, '', destination)
     setAdminRoute(isSuperAdmin(user))
+    setAdminLabMode(false)
   }
 
   async function handleLogout() {
@@ -104,10 +106,27 @@ function App() {
       setActivePage('inbox')
       setWorkspace('service')
       setAdminRoute(false)
+      setAdminLabMode(false)
       window.history.replaceState(null, '', platformPaths.inbox)
     } catch (error) {
       setStoreError(`Não foi possível encerrar a sessão: ${error.message}`)
     }
+  }
+
+  function openAdminLab() {
+    if (!isSuperAdmin(authUser)) return
+    window.history.pushState(null, '', platformPaths.inbox)
+    setAdminRoute(false)
+    setAdminLabMode(true)
+    setActivePage('inbox')
+    setWorkspace('service')
+  }
+
+  function returnToAdminPanel() {
+    if (!isSuperAdmin(authUser)) return
+    window.history.replaceState(null, '', '/admin')
+    setAdminLabMode(false)
+    setAdminRoute(true)
   }
   const [workspace, setWorkspace] = useState(() => getPlatformRoute(window.location.pathname).workspace)
   const [crmSection, setCrmSection] = useState('Visão geral')
@@ -178,6 +197,7 @@ function App() {
     function syncPlatformRoute() {
       const path = window.location.pathname.replace(/\/+$/, '') || '/'
       if (path === '/admin') {
+        setAdminLabMode(false)
         if (authUser && !isSuperAdmin(authUser)) {
           window.history.replaceState(null, '', platformPaths.inbox)
           setAdminRoute(false)
@@ -703,11 +723,12 @@ function App() {
           theme={theme}
           onToggleTheme={toggleTheme}
           onLogout={handleLogout}
+          onOpenLab={openAdminLab}
         />
       ) : (
         <>
           <Sidebar user={authUser} activePage={activePage === 'crm' ? crmSection : activePage === 'agenda' ? agendaSection : activePage} workspace={workspace} onNavigate={navigateToPage} />
-          <PageHeader theme={theme} onToggleTheme={toggleTheme} workspace={workspace} user={authUser} profileOpen={profileOpen} onOpenProfile={() => setProfileOpen(true)} onWorkspaceChange={changeWorkspace} />
+          <PageHeader theme={theme} onToggleTheme={toggleTheme} workspace={workspace} user={authUser} profileOpen={profileOpen} onOpenProfile={() => setProfileOpen(true)} onWorkspaceChange={changeWorkspace} adminLabMode={adminLabMode} onReturnToAdmin={returnToAdminPanel} />
           {storeError && <div role="alert" className="app-store-error">{storeError}</div>}
           <main className="main-area">
             <div className="page-transition" key={activePage}>
