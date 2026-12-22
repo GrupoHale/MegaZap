@@ -459,8 +459,8 @@ export default function AdminPanel({ user, theme, onToggleTheme, onLogout, onOpe
               <section className="admin-card admin-compose-card"><div className="admin-card-heading"><div><h2>Novo aviso</h2><p>Prepare uma comunicação para os ambientes.</p></div></div>
                 <form className="admin-form" onSubmit={publishAnnouncement}>
                   <label>Título<input name="announcement-title" required maxLength="100" placeholder="Ex.: Novidade na plataforma" /></label>
-                  <label>Mensagem<textarea name="announcement-body" rows="5" placeholder="Escreva os detalhes do aviso..." /></label>
-                  <label>Destinatários<select name="announcement-audience"><option>Todos os ambientes</option>{environments.map((environment) => <option key={environment.id}>{environment.name}</option>)}</select></label>
+                  <label>Mensagem<textarea name="announcement-body" rows="5" required placeholder="Escreva os detalhes do aviso..." /></label>
+                  <label>Destinatários<select name="announcement-audience"><option value="all">Todos os ambientes</option>{environments.map((environment) => <option key={environment.id} value={environment.id}>{environment.name}</option>)}</select></label>
                   <button type="submit" className="admin-primary-button"><Icon name="send" size={16} /> Preparar aviso</button>
                 </form>
               </section>
@@ -481,6 +481,12 @@ export default function AdminPanel({ user, theme, onToggleTheme, onLogout, onOpe
           <label>E-mail de acesso<input required type="email" value={environmentForm.email} onChange={(event) => setEnvironmentForm((current) => ({ ...current, email: event.target.value }))} placeholder="nome@empresa.com.br" /></label>
           <div className="admin-form-row"><label>Plano<select value={environmentForm.plan} onChange={(event) => setEnvironmentForm((current) => ({ ...current, plan: event.target.value }))}><option>Essencial</option><option>Pro</option><option>Business</option></select></label><label>Mensalidade (R$)<input required type="number" min="0" step="0.01" value={environmentForm.monthly} onChange={(event) => setEnvironmentForm((current) => ({ ...current, monthly: event.target.value }))} /></label></div>
           <fieldset className="admin-module-fieldset"><legend>Módulos liberados</legend>{featureNames.map((feature) => <label key={feature}><input type="checkbox" checked={Boolean(environmentForm.features[feature])} onChange={(event) => setEnvironmentForm((current) => ({ ...current, features: { ...current.features, [feature]: event.target.checked } }))} />{feature}</label>)}</fieldset>
+          <fieldset className="admin-module-fieldset"><legend>Integração Gupshup</legend>
+            <label>GUPSHUP_SOURCE<input value={environmentForm.gupshupSource} onChange={(event) => setEnvironmentForm((current) => ({ ...current, gupshupSource: event.target.value }))} autoComplete="off" /></label>
+            <label>GUPSHUP_APP_NAME<input value={environmentForm.gupshupAppName} onChange={(event) => setEnvironmentForm((current) => ({ ...current, gupshupAppName: event.target.value }))} autoComplete="off" /></label>
+            <label>GUPSHUP_API_KEY<input type="password" value={environmentForm.gupshupApiKey} onChange={(event) => setEnvironmentForm((current) => ({ ...current, gupshupApiKey: event.target.value }))} autoComplete="new-password" placeholder={editingEnvironment?.hasGupshupApiKey ? 'Já configurada; preencha para substituir' : ''} /></label>
+            <label>GUPSHUP_APP_ID<input value={environmentForm.gupshupAppId} onChange={(event) => setEnvironmentForm((current) => ({ ...current, gupshupAppId: event.target.value }))} autoComplete="off" /></label>
+          </fieldset>
           <div className="admin-modal-actions"><button type="button" className="admin-secondary-button" onClick={() => { setShowEnvironmentForm(false); setEditingEnvironment(null) }}>Cancelar</button><button type="submit" className="admin-primary-button">{editingEnvironment ? 'Salvar alterações' : 'Criar ambiente'}</button></div>
         </form>
       </section></div>}

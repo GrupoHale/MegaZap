@@ -335,6 +335,9 @@ function App() {
   }
 
   function changeWorkspace(nextWorkspace) {
+    const featureByWorkspace = { service: 'Atendimento', routine: 'Atendimento', crm: 'CRM', agenda: 'Agenda', ticket: 'Tickets' }
+    const requiredFeature = featureByWorkspace[nextWorkspace]
+    if (authUser.features && requiredFeature && authUser.features[requiredFeature] !== true) return
     setWorkspace(nextWorkspace)
     if (nextWorkspace === 'crm') {
       setActivePage('crm')

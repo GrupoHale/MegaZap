@@ -249,6 +249,11 @@ export default {
         context.env = await loadTenantRuntime(env, context.user.tenantId, {
           allowBlocked: context.user.isPlatformAdmin,
         })
+        const needsService = ['/api/inbox', '/api/messages', '/api/media-messages', '/api/template-messages', '/api/templates', '/api/conversation/status'].includes(pathname)
+          || pathname.startsWith('/api/media/')
+        if (needsService && context.env.TENANT_FEATURES?.Atendimento !== true) {
+          return json({ error: 'O módulo de Atendimento não está habilitado para este ambiente.' }, 403)
+        }
       } catch (error) {
         return errorResponse(error)
       }

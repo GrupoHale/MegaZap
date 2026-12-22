@@ -15,6 +15,15 @@ export default function PageHeader({ theme, onToggleTheme, workspace, onWorkspac
   const [menuOpen, setMenuOpen] = useState(false)
   const switcherRef = useRef(null)
   const current = platforms.find((platform) => platform.id === workspace) || platforms[0]
+  const enabledPlatforms = platforms.filter((platform) => {
+    const features = user?.features
+    if (!features) return true
+    if (platform.id === 'service' || platform.id === 'routine') return features.Atendimento === true
+    if (platform.id === 'crm') return features.CRM === true
+    if (platform.id === 'agenda') return features.Agenda === true
+    if (platform.id === 'ticket') return features.Tickets === true
+    return false
+  })
   const userInitials = String(user?.name || '').split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase()
 
   useEffect(() => {
@@ -41,7 +50,7 @@ export default function PageHeader({ theme, onToggleTheme, workspace, onWorkspac
             <span>{current.label}</span><Icon name="down" size={15} />
           </button>
           {menuOpen && <div className="platform-switcher-menu" role="menu" aria-label="Selecionar plataforma">
-            {platforms.map((platform) => <button key={platform.id} role="menuitemradio" aria-checked={workspace === platform.id} className={workspace === platform.id ? 'selected' : ''} onClick={() => { onWorkspaceChange(platform.id); setMenuOpen(false) }}>
+            {enabledPlatforms.map((platform) => <button key={platform.id} role="menuitemradio" aria-checked={workspace === platform.id} className={workspace === platform.id ? 'selected' : ''} onClick={() => { onWorkspaceChange(platform.id); setMenuOpen(false) }}>
               <span className="platform-option-icon"><Icon name={platform.icon} size={17} /></span>
               <span className="platform-option-copy"><strong>{platform.label}</strong><small>{platform.description}</small></span>
               {workspace === platform.id && <Icon name="check" size={16} className="platform-option-check" />}
