@@ -18,6 +18,7 @@ import {
 import {
   loadTenantRuntime,
   onRequestDeleteImpersonation,
+  onRequestDeleteEnvironment,
   onRequestDeleteUser,
   onRequestGetAdminAnnouncements,
   onRequestGetEnvironments,
@@ -230,6 +231,9 @@ export default {
       }
       if (environmentMatch && !environmentMatch[2] && request.method === 'PUT') {
         return onRequestPutEnvironment({ ...context, params: { id: environmentMatch[1] } })
+      }
+      if (environmentMatch && !environmentMatch[2] && request.method === 'DELETE') {
+        return onRequestDeleteEnvironment({ ...context, params: { id: environmentMatch[1] } })
       }
       if (pathname === '/api/admin/users' && request.method === 'GET') return getAdminUsers(context)
       if (pathname === '/api/admin/users' && request.method === 'POST') return onRequestPostUser(context)

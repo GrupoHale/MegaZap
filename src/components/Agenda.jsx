@@ -4,62 +4,26 @@ import Icon from './Icon.jsx'
 import AgendaBoard from './AgendaBoard.jsx'
 import AgendaTeam from './AgendaTeam.jsx'
 import AppointmentForm from './AppointmentForm.jsx'
-import { readAgendaData, saveAgendaData } from '../services/agendaStore.js'
+import { defaultServices, defaultTechnicians, readAgendaData, saveAgendaData } from '../services/agendaStore.js'
 import { readPersistentData, writePersistentData } from '../services/persistentStore.js'
 
-const initialServices = [
-  { name: 'Instalação', detail: 'Instalação de rastreador e configuração', duration: '1h 30min', color: 'install', icon: 'plus' },
-  { name: 'Manutenção', detail: 'Diagnóstico e reparo do equipamento', duration: '1h', color: 'maintenance', icon: 'settings' },
-  { name: 'Retirada', detail: 'Desinstalação e recolhimento do aparelho', duration: '1h', color: 'removal', icon: 'transfer' },
-  { name: 'Inspeção', detail: 'Verificação preventiva do veículo', duration: '45min', color: 'inspection', icon: 'check' },
-]
-const initialTechnicians = [
-  { name: 'Carlos Mendes', roles: ['Instala\u00e7\u00e3o'], initials: 'CM', color: 'blue' },
-  { name: 'Mariana Costa', roles: ['Inspe\u00e7\u00e3o'], initials: 'MC', color: 'lilac' },
-  { name: 'Rafael Oliveira', roles: ['Manuten\u00e7\u00e3o'], initials: 'RO', color: 'mint' },
-  { name: 'Bruno Santos', roles: ['Retirada'], initials: 'BS', color: 'peach' },
-]
 const hours = Array.from({ length: 11 }, (_, i) => i + 8)
 const idFor = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 const dateLabel = (date, options = { day: '2-digit', month: 'short' }) => new Intl.DateTimeFormat('pt-BR', options).format(date)
 const weekStart = (date) => { const result = new Date(date); result.setHours(0, 0, 0, 0); result.setDate(result.getDate() - ((result.getDay() + 6) % 7)); return result }
 
-function initialAppointments(anchor) {
-  const monday = weekStart(anchor)
-  const rows = [
-    [0, '08:30', 'Instalação', 'Lucas Ferreira', 'Toyota Corolla · ABC1D23', 'Carlos Mendes', 'CM', 'blue', 'Rua das Palmeiras, 240'],
-    [0, '10:30', 'Manutenção', 'Patrícia Nunes', 'Hyundai HB20 · FGH4I56', 'Rafael Oliveira', 'RO', 'mint', 'Av. Central, 880'],
-    [0, '14:00', 'Inspeção', 'Eduardo Lima', 'Fiat Argo · JKL7M89', 'Mariana Costa', 'MC', 'lilac', 'Rua do Mercado, 52'],
-    [1, '09:00', 'Retirada', 'Camila Rocha', 'Chevrolet Onix · NOP1Q23', 'Bruno Santos', 'BS', 'peach', 'Alameda Santos, 101'],
-    [1, '11:00', 'Instalação', 'Roberto Alves', 'VW T-Cross · RST4U56', 'Carlos Mendes', 'CM', 'blue', 'Rua Vergueiro, 1410'],
-    [1, '15:30', 'Manutenção', 'Aline Martins', 'Jeep Renegade · VWX7Y89', 'Rafael Oliveira', 'RO', 'mint', 'Av. Paulista, 900'],
-    [2, '08:00', 'Inspeção', 'Felipe Barros', 'Honda Civic · ZAB1C23', 'Mariana Costa', 'MC', 'lilac', 'Rua Harmonia, 75'],
-    [2, '10:00', 'Instalação', 'Juliana Freire', 'Renault Kwid · DEF4G56', 'Carlos Mendes', 'CM', 'blue', 'Rua Clélia, 312'],
-    [2, '13:30', 'Retirada', 'André Ribeiro', 'Ford Ka · HIJ7K89', 'Bruno Santos', 'BS', 'peach', 'Av. Ibirapuera, 2200'],
-    [3, '09:30', 'Manutenção', 'Beatriz Souza', 'Nissan Kicks · LMN1O23', 'Rafael Oliveira', 'RO', 'mint', 'Rua dos Pinheiros, 68'],
-    [3, '13:00', 'Instalação', 'Marcelo Gomes', 'VW Polo · PQR4S56', 'Carlos Mendes', 'CM', 'blue', 'Rua Augusta, 1520'],
-    [4, '08:30', 'Inspeção', 'Renata Dias', 'Fiat Pulse · TUV7W89', 'Mariana Costa', 'MC', 'lilac', 'Av. Jabaquara, 600'],
-    [4, '11:30', 'Instalação', 'Thiago Castro', 'Toyota Yaris · XYZ1A23', 'Carlos Mendes', 'CM', 'blue', 'Rua Funchal, 410'],
-    [5, '09:00', 'Manutenção', 'Sérgio Lopes', 'Chevrolet Tracker · BCD4E56', 'Rafael Oliveira', 'RO', 'mint', 'Rua Apinajés, 500'],
-  ]
-  return rows.map(([offset, time, service, client, vehicle, technician, initials, color, address], index) => {
-    const date = new Date(monday); date.setDate(date.getDate() + offset)
-    return { id: index + 1, date: idFor(date), time, service, client, vehicle, technician, initials, color, address, status: index < 3 ? 'Em andamento' : 'Confirmado' }
-  })
-}
-
 export default function Agenda({ section = 'Calendário', onSectionChange }) {
   const [selectedWeek, setSelectedWeek] = useState(() => weekStart(new Date()))
-  const [appointments, setAppointments] = useState(() => readAgendaData()?.appointments || initialAppointments(new Date()))
-  const [technicians, setTechnicians] = useState(() => readAgendaData()?.technicians || initialTechnicians)
-  const [services, setServices] = useState(initialServices)
+  const [appointments, setAppointments] = useState(() => readAgendaData()?.appointments || [])
+  const [technicians, setTechnicians] = useState(() => readAgendaData()?.technicians || defaultTechnicians)
+  const [services, setServices] = useState(defaultServices)
   const [servicesLoaded, setServicesLoaded] = useState(false)
   const [filter, setFilter] = useState('Todos os serviços')
   const [showForm, setShowForm] = useState(false)
   const [showServiceForm, setShowServiceForm] = useState(false)
   const [serviceForm, setServiceForm] = useState({ name: '', detail: '' })
   const [showTechnicianForm, setShowTechnicianForm] = useState(false)
-  const [technicianForm, setTechnicianForm] = useState({ name: '', roles: initialServices[0]?.name ? [initialServices[0].name] : [] })
+  const [technicianForm, setTechnicianForm] = useState({ name: '', roles: [] })
   const [notice, setNotice] = useState('')
   const weekDates = useMemo(() => Array.from({ length: 7 }, (_, index) => { const date = new Date(selectedWeek); date.setDate(date.getDate() + index); return date }), [selectedWeek])
   const visibleAppointments = useMemo(() => appointments.filter((appointment) => (filter === 'Todos os serviços' || appointment.service === filter) && weekDates.some((date) => idFor(date) === appointment.date)), [appointments, filter, weekDates])
@@ -70,8 +34,9 @@ export default function Agenda({ section = 'Calendário', onSectionChange }) {
       .then((saved) => {
         if (!active) return
         const legacyData = readAgendaData()
-        setAppointments(Array.isArray(saved?.appointments) ? saved.appointments : legacyData?.appointments || initialAppointments(new Date()))
-        setServices(Array.isArray(saved?.services) ? saved.services : legacyData?.services || initialServices)
+        setAppointments(Array.isArray(saved?.appointments) ? saved.appointments : legacyData?.appointments || [])
+        setTechnicians(Array.isArray(legacyData?.technicians) ? legacyData.technicians : defaultTechnicians)
+        setServices(Array.isArray(saved?.services) ? saved.services : legacyData?.services || defaultServices)
         setServicesLoaded(true)
       })
       .catch((error) => {

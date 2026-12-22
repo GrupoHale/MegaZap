@@ -70,7 +70,7 @@ export function createDefaultEnvironmentSettings(year = getCurrentYear('America/
       key,
       { ...defaultDay, enabled: !['saturday', 'sunday'].includes(key) },
     ])),
-    holidays: getBrazilNationalHolidays(year).sort((left, right) => left.date.localeCompare(right.date)),
+    holidays: [],
     nationalHolidayYears: [year],
     messages: Object.fromEntries(messageTypes.map(({ key }) => [key, []])),
   }

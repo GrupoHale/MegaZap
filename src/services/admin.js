@@ -49,6 +49,10 @@ export function setEnvironmentBlocked(id, blocked) {
   })
 }
 
+export function deleteEnvironment(id) {
+  return request(`/api/admin/environments/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
 export function createEnvironmentUser(user) {
   return request('/api/admin/users', { method: 'POST', body: JSON.stringify(user) })
 }

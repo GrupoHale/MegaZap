@@ -190,6 +190,31 @@ export async function onRequestPostEnvironmentBlock({ env, request, user, params
   }
 }
 
+export async function onRequestDeleteEnvironment({ env, user, params }) {
+  try {
+    const db = getPlatformDB(env, user)
+    const environment = await db.prepare('SELECT id FROM environments WHERE id = ?').bind(params.id).first()
+    if (!environment) throw new RequestError(404, 'Ambiente não encontrado.')
+
+    // Remova as sessões e os dados do tenant antes do registro protegido por FKs.
+    await db.prepare('UPDATE user_sessions SET impersonated_tenant_id = NULL WHERE impersonated_tenant_id = ?')
+      .bind(params.id).run()
+    await db.prepare('DELETE FROM user_sessions WHERE tenant_id = ?').bind(params.id).run()
+    for (const table of [
+      'messages', 'conversation_tags', 'conversations', 'tickets', 'deals', 'contacts',
+      'companies', 'operators', 'departments', 'queues', 'quick_replies', 'templates',
+      'tags', 'app_data', 'announcements',
+    ]) {
+      await db.prepare(`DELETE FROM ${table} WHERE tenant_id = ?`).bind(params.id).run()
+    }
+    await db.prepare('DELETE FROM users WHERE tenant_id = ?').bind(params.id).run()
+    await db.prepare('DELETE FROM environments WHERE id = ?').bind(params.id).run()
+    return json({ deleted: true })
+  } catch (error) {
+    return errorResponse(error)
+  }
+}
+
 export async function onRequestGetUsers({ env, user }) {
   try {
     const db = getPlatformDB(env, user)
