@@ -169,9 +169,12 @@ export class InboxState extends DurableObject {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, executionContext) {
     const { pathname } = new URL(request.url)
     const context = { request, env }
+    if (typeof executionContext?.waitUntil === 'function') {
+      context.waitUntil = executionContext.waitUntil.bind(executionContext)
+    }
 
     if (pathname === '/health' && request.method === 'GET') {
       return json({ status: 'ok' })

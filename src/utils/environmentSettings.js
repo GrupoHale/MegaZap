@@ -119,7 +119,15 @@ export function normalizeEnvironmentSettings(value) {
       : [],
   ]))
 
-  return { timezone, businessHours, holidays, nationalHolidayYears: [currentYear], messages }
+  const knowledgeBase = typeof value.ai?.knowledgeBase === 'string'
+    ? value.ai.knowledgeBase.slice(0, 100_000)
+    : ''
+  const ai = {
+    enabled: typeof value.ai?.enabled === 'boolean' ? value.ai.enabled : true,
+    knowledgeBase,
+  }
+
+  return { timezone, businessHours, holidays, nationalHolidayYears: [currentYear], messages, ai }
 }
 
 function isValidDate(value) {
@@ -164,6 +172,10 @@ export function getEnvironmentSettingsValidationError(value) {
       || messages.some((message) => typeof message !== 'string' || !message.trim() || message.length > 1000)) {
       return `Revise as mensagens cadastradas em "${title}". Cada situação aceita até 20 mensagens de 1000 caracteres.`
     }
+  }
+  if (!value.ai || typeof value.ai.enabled !== 'boolean'
+    || typeof value.ai.knowledgeBase !== 'string' || value.ai.knowledgeBase.length > 100_000) {
+    return 'Revise as configurações de Inteligência Artificial. A base de conhecimento aceita até 100.000 caracteres.'
   }
   return ''
 }

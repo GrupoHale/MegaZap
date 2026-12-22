@@ -1,19 +1,18 @@
 import {
   addMessage, errorResponse, extractIncomingMessage, getGupshupMode, getOrCreateConversation,
-  getState, json, normalizePhone, notifyInboxSubscribers, readPayload, saveState,
+  getState, getStoredAppData, json, normalizePhone, notifyInboxSubscribers, readPayload, saveState,
   sendToGupshup, storeIncomingMedia,
 } from '../_lib/inbox.js'
 import { generateGroqLeadReply, isAiAutoReplyEnabled } from '../_lib/groq.js'
 import { formatEnvironmentMessage, getInboundEnvironmentMessage, normalizeEnvironmentSettings } from '../../src/utils/environmentSettings.js'
 import { getQueueNameForDepartment } from '../../src/utils/conversationQueue.js'
-import { getDB } from '../_lib/db.js'
 
 export function onRequestGet() {
   return json({ status: 'ok', endpoint: 'gupshup-webhook' })
 }
 
-async function respondWithAi(env, phone, incomingMessageId) {
-  if (!isAiAutoReplyEnabled(env)) {
+async function respondWithAi(env, phone, incomingMessageId, environmentSettings) {
+  if (!isAiAutoReplyEnabled(env, environmentSettings)) {
     console.info('AI auto-reply skipped', { reason: 'disabled' })
     return
   }
@@ -41,7 +40,9 @@ async function respondWithAi(env, phone, incomingMessageId) {
   }
 
   console.info('AI reply generation started', { provider: 'groq' })
-  const reply = await generateGroqLeadReply(env, history)
+  const reply = await generateGroqLeadReply(env, history, {
+    knowledgeBase: environmentSettings.ai.knowledgeBase,
+  })
   console.info('AI reply generated', { provider: 'groq', handoff: reply.handoff })
 
   const currentState = await getState(env)
@@ -120,12 +121,13 @@ export async function onRequestPost(context) {
       return json({ received: true, duplicate: true })
     }
     const savedSettings = env.DATABASE_URL || env.DB
-      ? await getDB(env).prepare('SELECT value FROM app_data WHERE key = ?').bind('environment-settings').first()
+      ? await getStoredAppData(env, 'environment-settings')
       : null
     const environmentSettings = normalizeEnvironmentSettings(savedSettings ? JSON.parse(savedSettings.value) : null)
+    const autoReplyEnabled = isAiAutoReplyEnabled(env, environmentSettings)
     const conversation = getOrCreateConversation(state, incoming.phone, incoming.name, 'customer')
     if (incoming.referral && !conversation.referral) conversation.referral = incoming.referral
-    const automaticMessage = getInboundEnvironmentMessage(environmentSettings)
+    const automaticMessage = autoReplyEnabled ? null : getInboundEnvironmentMessage(environmentSettings)
     if (automaticMessage) {
       automaticMessage.text = formatEnvironmentMessage(automaticMessage.text, {
         operatorName: conversation.assignedOperator?.trim() || 'um atendente da equipe',
@@ -136,7 +138,6 @@ export async function onRequestPost(context) {
       ? await storeIncomingMedia(env, incoming, new URL(request.url).origin)
       : null
     const incomingMessage = addMessage(state, incoming.phone, 'customer', incoming.text, incoming.providerId, media)
-    const autoReplyEnabled = isAiAutoReplyEnabled(env)
     const shouldRouteToAi = !automaticMessage && autoReplyEnabled && !incoming.media
       && conversation.status === 'Aguardando' && !conversation.aiHandoff
     if (shouldRouteToAi) conversation.queue = 'Chatbot'
@@ -147,6 +148,8 @@ export async function onRequestPost(context) {
       status: conversation.status,
       mode: getGupshupMode(env),
       autoReplyEnabled,
+      routedToAi: shouldRouteToAi,
+      conversationQueue: conversation.queue,
       hasMedia: Boolean(incoming.media),
     })
     if (automaticMessage) {
@@ -169,7 +172,7 @@ export async function onRequestPost(context) {
       console.info('AI auto-reply skipped', { reason: 'handoff-to-operator' })
     } else {
       console.info('AI auto-reply scheduled')
-      const replyTask = respondWithAi(env, incoming.phone, incomingMessage.id)
+      const replyTask = respondWithAi(env, incoming.phone, incomingMessage.id, environmentSettings)
         .catch((error) => handleAiFailure(env, incoming.phone, incomingMessage.id, error))
       if (typeof context.waitUntil === 'function') context.waitUntil(replyTask)
       else await replyTask

@@ -79,6 +79,16 @@ export function getGupshupMode(env) {
   return hasProductionCredentials ? 'production' : 'simulation'
 }
 
+export async function getStoredAppData(env, key) {
+  const db = getDB(env)
+  if (env.DATABASE_URL) {
+    if (!env.DATABASE_TENANT_ID) throw new Error('DATABASE_TENANT_ID is required to read tenant data.')
+    return db.prepare('SELECT value FROM app_data WHERE key = ? AND tenant_id = ?')
+      .bind(key, env.DATABASE_TENANT_ID).first()
+  }
+  return db.prepare('SELECT value FROM app_data WHERE key = ?').bind(key).first()
+}
+
 function getInboxStateStub(env) {
   const namespace = env.DATABASE_TENANT_ID || 'unassigned'
   const id = env.MEGAZAP_STATE.idFromName(`megazap-inbox:${namespace}`)
@@ -126,14 +136,14 @@ function deduplicateStatePhones(state) {
 export async function getState(env) {
   if (env.DATABASE_URL || env.DB) {
     const db = getDB(env)
-    const stored = await db.prepare('SELECT value FROM app_data WHERE key = ?').bind(STORE_KEY).first()
+    const stored = await getStoredAppData(env, STORE_KEY)
     if (stored) {
       const state = JSON.parse(stored.value)
       if (deduplicateStatePhones(state)) await saveState(env, state)
       return state
     }
 
-    const workspaceRecord = await db.prepare('SELECT value FROM app_data WHERE key = ?').bind('workspace').first()
+    const workspaceRecord = await getStoredAppData(env, 'workspace')
     const initialState = createEmptyState()
     if (workspaceRecord) {
       const workspace = JSON.parse(workspaceRecord.value)

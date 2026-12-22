@@ -23,6 +23,7 @@ const settingsSections = [
   { key: 'businessHours', label: 'Horário de expediente', detail: 'Dias, horários e fuso' },
   { key: 'holidays', label: 'Feriados', detail: 'Datas sem atendimento' },
   { key: 'messages', label: 'Mensagens automáticas', detail: 'Respostas por situação' },
+  { key: 'ai', label: 'Inteligência Artificial', detail: 'Base de conhecimento' },
 ]
 
 const holidayMonthFormatter = new Intl.DateTimeFormat('pt-BR', {
@@ -425,6 +426,38 @@ export default function EnvironmentSettingsPage({ settings, onSave }) {
                 </div>
               </div>
             ))}
+          </section>}
+
+          {activeSection === 'ai' && <section className="environment-settings-card ai-settings-card">
+            <div className="environment-settings-card-heading">
+              <div><h3>Inteligência Artificial</h3><p>Configure as informações que a IA usará ao responder os contatos na fila da IA.</p></div>
+            </div>
+            <label className="ai-enabled-toggle">
+              <input
+                type="checkbox"
+                checked={draft.ai.enabled}
+                onChange={(event) => {
+                  setDraft((current) => ({ ...current, ai: { ...current.ai, enabled: event.target.checked } }))
+                  setSuccess('')
+                }}
+              />
+              <span><strong>Ativar respostas automáticas da IA</strong><small>Quando desativada, novas mensagens permanecem na fila sem resposta automática.</small></span>
+            </label>
+            <label className="ai-knowledge-base-field">
+              <span>Base de conhecimento</span>
+              <textarea
+                rows="18"
+                maxLength={100_000}
+                value={draft.ai.knowledgeBase}
+                placeholder={'Exemplo:\n\nEmpresa: ...\nProdutos e serviços: ...\nPreços e condições: ...\nHorários de atendimento: ...\nPerguntas frequentes: ...'}
+                onChange={(event) => {
+                  setDraft((current) => ({ ...current, ai: { ...current.ai, knowledgeBase: event.target.value } }))
+                  setSuccess('')
+                }}
+              />
+              <small>{draft.ai.knowledgeBase.length.toLocaleString('pt-BR')} / 100.000 caracteres</small>
+            </label>
+            <p className="ai-knowledge-base-help">Inclua informações atualizadas sobre a empresa, produtos, serviços, preços, políticas e respostas frequentes. A configuração é salva para este ambiente e compartilhada com a equipe.</p>
           </section>}
         </div>
 

@@ -2393,7 +2393,7 @@ select:focus-visible {
 
 .environment-settings-tabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -2464,6 +2464,69 @@ select:focus-visible {
 
 .environment-settings-card h3 {
   font-size: 16px;
+}
+
+.ai-enabled-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 13px 14px;
+  border: 1px solid #dce2e4;
+  border-radius: 8px;
+  color: #344852;
+  background: #f8fbfc;
+  cursor: pointer;
+}
+
+.ai-enabled-toggle input {
+  width: 17px;
+  height: 17px;
+  margin: 2px 0 0;
+  accent-color: #1683b2;
+}
+
+.ai-enabled-toggle span,
+.ai-knowledge-base-field {
+  display: grid;
+  gap: 5px;
+}
+
+.ai-enabled-toggle strong,
+.ai-knowledge-base-field > span {
+  color: #344852;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.ai-enabled-toggle small,
+.ai-knowledge-base-field small,
+.ai-knowledge-base-help {
+  color: #7c8990;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.ai-knowledge-base-field textarea {
+  width: 100%;
+  min-height: 340px;
+  padding: 12px;
+  resize: vertical;
+  border: 1px solid #dce2e4;
+  border-radius: 8px;
+  color: #293740;
+  background: #fff;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.ai-knowledge-base-field textarea:focus {
+  outline: 2px solid #3186b866;
+  border-color: #3186b8;
+}
+
+.ai-knowledge-base-help {
+  margin: 0;
 }
 
 .holiday-settings-grid {
@@ -2910,6 +2973,29 @@ select:focus-visible {
 .app-shell[data-theme="dark"] .environment-settings-card {
   border-color: #354851;
   background: #192a33;
+}
+
+.app-shell[data-theme="dark"] .ai-enabled-toggle {
+  border-color: #40545d;
+  color: #e1eaee;
+  background: #1d3039;
+}
+
+.app-shell[data-theme="dark"] .ai-enabled-toggle strong,
+.app-shell[data-theme="dark"] .ai-knowledge-base-field > span {
+  color: #e1eaee;
+}
+
+.app-shell[data-theme="dark"] .ai-enabled-toggle small,
+.app-shell[data-theme="dark"] .ai-knowledge-base-field small,
+.app-shell[data-theme="dark"] .ai-knowledge-base-help {
+  color: #9aabb3;
+}
+
+.app-shell[data-theme="dark"] .ai-knowledge-base-field textarea {
+  border-color: #40545d;
+  color: #e1eaee;
+  background: #12212a;
 }
 
 .app-shell[data-theme="dark"] .holiday-list-heading {

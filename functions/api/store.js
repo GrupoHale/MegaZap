@@ -24,6 +24,15 @@ async function saveValue(db, key, value) {
   `).bind(key, JSON.stringify(value), Date.now()).run()
 }
 
+function getStoredValue(db, env, key) {
+  if (env.DATABASE_URL) {
+    if (!env.DATABASE_TENANT_ID) throw new RequestError(403, 'Selecione um ambiente para acessar os dados.')
+    return db.prepare('SELECT value FROM app_data WHERE key = ? AND tenant_id = ?')
+      .bind(key, env.DATABASE_TENANT_ID).first()
+  }
+  return db.prepare('SELECT value FROM app_data WHERE key = ?').bind(key).first()
+}
+
 function getKey(request) {
   const key = new URL(request.url).searchParams.get('key')
   if (!allowedKeys.has(key)) throw new RequestError(400, 'Chave de armazenamento inválida.')
@@ -34,10 +43,10 @@ export async function onRequestGet({ env, request }) {
   try {
     const key = getKey(request)
     const db = getDB(env)
-    const record = await db.prepare('SELECT value FROM app_data WHERE key = ?').bind(key).first()
+    const record = await getStoredValue(db, env, key)
     const value = record ? JSON.parse(record.value) : null
     if (key === 'workspace') {
-      const inboxRecord = await db.prepare('SELECT value FROM app_data WHERE key = ?').bind('inbox-state').first()
+      const inboxRecord = await getStoredValue(db, env, 'inbox-state')
       if (!value && !inboxRecord) return json(null)
       const inboxContacts = inboxRecord ? JSON.parse(inboxRecord.value).contacts : []
       const workspace = value || { data: {}, deals: [], activities: [] }
@@ -66,7 +75,7 @@ export async function onRequestPut({ env, request, user }) {
     }
     await saveValue(db, key, value)
     if (key === 'workspace' && Array.isArray(value?.data?.contacts)) {
-      const inboxRecord = await db.prepare('SELECT value FROM app_data WHERE key = ?').bind('inbox-state').first()
+      const inboxRecord = await getStoredValue(db, env, 'inbox-state')
       if (inboxRecord) {
         const inboxState = JSON.parse(inboxRecord.value)
         inboxState.contacts = value.data.contacts

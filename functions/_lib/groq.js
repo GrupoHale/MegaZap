@@ -36,15 +36,17 @@ function requestsHumanOperator(text) {
   ].some((pattern) => pattern.test(normalizedText))
 }
 
-export function isAiAutoReplyEnabled(env) {
-  return String(getEnvSetting(env, 'AI_AUTO_REPLY_ENABLED', 'GEMINI_AUTO_REPLY_ENABLED') || '').toLowerCase() === 'true'
+export function isAiAutoReplyEnabled(env, settings = null) {
+  return settings?.ai?.enabled !== false
+    && String(getEnvSetting(env, 'AI_AUTO_REPLY_ENABLED', 'GEMINI_AUTO_REPLY_ENABLED') || '').toLowerCase() === 'true'
 }
 
-export async function generateGroqLeadReply(env, history) {
+export async function generateGroqLeadReply(env, history, { knowledgeBase: configuredKnowledgeBase } = {}) {
   const apiKey = env.GROQ_API_KEY?.trim()
-  const knowledgeBase = String(getEnvSetting(env, 'AI_KNOWLEDGE_BASE', 'GEMINI_KNOWLEDGE_BASE') || '').trim()
+  const knowledgeBase = String(configuredKnowledgeBase
+    ?? getEnvSetting(env, 'AI_KNOWLEDGE_BASE', 'GEMINI_KNOWLEDGE_BASE') ?? '').trim()
   const model = env.GROQ_MODEL?.trim() || DEFAULT_MODEL
-  const openKnowledgeTestMode = String(
+  const openKnowledgeTestMode = !knowledgeBase && String(
     getEnvSetting(env, 'AI_OPEN_KNOWLEDGE_TEST_MODE', 'GEMINI_OPEN_KNOWLEDGE_TEST_MODE') || '',
   ).toLowerCase() === 'true'
 
@@ -99,7 +101,7 @@ export async function generateGroqLeadReply(env, history) {
         { role: 'system', content: systemInstruction },
         ...conversationMessages,
       ],
-      max_completion_tokens: 600,
+      max_completion_tokens: 1200,
       reasoning_effort: 'low',
       response_format: {
         type: 'json_schema',
