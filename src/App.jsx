@@ -23,6 +23,7 @@ import { initialData } from './data/initialData.js'
 import { initialDeals } from './data/deals.js'
 import { fetchGupshupTemplates, fetchTestInbox } from './services/gupshupTest.js'
 import { createUser, getSession, logout } from './services/auth.js'
+import { stopImpersonatingEnvironment } from './services/admin.js'
 import { readPersistentData, writePersistentData } from './services/persistentStore.js'
 import { createDefaultEnvironmentSettings, normalizeEnvironmentSettings } from './utils/environmentSettings.js'
 
@@ -113,8 +114,15 @@ function App() {
     }
   }
 
-  function openAdminLab() {
+  async function openAdminLab() {
     if (!isSuperAdmin(authUser)) return
+    try {
+      const session = await getSession()
+      if (session.user) setAuthUser(session.user)
+    } catch (error) {
+      setStoreError(`Não foi possível carregar o ambiente personificado: ${error.message}`)
+      return
+    }
     window.history.pushState(null, '', platformPaths.inbox)
     setAdminRoute(false)
     setAdminLabMode(true)
@@ -122,8 +130,16 @@ function App() {
     setWorkspace('service')
   }
 
-  function returnToAdminPanel() {
+  async function returnToAdminPanel() {
     if (!isSuperAdmin(authUser)) return
+    try {
+      if (authUser.impersonating) await stopImpersonatingEnvironment()
+      const session = await getSession()
+      if (session.user) setAuthUser(session.user)
+    } catch (error) {
+      setStoreError(`Não foi possível encerrar a personificação: ${error.message}`)
+      return
+    }
     window.history.replaceState(null, '', '/admin')
     setAdminLabMode(false)
     setAdminRoute(true)

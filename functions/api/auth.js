@@ -74,7 +74,7 @@ export async function getAuthenticatedUser(request, env) {
       environments.features
     FROM user_sessions
     JOIN users ON users.id = user_sessions.user_id
-    LEFT JOIN environments ON environments.id = users.tenant_id
+    LEFT JOIN environments ON environments.id = COALESCE(users.tenant_id, user_sessions.impersonated_tenant_id)
     WHERE user_sessions.token_hash = ? AND user_sessions.expires_at > ? AND users.is_active = 1
       AND (users.tenant_id IS NULL OR environments.is_blocked = FALSE)
   `).bind(tokenHash, now).first()

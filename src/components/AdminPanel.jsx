@@ -114,6 +114,7 @@ export default function AdminPanel({ user, theme, onToggleTheme, onLogout, onOpe
   const [showEnvironmentForm, setShowEnvironmentForm] = useState(false)
   const [showLabConfirmation, setShowLabConfirmation] = useState(false)
   const [editingEnvironment, setEditingEnvironment] = useState(null)
+  const [viewingEnvironment, setViewingEnvironment] = useState(null)
   const [showUserForm, setShowUserForm] = useState(false)
   const [userForm, setUserForm] = useState({ environmentId: '', name: '', email: '', role: 'Operador' })
   const [pendingAction, setPendingAction] = useState(null)
@@ -332,6 +333,7 @@ export default function AdminPanel({ user, theme, onToggleTheme, onLogout, onOpe
               <td><StatusBadge>{environment.billing}</StatusBadge></td>
               <td><StatusBadge>{environment.blocked ? 'Bloqueado' : 'Ativo'}</StatusBadge></td>
               {showActions && <td><ActionMenu label={environment.name} options={[
+                { label: 'Visualizar informações', onClick: () => setViewingEnvironment(environment) },
                 { label: 'Personificar', onClick: () => setPendingAction({ type: 'impersonate', environment }) },
                 { label: environment.blocked ? 'Desbloquear' : 'Bloquear', onClick: () => toggleEnvironmentBlock(environment) },
                 { label: 'Editar', onClick: () => openEnvironmentForm(environment) },
@@ -507,6 +509,27 @@ export default function AdminPanel({ user, theme, onToggleTheme, onLogout, onOpe
         </div>
       </section></div>}
 
+      {viewingEnvironment && <div className="admin-modal-backdrop" role="presentation"><section className="admin-modal" role="dialog" aria-modal="true" aria-labelledby="environment-details-title">
+        <button type="button" className="admin-modal-close" aria-label="Fechar" onClick={() => setViewingEnvironment(null)}>×</button>
+        <span className="admin-modal-icon"><Icon name="building" size={20} /></span>
+        <h2 id="environment-details-title">Informações do ambiente</h2>
+        <p>{viewingEnvironment.name}</p>
+        <dl className="admin-environment-details">
+          <div><dt>Responsável</dt><dd>{viewingEnvironment.owner}</dd></div>
+          <div><dt>E-mail</dt><dd>{viewingEnvironment.email}</dd></div>
+          <div><dt>Plano e mensalidade</dt><dd>{viewingEnvironment.plan} · {currency.format(viewingEnvironment.monthly)}/mês</dd></div>
+          <div><dt>Status</dt><dd>{viewingEnvironment.blocked ? 'Bloqueado' : 'Ativo'} · cobrança {viewingEnvironment.billing.toLowerCase()}</dd></div>
+          <div><dt>Usuários</dt><dd>{viewingEnvironment.userCount}</dd></div>
+          <div><dt>Módulos</dt><dd>{featureNames.filter((feature) => viewingEnvironment.features?.[feature]).join(', ') || 'Nenhum'}</dd></div>
+          <div><dt>GUPSHUP_SOURCE</dt><dd>{viewingEnvironment.gupshupSource || 'Não configurado'}</dd></div>
+          <div><dt>GUPSHUP_APP_NAME</dt><dd>{viewingEnvironment.gupshupAppName || 'Não configurado'}</dd></div>
+          <div><dt>GUPSHUP_APP_ID</dt><dd>{viewingEnvironment.gupshupAppId || 'Não configurado'}</dd></div>
+          <div><dt>GUPSHUP_API_KEY</dt><dd>{viewingEnvironment.hasGupshupApiKey ? 'Configurada' : 'Não configurada'}</dd></div>
+          <div className="admin-details-wide"><dt>Webhook</dt><dd>{`${window.location.origin}/webhooks/gupshup/${viewingEnvironment.webhookToken}`}</dd></div>
+        </dl>
+        <div className="admin-modal-actions"><button type="button" className="admin-primary-button" onClick={() => setViewingEnvironment(null)}>Fechar</button></div>
+      </section></div>}
+
       {showUserForm && <div className="admin-modal-backdrop" role="presentation"><section className="admin-modal" role="dialog" aria-modal="true" aria-labelledby="create-user-title">
         <button type="button" className="admin-modal-close" aria-label="Fechar" onClick={() => setShowUserForm(false)}>×</button><span className="admin-modal-icon"><Icon name="users" size={20} /></span>
         <h2 id="create-user-title">Criar usuário</h2><p>Adicione um usuário a um dos ambientes na prévia.</p>
@@ -523,8 +546,8 @@ export default function AdminPanel({ user, theme, onToggleTheme, onLogout, onOpe
         <button type="button" className="admin-modal-close" aria-label="Fechar" onClick={() => setPendingAction(null)}>×</button><span className="admin-modal-icon"><Icon name={pendingAction.type === 'reset' ? 'settings' : 'users'} size={20} /></span>
         <h2 id="admin-action-title">{pendingAction.type === 'reset' ? 'Redefinir senha' : pendingAction.type === 'delete-user' ? 'Excluir usuário' : 'Personificar ambiente'}</h2>
         <p>{pendingAction.type === 'reset' || pendingAction.type === 'delete-user' ? `Usuário: ${pendingAction.account.name} (${pendingAction.account.email}).` : `Ambiente: ${pendingAction.environment.name}.`}</p>
-        <div className="admin-action-disclaimer">{pendingAction.type === 'delete-user' ? 'O usuário será removido apenas desta prévia. A conta real continuará inalterada.' : 'Esta ação exige integração segura com o servidor e não está habilitada nesta prévia. Nenhuma senha foi alterada e nenhuma sessão foi iniciada.'}</div>
-        <div className="admin-modal-actions"><button type="button" className="admin-secondary-button" onClick={() => setPendingAction(null)}>Cancelar</button>{pendingAction.type === 'delete-user' ? <button type="button" className="admin-primary-button admin-danger-button" onClick={() => deleteUser(pendingAction.account)}>Excluir da prévia</button> : <button type="button" className="admin-primary-button" onClick={() => setPendingAction(null)}>Entendi</button>}</div>
+        <div className="admin-action-disclaimer">{pendingAction.type === 'delete-user' ? 'O usuário será removido deste ambiente e as sessões dele serão encerradas.' : pendingAction.type === 'reset' ? 'Uma senha temporária será gerada e as sessões anteriores serão encerradas.' : 'Você abrirá o Lab com os dados e módulos deste ambiente. As alterações feitas no Lab serão aplicadas ao ambiente selecionado.'}</div>
+        <div className="admin-modal-actions"><button type="button" className="admin-secondary-button" onClick={() => setPendingAction(null)}>Cancelar</button>{pendingAction.type === 'delete-user' ? <button type="button" className="admin-primary-button admin-danger-button" onClick={() => deleteUser(pendingAction.account)}>Excluir usuário</button> : <button type="button" className="admin-primary-button" onClick={confirmPendingAction}>{pendingAction.type === 'reset' ? 'Redefinir senha' : 'Personificar ambiente'}</button>}</div>
       </section></div>}
     </div>
   )
