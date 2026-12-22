@@ -54,8 +54,11 @@ Configure `DATABASE_URL` como secret no Worker antes de publicar:
 
 ```bash
 npx wrangler secret put DATABASE_URL
+npx wrangler secret put TENANT_SECRETS_KEY
 npm run deploy:cloudflare
 ```
+
+`TENANT_SECRETS_KEY` deve ter pelo menos 32 caracteres e ser mantida estável: ela criptografa as API keys da Gupshup de cada ambiente. Configure-a antes de cadastrar clientes. Para desenvolvimento local, defina-a no `.env`; nunca use o texto de exemplo como chave real.
 
 O comando de deploy aplica a migração usando o `.env` local, compila os assets e publica o Worker. Para publicar, autentique o Wrangler com `npx wrangler login`. As migrações antigas em `migrations/` são apenas o histórico do D1 e não são mais executadas.
 

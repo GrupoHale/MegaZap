@@ -1377,6 +1377,10 @@ select:focus-visible {
 .topbar-brand {
   display: flex;
   align-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
 }
 
 .topbar-brand img {

@@ -46,7 +46,7 @@ export default function PageHeader({ theme, onToggleTheme, workspace, onWorkspac
   return (
     <header className="topbar app-header">
       <div className="topbar-leading">
-        <div className="topbar-brand"><img src="/favicon.png" alt="MegaZap" /></div>
+        <button type="button" className="topbar-brand" aria-label="Ir para início" title="Ir para início" onClick={() => onWorkspaceChange('home')}><img src="/favicon.png" alt="MegaZap" /></button>
         <div className="platform-switcher" ref={switcherRef}>
           <button className="platform-switcher-trigger" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>
             <span>{current.label}</span><Icon name="down" size={15} />

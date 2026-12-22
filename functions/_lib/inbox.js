@@ -20,10 +20,13 @@ export function json(data, status = 200) {
 export function errorResponse(error) {
   if (error instanceof RequestError) return json({ error: error.message }, error.status)
   console.error('Falha interna na API:', error)
-  if (error?.code === '42P01' || /relation ["']?megazap\.(?:app_data|users|user_sessions)["']? does not exist/i.test(error?.message || '')) {
+  if (error?.code === '42P01' || error?.code === '42703' || /relation ["']?megazap\.(?:app_data|users|user_sessions|environments|announcements)["']? does not exist/i.test(error?.message || '')) {
     return json({
       error: 'O PostgreSQL ainda não tem o esquema da aplicação. Execute npm run db:migrate:postgres e publique novamente.',
     }, 503)
+  }
+  if (error?.code === '42501') {
+    return json({ error: 'O usuário de banco configurado no Worker não tem permissão para alterar o schema MegaZap. Confira as permissões do DATABASE_URL.' }, 503)
   }
   if (/DATABASE_URL is not configured/i.test(error?.message || '')) {
     return json({

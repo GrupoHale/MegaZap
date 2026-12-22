@@ -43,6 +43,14 @@ function temporaryPassword() {
   return `Hale-${createSecret().slice(0, 20)}`
 }
 
+function getTenantSecretsKey(env, apiKey) {
+  const key = typeof env.TENANT_SECRETS_KEY === 'string' ? env.TENANT_SECRETS_KEY : ''
+  if (apiKey && key.length < 32) {
+    throw new RequestError(503, 'Configure o secret TENANT_SECRETS_KEY no Worker de produção com pelo menos 32 caracteres e publique novamente antes de salvar a API key da Gupshup.')
+  }
+  return key
+}
+
 function environmentResult(row) {
   return {
     id: row.id,
@@ -91,7 +99,7 @@ export async function onRequestPostEnvironment({ env, request, user }) {
     const values = validateEnvironment(payload)
     const password = temporaryPassword()
     const passwordHash = await bcrypt.hash(password, 12)
-    const encryptionKey = typeof env.TENANT_SECRETS_KEY === 'string' ? env.TENANT_SECRETS_KEY : ''
+    const encryptionKey = getTenantSecretsKey(env, payload.gupshupApiKey)
     const encryptedApiKey = payload.gupshupApiKey
       ? await encryptTenantSecret(String(payload.gupshupApiKey), encryptionKey)
       : null
@@ -137,7 +145,7 @@ export async function onRequestPutEnvironment({ env, request, user, params }) {
     const db = getPlatformDB(env, user)
     const payload = await readPayload(request)
     const values = validateEnvironment(payload)
-    const key = typeof env.TENANT_SECRETS_KEY === 'string' ? env.TENANT_SECRETS_KEY : ''
+    const key = getTenantSecretsKey(env, payload.gupshupApiKey)
     const encryptedKey = payload.gupshupApiKey
       ? await encryptTenantSecret(String(payload.gupshupApiKey), key)
       : null
