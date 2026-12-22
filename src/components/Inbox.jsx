@@ -205,6 +205,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const seenIncomingMessagesRef = useRef(null)
   const previousConversationStatesRef = useRef(null)
   const initialInboxSelectionRef = useRef(false)
+  const inboxMutationVersionRef = useRef(0)
   const inboxContactsRef = useRef(new Map(contacts.map((contact) => [
     normalizePhone(contact.phone) || String(contact.id),
     contact,
@@ -212,6 +213,11 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const onContactUpdateRef = useRef(onContactUpdate)
   onContactUpdateRef.current = onContactUpdate
   const leadTemperatureCacheRef = useRef(leadTemperatureCache)
+
+  function applyInboxSnapshot(snapshot) {
+    inboxMutationVersionRef.current += 1
+    setTestInbox(snapshot)
+  }
 
   useEffect(() => {
     const initialUpdate = window.setTimeout(() => setLeadTemperatureNow(Date.now()), 0)
@@ -487,7 +493,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
         text: ticketMessage,
         operatorName: currentOperator?.name,
       })
-      setTestInbox(result)
+      applyInboxSnapshot(result)
       setSendFeedback(result.delivery === 'simulation'
         ? `Ticket ${ticket.id} criado. Notificação registrada na simulação local; não enviada pelo WhatsApp.`
         : `Ticket ${ticket.id} criado e notificação aceita pela Gupshup para processamento.`)
@@ -596,9 +602,10 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       }
       pending = true
       refreshQueued = false
+      const mutationVersionAtStart = inboxMutationVersionRef.current
       try {
         const snapshot = await fetchTestInbox()
-        if (active) {
+        if (active && mutationVersionAtStart === inboxMutationVersionRef.current) {
           if (!initialInboxSelectionRef.current && snapshot.conversations?.length) {
             const initialConversation = snapshot.conversations.find((conversation) => conversation.status === 'Em atendimento')
               || snapshot.conversations.find(isChatbotConversation)
@@ -859,7 +866,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
           status: 'Em atendimento',
           assignedOperator: currentOperator?.name || getConversationOperatorName(selected) || null,
         })
-      setTestInbox(snapshot)
+      applyInboxSnapshot(snapshot)
       setMessage('')
       setSendFeedback(result.delivery === 'simulation'
         ? 'Mensagem registrada na simulação local; não enviada pelo WhatsApp.'
@@ -892,7 +899,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
         file,
         operatorName,
       })
-      setTestInbox(snapshot)
+      applyInboxSnapshot(snapshot)
       if (supportsCaption) setMessage('')
       const separateTextRemains = !supportsCaption && Boolean(caption)
       const deliveryFeedback = snapshot.delivery === 'simulation'
@@ -1105,7 +1112,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
         text: appointmentMessage,
         operatorName: currentOperator?.name,
       })
-      setTestInbox(result)
+      applyInboxSnapshot(result)
       setSendFeedback(result.delivery === 'simulation'
         ? 'Agendamento salvo. Mensagem registrada na simulação local; não enviada pelo WhatsApp.'
         : 'Agendamento salvo e mensagem aceita pela Gupshup para processamento.')
@@ -1179,7 +1186,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       setSending(false)
     }
 
-    setTestInbox(snapshot)
+    applyInboxSnapshot(snapshot)
     setConversationOverrides((current) => ({
       ...current,
       [selected.id]: {
@@ -1223,7 +1230,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
           source: 'automation',
         })
         messagesSent += 1
-        setTestInbox(messageSnapshot)
+        applyInboxSnapshot(messageSnapshot)
       }
       setSendFeedback(operator
         ? `Atendimento transferido para ${operator.name} e mensagem automática enviada.`
@@ -1272,7 +1279,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
         [resolved.id]: { ...current[resolved.id], status: 'Resolvido', assignedOperator: null },
       }))
       onEndConversation(resolved.id)
-      setTestInbox(snapshot)
+      applyInboxSnapshot(snapshot)
       setSearch('')
       const endingMessage = formatEnvironmentMessage(selectEnvironmentMessage(environmentSettings, 'end'), {
         operatorName: currentOperator?.name || conversation.assignedOperator || 'um atendente da equipe',
@@ -1289,7 +1296,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
               text: endingMessage,
               source: 'automation',
             })
-            setTestInbox(messageSnapshot)
+            applyInboxSnapshot(messageSnapshot)
             setSendFeedback('Atendimento encerrado e mensagem automática enviada.')
           } catch (error) {
             setSendError(`Atendimento encerrado, mas a mensagem automática não foi enviada: ${error.message}`)
@@ -1340,7 +1347,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       setPreviewOnly(false)
       setStandaloneContact(null)
       setSelectedId(conversationId)
-      setTestInbox(snapshot)
+      applyInboxSnapshot(snapshot)
       setFilter('Em andamento')
       const currentMessages = getMessagesForPhone(snapshot.messagesByPhone, selectedPhone)
       const shouldSendGreeting = isCustomerWindowOpen(currentMessages)
@@ -1352,7 +1359,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
             text: greeting,
             operatorName,
           })
-          setTestInbox(greetingSnapshot)
+          applyInboxSnapshot(greetingSnapshot)
         } catch (error) {
           setSendError(`Atendimento iniciado, mas a mensagem de saudação não foi enviada: ${error.message}`)
           return
@@ -1843,7 +1850,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
             setStartChatContact(null)
             setFilter('Em andamento')
             setSendFeedback('Template enviado. O chat será liberado quando o contato responder.')
-            setTestInbox(snapshot)
+            applyInboxSnapshot(snapshot)
             setTemplateReplyCheckpoint({
               phone,
               messageId: latestIncoming?.id ?? null,
