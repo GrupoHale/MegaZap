@@ -4,7 +4,7 @@ import { getDB } from '../_lib/db.js'
 
 const SESSION_COOKIE = 'megazap_session'
 const SUPER_ADMIN_EMAIL = 'suporte@grupohale.com.br'
-const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7
+const SESSION_TTL_SECONDS = 60 * 60 * 12
 const SESSION_TTL_MS = SESSION_TTL_SECONDS * 1000
 
 function publicUser(user) {
@@ -16,6 +16,7 @@ function publicUser(user) {
     createdAt: user.created_at,
     tenantId: user.tenantId ?? user.tenant_id ?? null,
     tenantName: user.tenant_name ?? null,
+    expiresAt: user.session_expires_at ?? user.expires_at ?? null,
     isPlatformAdmin: Boolean(user.isPlatformAdmin),
     impersonating: Boolean(user.impersonating),
     features: user.features || null,
@@ -71,14 +72,16 @@ export async function getAuthenticatedUser(request, env) {
   const now = Date.now()
   const session = await db.prepare(`
     SELECT users.id, users.name, users.email, users.role, users.created_at,
-      users.tenant_id, user_sessions.impersonated_tenant_id, environments.is_blocked,
+      users.tenant_id, user_sessions.impersonated_tenant_id, user_sessions.expires_at,
+      user_sessions.created_at + ${SESSION_TTL_MS} AS session_expires_at, environments.is_blocked,
       environments.features, environments.name AS tenant_name
     FROM user_sessions
     JOIN users ON users.id = user_sessions.user_id
     LEFT JOIN environments ON environments.id = COALESCE(users.tenant_id, user_sessions.impersonated_tenant_id)
-    WHERE user_sessions.token_hash = ? AND user_sessions.expires_at > ? AND users.is_active = 1
+    WHERE user_sessions.token_hash = ? AND user_sessions.expires_at > ?
+      AND user_sessions.created_at > ? AND users.is_active = 1
       AND (users.tenant_id IS NULL OR environments.is_blocked = FALSE)
-  `).bind(tokenHash, now).first()
+  `).bind(tokenHash, now, now - SESSION_TTL_MS).first()
 
   if (!session) return null
   const isPlatformAdmin = session.email?.trim().toLowerCase() === SUPER_ADMIN_EMAIL
@@ -140,15 +143,17 @@ export async function onRequestPostLogin({ env, request }) {
       isPlatformAdmin,
     })
     await sessionDB.prepare('DELETE FROM user_sessions WHERE expires_at <= ?').bind(now).run()
+    const expiresAt = now + SESSION_TTL_MS
     await sessionDB.prepare(`
       INSERT INTO user_sessions (token_hash, user_id, expires_at, created_at, tenant_id)
       VALUES (?, ?, ?, ?, ?)
-    `).bind(await hashToken(token), user.id, now + SESSION_TTL_MS, now, user.tenant_id).run()
+    `).bind(await hashToken(token), user.id, expiresAt, now, user.tenant_id).run()
 
     return responseWithCookie(
       { user: publicUser({
         ...user,
         tenantId: user.tenant_id,
+        expires_at: expiresAt,
         isPlatformAdmin,
         features: user.features,
       }) },

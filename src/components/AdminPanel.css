@@ -1250,6 +1250,27 @@
   line-height: 1.6;
 }
 
+.admin-reset-password-field {
+  display: grid;
+  gap: 7px;
+  margin: 16px 0 10px;
+  color: var(--admin-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.admin-reset-password-field input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 40px;
+  padding: 10px 12px;
+  border: 1px solid var(--admin-line);
+  border-radius: 7px;
+  color: var(--admin-ink);
+  background: var(--admin-surface);
+  font: inherit;
+}
+
 .admin-danger-button,
 .admin-danger-button:hover {
   border-color: #b84d55;

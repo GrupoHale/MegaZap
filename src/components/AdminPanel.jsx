@@ -120,6 +120,8 @@ export default function AdminPanel({ user, theme, onToggleTheme, onLogout, onOpe
   const [showUserForm, setShowUserForm] = useState(false)
   const [userForm, setUserForm] = useState({ environmentId: '', name: '', email: '', role: 'Operador' })
   const [pendingAction, setPendingAction] = useState(null)
+  const [resetPassword, setResetPassword] = useState('')
+  const [resetPasswordError, setResetPasswordError] = useState('')
   const [temporaryCredential, setTemporaryCredential] = useState(null)
   const [labEnvironmentId, setLabEnvironmentId] = useState('')
   const [notice, setNotice] = useState('')
@@ -261,17 +263,19 @@ export default function AdminPanel({ user, theme, onToggleTheme, onLogout, onOpe
       return
     }
     if (pendingAction?.type === 'reset') {
+      if (Array.from(resetPassword).length < 6) {
+        setResetPasswordError('A senha deve ter pelo menos 6 caracteres.')
+        return
+      }
+      setResetPasswordError('')
       try {
-        const result = await resetEnvironmentUserPassword(pendingAction.account)
+        await resetEnvironmentUserPassword(pendingAction.account, resetPassword)
         await reloadAdminData()
-        setTemporaryCredential({
-          email: pendingAction.account.email,
-          password: result.temporaryPassword,
-        })
+        setResetPassword('')
         setPendingAction(null)
-        showMessage('Senha redefinida e sessões anteriores encerradas.')
+        showMessage('Senha redefinida e todas as sessões do usuário foram encerradas.')
       } catch (error) {
-        showMessage(error.message)
+        setResetPasswordError(error.message)
       }
       return
     }
@@ -360,12 +364,12 @@ export default function AdminPanel({ user, theme, onToggleTheme, onLogout, onOpe
           {navigation.map((item) => (
             <button type="button" key={item.id} title={item.label} aria-label={item.label} className={`${section === item.id ? 'selected' : ''} ${item.id === 'lab' ? 'admin-lab-item' : ''}`} onClick={() => item.id === 'lab' ? setShowLabConfirmation(true) : setSection(item.id)}>
               <Icon name={item.icon} size={18} /><span>{item.label}</span>
-              {item.id === 'environments' && <small>{environmentCount}</small>}
+              {item.id === 'environments'}
             </button>
           ))}
         </nav>
         <div className="admin-sidebar-bottom">
-          <div className="admin-account"><span>{initials(user.name) || 'SA'}</span><div><strong>{user.name}</strong><small>Super administrador</small></div></div>
+          <div className="admin-account"><span>{initials(user.name) || 'SA'}</span><div><strong>{user.name}</strong><small>{user.email}</small></div></div>
           <button type="button" className="admin-logout" aria-label="Sair do painel" onClick={onLogout}><Icon name="login" size={17} />Sair do painel</button>
         </div>
       </aside>
@@ -441,7 +445,7 @@ export default function AdminPanel({ user, theme, onToggleTheme, onLogout, onOpe
               <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Usuário</th><th>Ambiente</th><th>Perfil</th><th>Acesso</th><th>Ações</th></tr></thead><tbody>
                 {users.filter((account) => `${account.name} ${account.email} ${account.environment}`.toLocaleLowerCase('pt-BR').includes(search.trim().toLocaleLowerCase('pt-BR'))).map((account) => {
                   return <tr key={account.id}><td><span className="admin-tenant-cell"><span className="admin-user-avatar admin-small-avatar">{initials(account.name)}</span><span><strong>{account.name}</strong><small>{account.email}</small></span></span></td><td>{account.environment}</td><td>{account.role}</td><td><StatusBadge>{account.blocked ? 'Bloqueado' : 'Ativo'}</StatusBadge></td><td><ActionMenu label={account.name} options={[
-                    { label: 'Redefinir senha', onClick: () => setPendingAction({ type: 'reset', account }) },
+                    { label: 'Redefinir senha', onClick: () => { setResetPassword(''); setResetPasswordError(''); setPendingAction({ type: 'reset', account }) } },
                     { label: 'Excluir', danger: true, onClick: () => setPendingAction({ type: 'delete-user', account }) },
                   ]} /></td></tr>
                 })}
@@ -569,7 +573,8 @@ export default function AdminPanel({ user, theme, onToggleTheme, onLogout, onOpe
         <button type="button" className="admin-modal-close" aria-label="Fechar" onClick={() => setPendingAction(null)}>×</button><span className="admin-modal-icon"><Icon name={pendingAction.type === 'reset' ? 'settings' : 'users'} size={20} /></span>
         <h2 id="admin-action-title">{pendingAction.type === 'reset' ? 'Redefinir senha' : pendingAction.type === 'delete-user' ? 'Excluir usuário' : 'Personificar ambiente'}</h2>
         <p>{pendingAction.type === 'reset' || pendingAction.type === 'delete-user' ? `Usuário: ${pendingAction.account.name} (${pendingAction.account.email}).` : `Ambiente: ${pendingAction.environment.name}.`}</p>
-        <div className="admin-action-disclaimer">{pendingAction.type === 'delete-user' ? 'O usuário será removido deste ambiente e as sessões dele serão encerradas.' : pendingAction.type === 'reset' ? 'Uma senha temporária será gerada e as sessões anteriores serão encerradas.' : 'Você abrirá o Lab com os dados e módulos deste ambiente. As alterações feitas no Lab serão aplicadas ao ambiente selecionado.'}</div>
+        {pendingAction.type === 'reset' ? <label className="admin-reset-password-field">Nova senha<input type="password" autoFocus required minLength={6} maxLength={72} autoComplete="new-password" value={resetPassword} onChange={(event) => { setResetPassword(event.target.value); setResetPasswordError('') }} placeholder="Mínimo de 6 caracteres" /></label> : <div className="admin-action-disclaimer">{pendingAction.type === 'delete-user' ? 'O usuário será removido deste ambiente e as sessões dele serão encerradas.' : 'Você abrirá o Lab com os dados e módulos deste ambiente. As alterações feitas no Lab serão aplicadas ao ambiente selecionado.'}</div>}
+        {resetPasswordError && pendingAction.type === 'reset' && <p className="admin-form-error" role="alert">{resetPasswordError}</p>}
         <div className="admin-modal-actions"><button type="button" className="admin-secondary-button" onClick={() => setPendingAction(null)}>Cancelar</button>{pendingAction.type === 'delete-user' ? <button type="button" className="admin-primary-button admin-danger-button" onClick={() => deleteUser(pendingAction.account)}>Excluir usuário</button> : <button type="button" className="admin-primary-button" onClick={confirmPendingAction}>{pendingAction.type === 'reset' ? 'Redefinir senha' : 'Personificar ambiente'}</button>}</div>
       </section></div>}
     </div>

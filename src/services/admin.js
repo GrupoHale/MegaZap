@@ -53,11 +53,11 @@ export function createEnvironmentUser(user) {
   return request('/api/admin/users', { method: 'POST', body: JSON.stringify(user) })
 }
 
-export function resetEnvironmentUserPassword(user) {
+export function resetEnvironmentUserPassword(user, password) {
   const query = new URLSearchParams({ environmentId: user.environmentId })
   return request(`/api/admin/users/${encodeURIComponent(user.id)}/password?${query}`, {
     method: 'POST',
-    body: JSON.stringify({}),
+    body: JSON.stringify({ password }),
   })
 }
 

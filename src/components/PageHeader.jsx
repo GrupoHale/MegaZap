@@ -4,6 +4,7 @@ import Icon from './Icon.jsx'
 import ThemeToggle from './ThemeToggle.jsx'
 
 const platforms = [
+  { id: 'home', label: 'Início', description: 'Visão geral do seu ambiente', icon: 'grid' },
   { id: 'service', label: 'Atendimentos', description: 'Caixa de entrada e equipe', icon: 'inbox' },
   { id: 'crm', label: 'CRM', description: 'Contatos e oportunidades', icon: 'layers' },
   { id: 'agenda', label: 'Agenda', description: 'Agendamentos e equipes de campo', icon: 'clock' },
@@ -16,6 +17,7 @@ export default function PageHeader({ theme, onToggleTheme, workspace, onWorkspac
   const switcherRef = useRef(null)
   const current = platforms.find((platform) => platform.id === workspace) || platforms[0]
   const enabledPlatforms = platforms.filter((platform) => {
+    if (platform.id === 'home') return true
     const features = user?.features
     if (!features) return true
     if (platform.id === 'service') return features.Atendimento === true

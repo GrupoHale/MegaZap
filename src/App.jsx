@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Sidebar from './components/Sidebar.jsx'
 import PageHeader from './components/PageHeader.jsx'
 import Inbox from './components/Inbox.jsx'
@@ -19,6 +19,7 @@ import CRM from './components/CRM.jsx'
 import Agenda from './components/Agenda.jsx'
 import Routine from './components/Routine.jsx'
 import Tickets from './components/Tickets.jsx'
+import Home from './components/Home.jsx'
 import { initialData } from './data/initialData.js'
 import { initialDeals } from './data/deals.js'
 import { fetchGupshupTemplates, fetchTestInbox } from './services/gupshupTest.js'
@@ -37,6 +38,7 @@ import './tickets.css'
 import './chat-side-panel.css'
 
 const pageConfig = {
+  home: { title: 'Início', subtitle: 'Acompanhe sua operação e acesse seus módulos.' },
   contacts: { title: 'Contatos', subtitle: 'Gerencie os contatos da sua operação.', addLabel: 'Adicionar contato' },
   companies: { title: 'Empresas', subtitle: 'Cadastre empresas e associe os contatos da sua operação.', addLabel: 'Adicionar empresa' },
   queues: { title: 'Filas de atendimento', subtitle: 'Organize as conversas por fluxo de atendimento.', addLabel: 'Criar fila' },
@@ -46,25 +48,61 @@ const pageConfig = {
   templates: { title: 'Templates', subtitle: 'Cadastre modelos aprovados na Gupshup para iniciar conversas pelo WhatsApp.', addLabel: 'Novo template' },
 }
 
-const platformRoutes = {
-  '/atendimentos': { activePage: 'inbox', workspace: 'service' },
-  '/crm': { activePage: 'crm', workspace: 'crm' },
-  '/agenda': { activePage: 'agenda', workspace: 'agenda' },
-  '/rotina': { activePage: 'routine', workspace: 'routine' },
-  '/tickets': { activePage: 'ticket', workspace: 'ticket' },
-}
-
 const platformPaths = {
-  inbox: '/atendimentos',
-  crm: '/crm',
-  agenda: '/agenda',
-  routine: '/rotina',
-  ticket: '/tickets',
+  home: '/app/home',
+  inbox: '/app/halechat',
+  contacts: '/app/halechat/contatos',
+  companies: '/app/halechat/empresas',
+  departments: '/app/halechat/setores',
+  operators: '/app/halechat/operadores',
+  queues: '/app/halechat/filas',
+  quickReplies: '/app/halechat/mensagens',
+  templates: '/app/halechat/templates',
+  settings: '/app/halechat/configuracoes',
+  crm: '/app/halecrm',
+  agenda: '/app/haleagenda',
+  routine: '/app/halerotina',
+  ticket: '/app/haletickets',
 }
 
 function getPlatformRoute(pathname) {
   const normalizedPath = pathname.replace(/\/+$/, '') || '/'
-  return platformRoutes[normalizedPath] || platformRoutes['/atendimentos']
+  const legacyPaths = {
+    '/atendimentos': platformPaths.inbox,
+    '/crm': platformPaths.crm,
+    '/agenda': platformPaths.agenda,
+    '/rotina': platformPaths.routine,
+    '/tickets': platformPaths.ticket,
+  }
+  const path = legacyPaths[normalizedPath] || normalizedPath
+  const exact = Object.entries(platformPaths).find(([, routePath]) => routePath === path)
+  if (exact) {
+    const [activePage] = exact
+    const workspace = activePage === 'home' ? 'home'
+      : activePage === 'inbox' ? 'service'
+      : ['contacts', 'companies', 'departments', 'operators', 'queues', 'quickReplies', 'templates', 'settings'].includes(activePage) ? 'service'
+        : activePage
+    return { activePage, workspace, canonicalPath: path, valid: true }
+  }
+  const crmSections = { 'visao-geral': 'Visão geral', negocios: 'Negócios', contatos: 'Contatos', empresas: 'Empresas', atividades: 'Atividades' }
+  if (path.startsWith(`${platformPaths.crm}/`)) {
+    const section = crmSections[path.slice(platformPaths.crm.length + 1)]
+    if (section) return { activePage: 'crm', workspace: 'crm', section, canonicalPath: `${platformPaths.crm}/${Object.keys(crmSections).find((key) => crmSections[key] === section)}`, valid: true }
+  }
+  const agendaSections = { calendario: 'Calendário', servicos: 'Serviços', equipe: 'Equipe' }
+  if (path.startsWith(`${platformPaths.agenda}/`)) {
+    const section = agendaSections[path.slice(platformPaths.agenda.length + 1)]
+    if (section) return { activePage: 'agenda', workspace: 'agenda', section, canonicalPath: `${platformPaths.agenda}/${Object.keys(agendaSections).find((key) => agendaSections[key] === section)}`, valid: true }
+  }
+  const servicePages = {
+    contatos: 'contacts', empresas: 'companies', setores: 'departments', operadores: 'operators', filas: 'queues', mensagens: 'quickReplies', templates: 'templates', configuracoes: 'settings',
+  }
+  if (path.startsWith(`${platformPaths.inbox}/`)) {
+    const activePage = servicePages[path.slice(platformPaths.inbox.length + 1)]
+    if (activePage) return { activePage, workspace: 'service', canonicalPath: `${platformPaths.inbox}/${Object.keys(servicePages).find((key) => servicePages[key] === activePage)}`, valid: true }
+  }
+  if (normalizedPath === '/') return { activePage: 'home', workspace: 'home', canonicalPath: platformPaths.home, valid: true }
+  return { activePage: 'home', workspace: 'home', canonicalPath: platformPaths.home, valid: false }
 }
 
 function isSuperAdmin(user) {
@@ -89,11 +127,12 @@ function App() {
   const [adminLabMode, setAdminLabMode] = useState(false)
   const [activePage, setActivePage] = useState(() => getPlatformRoute(window.location.pathname).activePage)
   const [profileOpen, setProfileOpen] = useState(false)
+  const sessionExpiryHandled = useRef(false)
 
   function handleLogin(user) {
     setAuthUser(user)
     setAuthError('')
-    const destination = isSuperAdmin(user) ? '/admin' : platformPaths.inbox
+    const destination = isSuperAdmin(user) ? '/admin' : platformPaths.home
     window.history.replaceState(null, '', destination)
     setAdminRoute(isSuperAdmin(user))
     setAdminLabMode(false)
@@ -110,7 +149,7 @@ function App() {
       setWorkspace('service')
       setAdminRoute(false)
       setAdminLabMode(false)
-      window.history.replaceState(null, '', platformPaths.inbox)
+      window.history.replaceState(null, '', platformPaths.home)
     } catch (error) {
       setStoreError(`Não foi possível encerrar a sessão: ${error.message}`)
     }
@@ -215,12 +254,44 @@ function App() {
   }, [])
 
   useEffect(() => {
+    const expiresAt = Number(authUser?.expiresAt)
+    if (!expiresAt) return undefined
+    sessionExpiryHandled.current = false
+
+    function endExpiredSession() {
+      if (Date.now() < expiresAt || sessionExpiryHandled.current) return
+      sessionExpiryHandled.current = true
+      logout().catch(() => {}).finally(() => {
+        setAuthUser(null)
+        setProfileOpen(false)
+        setWorkspaceLoaded(false)
+        setWorkspaceLoadedScope('')
+        setEnvironmentSettingsLoaded(false)
+        setActivePage('inbox')
+        setWorkspace('service')
+        setAdminRoute(false)
+        setAdminLabMode(false)
+        window.history.replaceState(null, '', platformPaths.home)
+      })
+    }
+
+    const timer = window.setTimeout(endExpiredSession, Math.max(0, expiresAt - Date.now()))
+    window.addEventListener('focus', endExpiredSession)
+    document.addEventListener('visibilitychange', endExpiredSession)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('focus', endExpiredSession)
+      document.removeEventListener('visibilitychange', endExpiredSession)
+    }
+  }, [authUser])
+
+  useEffect(() => {
     function syncPlatformRoute() {
       const path = window.location.pathname.replace(/\/+$/, '') || '/'
       if (path === '/admin') {
         setAdminLabMode(false)
         if (authUser && !isSuperAdmin(authUser)) {
-          window.history.replaceState(null, '', platformPaths.inbox)
+          window.history.replaceState(null, '', platformPaths.home)
           setAdminRoute(false)
           return
         }
@@ -237,16 +308,20 @@ function App() {
           authUser.features[featureByWorkspace[workspaceName]] === true
         ))
         const fallbackPath = platformPaths[fallback === 'service' ? 'inbox' : fallback]
-        window.history.replaceState(null, '', fallbackPath || '/atendimentos')
-        const fallbackRoute = getPlatformRoute(fallbackPath || '/atendimentos')
+        window.history.replaceState(null, '', fallbackPath || platformPaths.home)
+        const fallbackRoute = getPlatformRoute(fallbackPath || platformPaths.home)
         setActivePage(fallbackRoute.activePage)
         setWorkspace(fallbackRoute.workspace)
         return
       }
       setActivePage(route.activePage)
       setWorkspace(route.workspace)
-      if (!platformRoutes[path]) {
-        window.history.replaceState(null, '', '/atendimentos')
+      if (route.section && route.workspace === 'crm') setCrmSection(route.section)
+      if (route.section && route.workspace === 'agenda') setAgendaSection(route.section)
+      if (!route.valid) {
+        window.history.replaceState(null, '', platformPaths.home)
+      } else if (route.canonicalPath !== path) {
+        window.history.replaceState(null, '', route.canonicalPath)
       }
     }
 
@@ -365,16 +440,22 @@ function App() {
     if (page === 'settings' && authUser.role !== 'admin') return
 
     if (page.startsWith('crm:')) {
+      setWorkspace('crm')
       setCrmSection(page.slice(4))
       setActivePage('crm')
     } else if (page.startsWith('agenda:')) {
+      setWorkspace('agenda')
       setAgendaSection(page.slice(7))
       setActivePage('agenda')
     } else {
+      setWorkspace(page === 'home' ? 'home' : page === 'routine' ? 'routine' : page === 'ticket' ? 'ticket' : 'service')
       setActivePage(page)
     }
 
-    const routePath = platformPaths[page] || (page.startsWith('crm:') ? platformPaths.crm : page.startsWith('agenda:') ? platformPaths.agenda : null)
+    const routeSlug = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-')
+    const routePath = platformPaths[page]
+      || (page.startsWith('crm:') ? `${platformPaths.crm}/${routeSlug(page.slice(4))}` : null)
+      || (page.startsWith('agenda:') ? `${platformPaths.agenda}/${routeSlug(page.slice(7))}` : null)
     if (routePath && window.location.pathname !== routePath) {
       window.history.pushState(null, '', routePath)
     }
@@ -385,7 +466,9 @@ function App() {
     const requiredFeature = featureByWorkspace[nextWorkspace]
     if (authUser.features && requiredFeature && authUser.features[requiredFeature] !== true) return
     setWorkspace(nextWorkspace)
-    if (nextWorkspace === 'crm') {
+    if (nextWorkspace === 'home') {
+      setActivePage('home')
+    } else if (nextWorkspace === 'crm') {
       setActivePage('crm')
     } else if (nextWorkspace === 'agenda') {
       setActivePage('agenda')
@@ -394,11 +477,15 @@ function App() {
       setActivePage('routine')
     } else if (nextWorkspace === 'ticket') {
       setActivePage('ticket')
+    } else if (nextWorkspace === 'service') {
+      setActivePage('inbox')
     } else if (activePage === 'crm' || activePage === 'agenda' || activePage === 'routine' || activePage === 'ticket' || activePage === 'settings') {
       setActivePage('inbox')
     }
 
-    const routePath = nextWorkspace === 'service'
+    const routePath = nextWorkspace === 'home'
+      ? platformPaths.home
+      : nextWorkspace === 'service'
       ? platformPaths.inbox
       : platformPaths[nextWorkspace === 'ticket' ? 'ticket' : nextWorkspace]
     if (routePath && window.location.pathname !== routePath) {
@@ -787,7 +874,7 @@ function App() {
                   : environmentSettingsLoaded
                     ? <EnvironmentSettingsPage settings={environmentSettings} onSave={saveEnvironmentSettings} />
                     : <p className="environment-settings-loading">Carregando configurações do ambiente...</p>
-              ) : activePage === 'crm' ? <CRM section={crmSection} onSectionChange={setCrmSection} contacts={data.contacts} companies={data.companies} deals={deals} onDealsChange={setDeals} activities={activities} onActivity={recordCrmActivity} operator={currentOperator} dataLoaded={workspaceLoaded} /> : activePage === 'agenda' ? <Agenda section={agendaSection} onSectionChange={setAgendaSection} /> : activePage === 'routine' ? <Routine /> : activePage === 'ticket' ? <Tickets tickets={tickets} onTicketsChange={setTickets} /> : activePage === 'inbox' ? (
+              ) : activePage === 'home' ? <Home user={authUser} features={authUser.features || {}} onNavigate={navigateToPage} /> : activePage === 'crm' ? <CRM section={crmSection} onSectionChange={setCrmSection} contacts={data.contacts} companies={data.companies} deals={deals} onDealsChange={setDeals} activities={activities} onActivity={recordCrmActivity} operator={currentOperator} dataLoaded={workspaceLoaded} /> : activePage === 'agenda' ? <Agenda section={agendaSection} onSectionChange={setAgendaSection} /> : activePage === 'routine' ? <Routine /> : activePage === 'ticket' ? <Tickets tickets={tickets} onTicketsChange={setTickets} /> : activePage === 'inbox' ? (
                 <Inbox
                   contacts={data.contacts}
                   companies={data.companies}
@@ -801,7 +888,7 @@ function App() {
                   environmentSettings={environmentSettings}
                   initialContact={inboxContact}
                   onInitialContactHandled={() => setInboxContact(null)}
-                  onNavigate={setActivePage}
+                  onNavigate={navigateToPage}
                   onTransfer={transferConversation}
                   onEndConversation={endConversation}
                   onStartConversation={startConversation}

@@ -18,6 +18,10 @@ const navigation = [
   },
 ]
 
+const homeNavigation = [
+  { section: 'AMBIENTE', items: [{ id: 'home', label: 'Início', icon: 'grid' }] },
+]
+
 const crmNavigation = [
   { section: 'CRM', items: [
     { id: 'crm:Visão geral', label: 'Visão geral', icon: 'grid' },
@@ -45,12 +49,12 @@ const ticketNavigation = [
 ]
 
 export default function Sidebar({ activePage, onNavigate, user, workspace = 'service' }) {
-  const baseNavigation = workspace === 'crm' ? crmNavigation : workspace === 'agenda' ? agendaNavigation : workspace === 'routine' ? routineNavigation : workspace === 'ticket' ? ticketNavigation : navigation
+  const baseNavigation = workspace === 'home' ? homeNavigation : workspace === 'crm' ? crmNavigation : workspace === 'agenda' ? agendaNavigation : workspace === 'routine' ? routineNavigation : workspace === 'ticket' ? ticketNavigation : navigation
   const currentNavigation = baseNavigation
   const currentId = workspace === 'crm' ? `crm:${activePage === 'crm' ? 'Negócios' : activePage}` : workspace === 'agenda' ? `agenda:${activePage}` : activePage
   return (
     <aside className="sidebar">
-      <a className="brand" href="#" onClick={(event) => { event.preventDefault(); onNavigate(workspace === 'crm' ? 'crm:Visão geral' : workspace === 'agenda' ? 'agenda:Calendário' : workspace === 'ticket' ? 'ticket' : 'inbox') }}>
+      <a className="brand" href="#" onClick={(event) => { event.preventDefault(); onNavigate('home') }}>
         <img src="/favicon.png" alt="" />
         <span>Mega<span className="brand-light">Zap</span></span>
       </a>
