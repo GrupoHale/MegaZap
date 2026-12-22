@@ -19,7 +19,8 @@ function mergeContacts(...lists) {
 async function saveValue(db, key, value) {
   await db.prepare(`
     INSERT INTO app_data (key, value, updated_at) VALUES (?, ?, ?)
-    ON CONFLICT(tenant_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+    ON CONFLICT(tenant_id, key) WHERE tenant_id IS NOT NULL
+    DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
   `).bind(key, JSON.stringify(value), Date.now()).run()
 }
 

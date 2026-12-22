@@ -192,7 +192,8 @@ export async function saveState(env, state) {
   if (env.DATABASE_URL || env.DB) {
     await getDB(env).prepare(`
       INSERT INTO app_data (key, value, updated_at) VALUES (?, ?, ?)
-      ON CONFLICT(tenant_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+      ON CONFLICT(tenant_id, key) WHERE tenant_id IS NOT NULL
+      DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
     `).bind(STORE_KEY, JSON.stringify(state), Date.now()).run()
     return
   }
