@@ -18,7 +18,8 @@ export default function PageHeader({ theme, onToggleTheme, workspace, onWorkspac
   const enabledPlatforms = platforms.filter((platform) => {
     const features = user?.features
     if (!features) return true
-    if (platform.id === 'service' || platform.id === 'routine') return features.Atendimento === true
+    if (platform.id === 'service') return features.Atendimento === true
+    if (platform.id === 'routine') return features.Rotina === true
     if (platform.id === 'crm') return features.CRM === true
     if (platform.id === 'agenda') return features.Agenda === true
     if (platform.id === 'ticket') return features.Tickets === true

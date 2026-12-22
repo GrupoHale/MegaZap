@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS megazap.environments (
   monthly_fee NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (monthly_fee >= 0),
   billing_status TEXT NOT NULL DEFAULT 'Em dia' CHECK (billing_status IN ('Em dia', 'Pendente')),
   is_blocked BOOLEAN NOT NULL DEFAULT FALSE,
-  features JSONB NOT NULL DEFAULT '{"Atendimento":true,"CRM":false,"Agenda":false,"Tickets":false}'::jsonb,
+  features JSONB NOT NULL DEFAULT '{"Atendimento":true,"CRM":false,"Agenda":false,"Rotina":false,"Tickets":false}'::jsonb,
   webhook_token TEXT NOT NULL UNIQUE,
   gupshup_app_id TEXT,
   gupshup_source TEXT,

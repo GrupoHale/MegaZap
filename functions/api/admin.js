@@ -3,7 +3,7 @@ import { getDB } from '../_lib/db.js'
 import { decryptTenantSecret, encryptTenantSecret } from '../_lib/tenantSecrets.js'
 import { errorResponse, json, readPayload, RequestError } from '../_lib/inbox.js'
 
-const featureNames = ['Atendimento', 'CRM', 'Agenda', 'Tickets']
+const featureNames = ['Atendimento', 'CRM', 'Agenda', 'Rotina', 'Tickets']
 
 function requirePlatformAdmin(user) {
   if (!user?.isPlatformAdmin) throw new RequestError(403, 'Apenas o suporte pode gerenciar ambientes.')

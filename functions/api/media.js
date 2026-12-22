@@ -7,7 +7,7 @@ async function serveMedia({ request, env, params }) {
     return new Response('Hospedagem temporária de mídia não configurada.', { status: 503 })
   }
 
-  const id = env.MEGAZAP_STATE.idFromName('megazap-inbox')
+  const id = env.MEGAZAP_STATE.idFromName(`megazap-inbox:${env.DATABASE_TENANT_ID || 'unassigned'}`)
   const url = new URL(request.url)
   return env.MEGAZAP_STATE.get(id).fetch(`https://inbox/media/${mediaId}${url.search}`, {
     method: request.method,

@@ -24,6 +24,7 @@ import { initialDeals } from './data/deals.js'
 import { fetchGupshupTemplates, fetchTestInbox } from './services/gupshupTest.js'
 import { createUser, getSession, logout } from './services/auth.js'
 import { stopImpersonatingEnvironment } from './services/admin.js'
+import { setTenantStorageScope } from './services/tenantStorageScope.js'
 import { readPersistentData, writePersistentData } from './services/persistentStore.js'
 import { createDefaultEnvironmentSettings, normalizeEnvironmentSettings } from './utils/environmentSettings.js'
 
@@ -80,6 +81,7 @@ function App() {
     }
   })
   const [authUser, setAuthUser] = useState(null)
+  setTenantStorageScope(authUser?.tenantId || (authUser ? `user-${authUser.id}` : 'anonymous'))
   const [authLoaded, setAuthLoaded] = useState(false)
   const [authError, setAuthError] = useState('')
   const [setupRequired, setSetupRequired] = useState(false)
@@ -152,6 +154,7 @@ function App() {
   const [tickets, setTickets] = useState([])
   const [activities, setActivities] = useState([])
   const [workspaceLoaded, setWorkspaceLoaded] = useState(false)
+  const [workspaceLoadedScope, setWorkspaceLoadedScope] = useState('')
   const [storeError, setStoreError] = useState('')
   const [environmentSettings, setEnvironmentSettings] = useState(createDefaultEnvironmentSettings)
   const [environmentSettingsLoaded, setEnvironmentSettingsLoaded] = useState(false)
@@ -225,6 +228,19 @@ function App() {
 
       setAdminRoute(false)
       const route = getPlatformRoute(window.location.pathname)
+      const featureByWorkspace = { service: 'Atendimento', routine: 'Rotina', crm: 'CRM', agenda: 'Agenda', ticket: 'Tickets' }
+      const requiredFeature = featureByWorkspace[route.workspace]
+      if (authUser?.features && requiredFeature && authUser.features[requiredFeature] !== true) {
+        const fallback = ['service', 'crm', 'agenda', 'routine', 'ticket'].find((workspaceName) => (
+          authUser.features[featureByWorkspace[workspaceName]] === true
+        ))
+        const fallbackPath = platformPaths[fallback === 'service' ? 'inbox' : fallback]
+        window.history.replaceState(null, '', fallbackPath || '/atendimentos')
+        const fallbackRoute = getPlatformRoute(fallbackPath || '/atendimentos')
+        setActivePage(fallbackRoute.activePage)
+        setWorkspace(fallbackRoute.workspace)
+        return
+      }
       setActivePage(route.activePage)
       setWorkspace(route.workspace)
       if (!platformRoutes[path]) {
@@ -240,6 +256,12 @@ function App() {
   useEffect(() => {
     if (!authUser) return undefined
     let active = true
+    const tenantScope = authUser.tenantId || `user-${authUser.id}`
+    setWorkspaceLoaded(false)
+    setWorkspaceLoadedScope('')
+    setData(initialData)
+    setDeals(initialDeals)
+    setActivities([])
     readPersistentData('workspace')
       .then((saved) => {
         if (!active) return
@@ -248,6 +270,7 @@ function App() {
           setDeals(Array.isArray(saved.deals) ? saved.deals : initialDeals)
           setActivities(Array.isArray(saved.activities) ? saved.activities : [])
         }
+        setWorkspaceLoadedScope(tenantScope)
         setWorkspaceLoaded(true)
       })
       .catch((error) => {
@@ -259,6 +282,9 @@ function App() {
   useEffect(() => {
     if (!authUser) return undefined
     let active = true
+    setEnvironmentSettingsLoaded(false)
+    setEnvironmentSettings(createDefaultEnvironmentSettings())
+    setEnvironmentSettingsError('')
     readPersistentData('environment-settings')
       .then((saved) => {
         if (!active) return
@@ -295,10 +321,12 @@ function App() {
 
   useEffect(() => {
     if (!authUser || !workspaceLoaded) return
+    const tenantScope = authUser.tenantId || `user-${authUser.id}`
+    if (workspaceLoadedScope !== tenantScope) return
     writePersistentData('workspace', { data, deals, activities })
       .then(() => setStoreError(''))
       .catch((error) => setStoreError(`Não foi possível salvar os dados no D1: ${error.message}`))
-  }, [activities, authUser, data, deals, workspaceLoaded])
+  }, [activities, authUser, data, deals, workspaceLoaded, workspaceLoadedScope])
 
   useEffect(() => {
     if (!authUser) return undefined
@@ -351,7 +379,7 @@ function App() {
   }
 
   function changeWorkspace(nextWorkspace) {
-    const featureByWorkspace = { service: 'Atendimento', routine: 'Atendimento', crm: 'CRM', agenda: 'Agenda', ticket: 'Tickets' }
+    const featureByWorkspace = { service: 'Atendimento', routine: 'Rotina', crm: 'CRM', agenda: 'Agenda', ticket: 'Tickets' }
     const requiredFeature = featureByWorkspace[nextWorkspace]
     if (authUser.features && requiredFeature && authUser.features[requiredFeature] !== true) return
     setWorkspace(nextWorkspace)
@@ -750,7 +778,7 @@ function App() {
           <PageHeader theme={theme} onToggleTheme={toggleTheme} workspace={workspace} user={authUser} profileOpen={profileOpen} onOpenProfile={() => setProfileOpen(true)} onWorkspaceChange={changeWorkspace} adminLabMode={adminLabMode} onReturnToAdmin={returnToAdminPanel} />
           {storeError && <div role="alert" className="app-store-error">{storeError}</div>}
           <main className="main-area">
-            <div className="page-transition" key={activePage}>
+            <div className="page-transition" key={`${activePage}:${authUser.tenantId || authUser.id}`}>
               {activePage === 'settings' ? (
                 authUser.role !== 'admin' ? null : environmentSettingsError
                   ? <section className="environment-settings-load-error" role="alert"><p>{environmentSettingsError}</p><button type="button" className="secondary-button" onClick={reloadEnvironmentSettings}>Tentar novamente</button></section>

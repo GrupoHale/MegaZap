@@ -22,14 +22,14 @@ const navigation = [
 ]
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
-const featureNames = ['Atendimento', 'CRM', 'Agenda', 'Tickets']
+const featureNames = ['Atendimento', 'CRM', 'Agenda', 'Rotina', 'Tickets']
 const emptyEnvironmentForm = {
   name: '',
   owner: '',
   email: '',
   plan: 'Essencial',
   monthly: '399',
-  features: { Atendimento: true, CRM: false, Agenda: false, Tickets: false },
+  features: { Atendimento: true, CRM: false, Agenda: false, Rotina: false, Tickets: false },
   gupshupAppId: '',
   gupshupSource: '',
   gupshupAppName: '',
@@ -115,6 +115,8 @@ export default function AdminPanel({ user, theme, onToggleTheme, onLogout, onOpe
   const [showLabConfirmation, setShowLabConfirmation] = useState(false)
   const [editingEnvironment, setEditingEnvironment] = useState(null)
   const [viewingEnvironment, setViewingEnvironment] = useState(null)
+  const [webhookEnvironment, setWebhookEnvironment] = useState(null)
+  const [webhookCopied, setWebhookCopied] = useState(false)
   const [showUserForm, setShowUserForm] = useState(false)
   const [userForm, setUserForm] = useState({ environmentId: '', name: '', email: '', role: 'Operador' })
   const [pendingAction, setPendingAction] = useState(null)
@@ -334,6 +336,7 @@ export default function AdminPanel({ user, theme, onToggleTheme, onLogout, onOpe
               <td><StatusBadge>{environment.blocked ? 'Bloqueado' : 'Ativo'}</StatusBadge></td>
               {showActions && <td><ActionMenu label={environment.name} options={[
                 { label: 'Visualizar informações', onClick: () => setViewingEnvironment(environment) },
+                { label: 'Gerar Webhook', onClick: () => { setWebhookEnvironment(environment); setWebhookCopied(false) } },
                 { label: 'Personificar', onClick: () => setPendingAction({ type: 'impersonate', environment }) },
                 { label: environment.blocked ? 'Desbloquear' : 'Bloquear', onClick: () => toggleEnvironmentBlock(environment) },
                 { label: 'Editar', onClick: () => openEnvironmentForm(environment) },
@@ -528,6 +531,26 @@ export default function AdminPanel({ user, theme, onToggleTheme, onLogout, onOpe
           <div className="admin-details-wide"><dt>Webhook</dt><dd>{`${window.location.origin}/webhooks/gupshup/${viewingEnvironment.webhookToken}`}</dd></div>
         </dl>
         <div className="admin-modal-actions"><button type="button" className="admin-primary-button" onClick={() => setViewingEnvironment(null)}>Fechar</button></div>
+      </section></div>}
+
+      {webhookEnvironment && <div className="admin-modal-backdrop" role="presentation"><section className="admin-modal" role="dialog" aria-modal="true" aria-labelledby="environment-webhook-title">
+        <button type="button" className="admin-modal-close" aria-label="Fechar" onClick={() => setWebhookEnvironment(null)}>×</button>
+        <span className="admin-modal-icon"><Icon name="file" size={20} /></span>
+        <h2 id="environment-webhook-title">Webhook da Gupshup</h2>
+        <p>Configure este endereço como webhook de mensagens recebidas no app Gupshup de <strong>{webhookEnvironment.name}</strong>.</p>
+        <label className="admin-webhook-field">URL do webhook<input readOnly value={`${window.location.origin}/webhooks/gupshup/${webhookEnvironment.webhookToken}`} onFocus={(event) => event.currentTarget.select()} /></label>
+        <div className="admin-modal-actions">
+          <button type="button" className="admin-secondary-button" onClick={() => setWebhookEnvironment(null)}>Fechar</button>
+          <button type="button" className="admin-primary-button" onClick={async () => {
+            const url = `${window.location.origin}/webhooks/gupshup/${webhookEnvironment.webhookToken}`
+            try {
+              await navigator.clipboard.writeText(url)
+              setWebhookCopied(true)
+            } catch {
+              showMessage('Não foi possível copiar automaticamente. Selecione e copie o endereço acima.')
+            }
+          }}>{webhookCopied ? 'Copiado' : 'Copiar link'}</button>
+        </div>
       </section></div>}
 
       {showUserForm && <div className="admin-modal-backdrop" role="presentation"><section className="admin-modal" role="dialog" aria-modal="true" aria-labelledby="create-user-title">

@@ -12,6 +12,7 @@ import CreateTicketForm from './CreateTicketForm.jsx'
 import CreateDealForm from './CreateDealForm.jsx'
 import { fetchTestInbox, sendMediaMessage, sendTestMessage, updateConversationStatus } from '../services/gupshupTest.js'
 import { defaultServices, defaultTechnicians, readAgendaData, saveAgendaData } from '../services/agendaStore.js'
+import { getTenantStorageKey } from '../services/tenantStorageScope.js'
 import { readLegacyRoutineCards, readPersistentData, writePersistentData } from '../services/persistentStore.js'
 import { normalizePhone as normalizeValidPhone, samePhone } from '../utils/phone.js'
 import { createRecordedAudioFile, MAX_AUDIO_RECORDING_SECONDS } from '../utils/audioRecording.js'
@@ -75,7 +76,7 @@ function getCurrentTimestamp() {
 
 function readLeadTemperatureCache() {
   try {
-    const cache = JSON.parse(window.localStorage.getItem(LEAD_TEMPERATURE_STORAGE_KEY) || '{}')
+    const cache = JSON.parse(window.localStorage.getItem(getTenantStorageKey(LEAD_TEMPERATURE_STORAGE_KEY)) || '{}')
     return cache && typeof cache === 'object' && !Array.isArray(cache) ? cache : {}
   } catch (error) {
     console.error('Não foi possível carregar as temperaturas salvas dos leads.', error)
@@ -404,7 +405,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       [selectedPhone]: { ...leadTemperature, calculatedAt: leadTemperatureNow },
     }
     try {
-      window.localStorage.setItem(LEAD_TEMPERATURE_STORAGE_KEY, JSON.stringify(nextCache))
+      window.localStorage.setItem(getTenantStorageKey(LEAD_TEMPERATURE_STORAGE_KEY), JSON.stringify(nextCache))
       leadTemperatureCacheRef.current = nextCache
     } catch (error) {
       console.error('Não foi possível salvar a temperatura do lead neste navegador.', error)

@@ -254,6 +254,11 @@ export default {
         if (needsService && context.env.TENANT_FEATURES?.Atendimento !== true) {
           return json({ error: 'O módulo de Atendimento não está habilitado para este ambiente.' }, 403)
         }
+        if (pathname === '/api/store'
+          && new URL(request.url).searchParams.get('key') === 'routine-cards'
+          && context.env.TENANT_FEATURES?.Rotina !== true) {
+          return json({ error: 'O módulo de Rotina não está habilitado para este ambiente.' }, 403)
+        }
       } catch (error) {
         return errorResponse(error)
       }
