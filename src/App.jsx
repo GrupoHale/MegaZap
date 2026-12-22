@@ -164,11 +164,11 @@ function App() {
       setStoreError(`Não foi possível carregar o ambiente personificado: ${error.message}`)
       return
     }
-    window.history.pushState(null, '', platformPaths.inbox)
+    window.history.pushState(null, '', platformPaths.home)
     setAdminRoute(false)
     setAdminLabMode(true)
-    setActivePage('inbox')
-    setWorkspace('service')
+    setActivePage('home')
+    setWorkspace('home')
   }
 
   async function returnToAdminPanel() {
