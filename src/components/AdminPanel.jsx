@@ -122,6 +122,7 @@ export default function AdminPanel({ user, theme, onToggleTheme, onLogout, onOpe
   const [notice, setNotice] = useState('')
   const [announcements, setAnnouncements] = useState([])
   const [environmentForm, setEnvironmentForm] = useState(emptyEnvironmentForm)
+  const [environmentFormError, setEnvironmentFormError] = useState('')
   const noticeTimer = useRef(null)
 
   const activeSection = navigation.find((item) => item.id === section) || navigation[0]
@@ -163,6 +164,7 @@ export default function AdminPanel({ user, theme, onToggleTheme, onLogout, onOpe
   }
 
   function openEnvironmentForm(environment = null) {
+    setEnvironmentFormError('')
     setEditingEnvironment(environment)
     setEnvironmentForm(environment ? {
       name: environment.name,
@@ -181,6 +183,7 @@ export default function AdminPanel({ user, theme, onToggleTheme, onLogout, onOpe
 
   async function saveEnvironmentForm(event) {
     event.preventDefault()
+    setEnvironmentFormError('')
     const values = {
       name: environmentForm.name.trim(),
       owner: environmentForm.owner.trim(),
@@ -207,7 +210,7 @@ export default function AdminPanel({ user, theme, onToggleTheme, onLogout, onOpe
       setShowEnvironmentForm(false)
       setEditingEnvironment(null)
     } catch (error) {
-      showMessage(error.message)
+      setEnvironmentFormError(error.message)
     }
   }
 
@@ -475,7 +478,8 @@ export default function AdminPanel({ user, theme, onToggleTheme, onLogout, onOpe
       {showEnvironmentForm && <div className="admin-modal-backdrop" role="presentation"><section className="admin-modal" role="dialog" aria-modal="true" aria-labelledby="environment-form-title">
         <button type="button" className="admin-modal-close" aria-label="Fechar" onClick={() => { setShowEnvironmentForm(false); setEditingEnvironment(null) }}>×</button><span className="admin-modal-icon"><Icon name="building" size={20} /></span>
         <h2 id="environment-form-title">{editingEnvironment ? 'Editar ambiente' : 'Criar ambiente'}</h2><p>Configure os dados e módulos disponíveis neste ambiente.</p>
-        <form className="admin-form" onSubmit={saveEnvironment}>
+        <form className="admin-form" onSubmit={saveEnvironmentForm}>
+          {environmentFormError && <p className="admin-form-error" role="alert">{environmentFormError}</p>}
           <label>Nome do ambiente<input required maxLength="100" value={environmentForm.name} onChange={(event) => setEnvironmentForm((current) => ({ ...current, name: event.target.value }))} placeholder="Ex.: Empresa Exemplo" /></label>
           <label>Responsável<input required maxLength="100" value={environmentForm.owner} onChange={(event) => setEnvironmentForm((current) => ({ ...current, owner: event.target.value }))} placeholder="Nome do responsável" /></label>
           <label>E-mail de acesso<input required type="email" value={environmentForm.email} onChange={(event) => setEnvironmentForm((current) => ({ ...current, email: event.target.value }))} placeholder="nome@empresa.com.br" /></label>
