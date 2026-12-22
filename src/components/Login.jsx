@@ -93,12 +93,6 @@ export default function Login({ onLogin, initialError = '', setupRequired = fals
           </header>
 
           <div className="login-form-fields">
-            <button type="button" className="login-google-button" disabled title="Login com Google ainda não está configurado">
-              <span className="login-google-mark" aria-hidden="true">G</span>
-              Continuar com Google
-            </button>
-
-            <div className="login-divider"><span>ou entre com e-mail</span></div>
 
             <label className="login-input-field">
               <span>E-mail</span>

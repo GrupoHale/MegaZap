@@ -80,13 +80,15 @@ export async function getAuthenticatedUser(request, env) {
     LEFT JOIN environments ON environments.id = COALESCE(users.tenant_id, user_sessions.impersonated_tenant_id)
     WHERE user_sessions.token_hash = ? AND user_sessions.expires_at > ?
       AND user_sessions.created_at > ? AND users.is_active = 1
-      AND (users.tenant_id IS NULL OR environments.is_blocked = FALSE)
   `).bind(tokenHash, now, now - SESSION_TTL_MS).first()
 
   if (!session) return null
   const isPlatformAdmin = session.email?.trim().toLowerCase() === SUPER_ADMIN_EMAIL
     && session.role === 'admin'
     && session.tenant_id === null
+  if (session.is_blocked && !isPlatformAdmin) {
+    throw new RequestError(403, 'Acesso restrito, entre em contato com o suporte.')
+  }
   if (!isPlatformAdmin && !session.tenant_id) return null
   return publicUser({
     ...session,
@@ -132,8 +134,11 @@ export async function onRequestPostLogin({ env, request }) {
     const passwordMatches = await bcrypt.compare(password, user?.password_hash || '$2b$12$wxzZ/LGEWz1WbOKJ1wm1AOjd/c9sKpsJbARqj7r0resnG9Ivl3KOa')
     const isPlatformAdmin = email === SUPER_ADMIN_EMAIL && user?.role === 'admin' && user?.tenant_id === null
     if (!user || user.is_active !== 1 || !passwordMatches
-      || (!isPlatformAdmin && (!user.tenant_id || user.is_blocked))) {
+      || (!isPlatformAdmin && !user.tenant_id)) {
       return json({ error: 'E-mail ou senha inválidos.' }, 401)
+    }
+    if (!isPlatformAdmin && user.is_blocked) {
+      return json({ error: 'Acesso restrito, entre em contato com o suporte.' }, 403)
     }
 
     const token = createSessionToken()
