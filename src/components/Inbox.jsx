@@ -204,6 +204,7 @@ export default function Inbox({ conversations, contacts, companies = [], departm
   const audioDestinationRef = useRef('')
   const seenIncomingMessagesRef = useRef(null)
   const previousConversationStatesRef = useRef(null)
+  const initialInboxSelectionRef = useRef(false)
   const inboxContactsRef = useRef(new Map(contacts.map((contact) => [
     normalizePhone(contact.phone) || String(contact.id),
     contact,
@@ -598,6 +599,19 @@ export default function Inbox({ conversations, contacts, companies = [], departm
       try {
         const snapshot = await fetchTestInbox()
         if (active) {
+          if (!initialInboxSelectionRef.current && snapshot.conversations?.length) {
+            const initialConversation = snapshot.conversations.find((conversation) => conversation.status === 'Em atendimento')
+              || snapshot.conversations.find(isChatbotConversation)
+              || snapshot.conversations.find(isWaitingConversation)
+              || snapshot.conversations[0]
+            if (initialConversation) {
+              setSelectedId(initialConversation.id)
+              setFilter(initialConversation.status === 'Em atendimento'
+                ? 'Em andamento'
+                : isChatbotConversation(initialConversation) ? 'IA' : 'Fila de espera')
+            }
+            initialInboxSelectionRef.current = true
+          }
           const currentConversationStates = new Map((snapshot.conversations || []).map((conversation) => [
             normalizePhone(conversation.phone) || String(conversation.id),
             conversation,
