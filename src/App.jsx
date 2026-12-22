@@ -199,7 +199,9 @@ function App() {
         setAuthUser(result.user)
         setSetupRequired(result.setupRequired)
         const path = window.location.pathname.replace(/\/+$/, '') || '/'
-        if (result.user && isSuperAdmin(result.user) && path === '/') {
+        const isImpersonating = Boolean(result.user?.isPlatformAdmin && result.user?.impersonating)
+        setAdminLabMode(isImpersonating && path !== '/admin')
+        if (result.user && isSuperAdmin(result.user) && path === '/' && !isImpersonating) {
           window.history.replaceState(null, '', '/admin')
         }
       })

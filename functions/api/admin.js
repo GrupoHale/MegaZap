@@ -148,19 +148,18 @@ export async function onRequestPutEnvironment({ env, request, user, params }) {
         gupshup_app_name = ?,
         gupshup_api_key_encrypted = CASE
           WHEN ? THEN NULL
-          WHEN ? IS NOT NULL THEN ?
-          ELSE gupshup_api_key_encrypted
+          ELSE COALESCE(?::TEXT, gupshup_api_key_encrypted)
         END,
         updated_at = ?
       WHERE id = ?
-      RETURNING *
+      RETURNING *, (gupshup_api_key_encrypted IS NOT NULL) AS has_gupshup_api_key
     `).bind(
       values.name, values.ownerName, values.email, values.plan, values.monthlyFee,
       JSON.stringify(values.features),
       String(payload.gupshupAppId || '').trim(),
       String(payload.gupshupSource || '').trim(),
       String(payload.gupshupAppName || '').trim(),
-      payload.clearGupshupApiKey === true, encryptedKey, encryptedKey, Date.now(), params.id,
+      payload.clearGupshupApiKey === true, encryptedKey, Date.now(), params.id,
     ).first()
     if (!result) throw new RequestError(404, 'Ambiente não encontrado.')
     return json({ environment: environmentResult(result) })
