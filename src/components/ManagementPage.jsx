@@ -133,7 +133,6 @@ export default function ManagementPage({ page, config, records, contacts = [], c
         <div className="management-toolbar">
           <label className="search-field management-search"><Icon name="search" size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={`Buscar ${config.title.toLowerCase()}...`} /></label>
           <button className="secondary-button"><Icon name="filter" size={16} /> Filtros</button>
-          <span className="record-total">{records.length} {records.length === 1 ? 'registro' : 'registros'}</span>
         </div>
         {visibleRecords.length ? (
           <div className="records-list">

@@ -67,7 +67,7 @@ export default function Home({ user, features = {}, onNavigate }) {
   return <main className="home-dashboard">
     <h1>{greeting}, {user?.name || 'seja bem-vindo'}!</h1>
     <section className="home-card home-announcements" aria-labelledby="home-announcements-title">
-      <div className="home-announcements-heading"><div><h2 id="home-announcements-title">Mural de novidades</h2><p>Avisos e atualizações do seu ambiente</p></div><span>{announcements.length}</span></div>
+      <div className="home-announcements-heading"><div><h2 id="home-announcements-title">Mural de novidades</h2><p>Avisos e atualizações do seu ambiente</p></div></div>
       {announcements.length ? <div className="home-announcements-layout">
         <nav className="home-announcements-list" aria-label="Avisos anteriores">{announcements.map((item) => <button type="button" key={item.id} className={selectedAnnouncement?.id === item.id ? 'selected' : ''} onClick={() => setSelectedAnnouncement(item)}><strong>{item.title}</strong><small>{new Date(Number(item.created_at)).toLocaleDateString('pt-BR')}</small></button>)}</nav>
         {selectedAnnouncement && <article className="home-announcement-detail"><h3>{selectedAnnouncement.title}</h3><small>{new Date(Number(selectedAnnouncement.created_at)).toLocaleDateString('pt-BR')}</small><div className="home-announcement-body" dangerouslySetInnerHTML={{ __html: selectedAnnouncement.body }} /></article>}
