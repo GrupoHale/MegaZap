@@ -23,6 +23,37 @@ function normalizeFeatures(value) {
   return Object.fromEntries(featureNames.map((name) => [name, value?.[name] === true]))
 }
 
+function boundedText(value, length = 180) {
+  return typeof value === 'string' ? value.trim().slice(0, length) : ''
+}
+
+function normalizeEnvironmentDetails(payload) {
+  const personType = payload.personType === 'PJ' ? 'PJ' : 'PF'
+  const documentNumber = typeof payload.documentNumber === 'string'
+    ? payload.documentNumber.replace(/\D/g, '').slice(0, personType === 'PJ' ? 14 : 11)
+    : ''
+  const addresses = Array.isArray(payload.addresses) ? payload.addresses.slice(0, 30).map((item) => ({
+    label: boundedText(item?.label, 60),
+    postalCode: boundedText(item?.postalCode, 16),
+    street: boundedText(item?.street, 160),
+    number: boundedText(item?.number, 30),
+    complement: boundedText(item?.complement, 100),
+    neighborhood: boundedText(item?.neighborhood, 100),
+    city: boundedText(item?.city, 100),
+    state: boundedText(item?.state, 60),
+  })).filter((item) => Object.values(item).some(Boolean)) : []
+  const contacts = Array.isArray(payload.contacts) ? payload.contacts.slice(0, 50).map((item) => {
+    const email = boundedText(item?.email, 254).toLowerCase()
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw new RequestError(400, `Informe um e-mail válido para o contato ${boundedText(item?.name, 100) || 'cadastrado'}.`)
+    }
+    const phones = (Array.isArray(item?.phones) ? item.phones : [item?.phone])
+      .map((phone) => boundedText(phone, 32)).filter(Boolean).slice(0, 10)
+    return { name: boundedText(item?.name, 100), email, phones }
+  }).filter((item) => item.name || item.email || item.phones.length) : []
+  return { personType, documentNumber, addresses, contacts }
+}
+
 function validateEnvironment(payload) {
   const name = typeof payload.name === 'string' ? payload.name.trim().slice(0, 100) : ''
   const ownerName = typeof payload.owner === 'string' ? payload.owner.trim().slice(0, 100) : ''
@@ -36,7 +67,12 @@ function validateEnvironment(payload) {
   if (!Number.isFinite(monthlyFee) || monthlyFee < 0 || monthlyFee > 10000000) {
     throw new RequestError(400, 'Informe uma mensalidade válida.')
   }
-  return { name, ownerName, email, plan, monthlyFee, features: normalizeFeatures(payload.features) }
+  const customer = normalizeEnvironmentDetails(payload)
+  const expectedDocumentLength = customer.personType === 'PJ' ? 14 : 11
+  if (customer.documentNumber && customer.documentNumber.length !== expectedDocumentLength) {
+    throw new RequestError(400, `${customer.personType === 'PJ' ? 'CNPJ' : 'CPF'} deve conter ${expectedDocumentLength} dígitos.`)
+  }
+  return { name, ownerName, email, plan, monthlyFee, features: normalizeFeatures(payload.features), ...customer }
 }
 
 function temporaryPassword() {
@@ -63,6 +99,10 @@ function environmentResult(row) {
     renewal: 'A definir',
     blocked: row.is_blocked,
     features: row.features,
+    personType: row.person_type || 'PF',
+    documentNumber: row.document_number || '',
+    addresses: Array.isArray(row.addresses) ? row.addresses : [],
+    contacts: Array.isArray(row.contact_people) ? row.contact_people : [],
     webhookToken: row.webhook_token,
     gupshupAppId: row.gupshup_app_id || '',
     gupshupSource: row.gupshup_source || '',
@@ -74,7 +114,8 @@ function environmentResult(row) {
 
 const environmentSelect = `
   SELECT e.id, e.name, e.owner_name, e.email, e.plan, e.monthly_fee,
-    e.billing_status, e.is_blocked, e.features, e.webhook_token,
+    e.billing_status, e.is_blocked, e.features, e.person_type, e.document_number,
+    e.addresses, e.contact_people, e.webhook_token,
     e.gupshup_app_id, e.gupshup_source, e.gupshup_app_name,
     (e.gupshup_api_key_encrypted IS NOT NULL) AS has_gupshup_api_key,
     COUNT(u.id)::int AS user_count
@@ -110,9 +151,10 @@ export async function onRequestPostEnvironment({ env, request, user }) {
       WITH created_environment AS (
         INSERT INTO environments
           (id, name, owner_name, email, plan, monthly_fee, billing_status, is_blocked,
-           features, webhook_token, gupshup_app_id, gupshup_source, gupshup_app_name,
+           features, person_type, document_number, addresses, contact_people,
+           webhook_token, gupshup_app_id, gupshup_source, gupshup_app_name,
            gupshup_api_key_encrypted, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, 'Em dia', FALSE, ?::jsonb, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, 'Em dia', FALSE, ?::jsonb, ?, ?, ?::jsonb, ?::jsonb, ?, ?, ?, ?, ?, ?, ?)
         RETURNING *
       ), created_user AS (
         INSERT INTO users (id, name, email, password_hash, role, is_active, created_at, updated_at, tenant_id)
@@ -126,7 +168,8 @@ export async function onRequestPostEnvironment({ env, request, user }) {
       FROM created_environment CROSS JOIN created_user
     `).bind(
       id, values.name, values.ownerName, values.email, values.plan, values.monthlyFee,
-      JSON.stringify(values.features), webhookToken,
+      JSON.stringify(values.features), values.personType, values.documentNumber,
+      JSON.stringify(values.addresses), JSON.stringify(values.contacts), webhookToken,
       String(payload.gupshupAppId || '').trim(),
       String(payload.gupshupSource || '').trim(),
       String(payload.gupshupAppName || '').trim(),
@@ -152,7 +195,8 @@ export async function onRequestPutEnvironment({ env, request, user, params }) {
     const result = await db.prepare(`
       UPDATE environments SET
         name = ?, owner_name = ?, email = ?, plan = ?, monthly_fee = ?,
-        features = ?::jsonb, gupshup_app_id = ?, gupshup_source = ?,
+        features = ?::jsonb, person_type = ?, document_number = ?, addresses = ?::jsonb,
+        contact_people = ?::jsonb, gupshup_app_id = ?, gupshup_source = ?,
         gupshup_app_name = ?,
         gupshup_api_key_encrypted = CASE
           WHEN ? THEN NULL
@@ -163,7 +207,8 @@ export async function onRequestPutEnvironment({ env, request, user, params }) {
       RETURNING *, (gupshup_api_key_encrypted IS NOT NULL) AS has_gupshup_api_key
     `).bind(
       values.name, values.ownerName, values.email, values.plan, values.monthlyFee,
-      JSON.stringify(values.features),
+      JSON.stringify(values.features), values.personType, values.documentNumber,
+      JSON.stringify(values.addresses), JSON.stringify(values.contacts),
       String(payload.gupshupAppId || '').trim(),
       String(payload.gupshupSource || '').trim(),
       String(payload.gupshupAppName || '').trim(),
@@ -185,6 +230,21 @@ export async function onRequestPostEnvironmentBlock({ env, request, user, params
     `).bind(payload.blocked === true, Date.now(), params.id).first()
     if (!result) throw new RequestError(404, 'Ambiente não encontrado.')
     return json({ id: result.id, blocked: result.is_blocked })
+  } catch (error) {
+    return errorResponse(error)
+  }
+}
+
+export async function onRequestPostRotateEnvironmentWebhook({ env, user, params }) {
+  try {
+    const db = getPlatformDB(env, user)
+    const webhookToken = createSecret()
+    const result = await db.prepare(`
+      UPDATE environments SET webhook_token = ?, updated_at = ?
+      WHERE id = ? RETURNING id, webhook_token
+    `).bind(webhookToken, Date.now(), params.id).first()
+    if (!result) throw new RequestError(404, 'Ambiente não encontrado.')
+    return json({ webhookToken: result.webhook_token })
   } catch (error) {
     return errorResponse(error)
   }
@@ -358,19 +418,35 @@ export async function onRequestGetAdminAnnouncements({ env, user }) {
   try {
     const db = getPlatformDB(env, user)
     const result = await db.prepare(`
-      SELECT a.id, a.title, a.body, a.created_at, e.name AS environment
+      SELECT a.id, a.campaign_id, a.is_active, a.title, a.body, a.created_at,
+        e.id AS environment_id, e.name AS environment
       FROM announcements a JOIN environments e ON e.id = a.tenant_id
-      ORDER BY a.created_at DESC LIMIT 100
+      ORDER BY a.created_at DESC LIMIT 500
     `).all()
-    return json({
-      announcements: result.results.map((row) => ({
-        id: row.id,
+    const grouped = new Map()
+    for (const row of result.results) {
+      const campaignId = row.campaign_id || row.id
+      const campaign = grouped.get(campaignId) || {
+        id: campaignId,
         title: row.title,
         body: row.body,
-        date: new Date(Number(row.created_at)).toLocaleDateString('pt-BR'),
-        audience: row.environment,
-        status: 'Publicado',
-      })),
+        createdAt: Number(row.created_at),
+        active: row.is_active !== false,
+        environments: [],
+      }
+      campaign.environments.push({ id: row.environment_id, name: row.environment })
+      campaign.active = campaign.active && row.is_active !== false
+      grouped.set(campaignId, campaign)
+    }
+    return json({
+      announcements: await Promise.all([...grouped.values()].map(async (campaign) => ({
+        ...campaign,
+        body: await sanitizeAnnouncementBody(campaign.body),
+        date: new Date(campaign.createdAt).toLocaleDateString('pt-BR'),
+        audience: campaign.environments.length > 1 ? 'Todos os ambientes' : campaign.environments[0]?.name || 'Ambiente removido',
+        environmentId: campaign.environments.length > 1 ? 'all' : campaign.environments[0]?.id || '',
+        status: campaign.active ? 'Publicado' : 'Inativo',
+      }))),
     })
   } catch (error) {
     return errorResponse(error)
@@ -382,21 +458,69 @@ export async function onRequestPostAdminAnnouncement({ env, request, user }) {
     const db = getPlatformDB(env, user)
     const payload = await readPayload(request)
     const title = typeof payload.title === 'string' ? payload.title.trim().slice(0, 100) : ''
-    const body = typeof payload.body === 'string' ? payload.body.trim().slice(0, 5000) : ''
-    if (!title || !body) throw new RequestError(400, 'Informe o título e a mensagem do aviso.')
+    const body = typeof payload.body === 'string' ? payload.body.trim().slice(0, 30000) : ''
+    const safeBody = await sanitizeAnnouncementBody(body)
+    if (!title || (!safeBody.replace(/<[^>]*>/g, '').trim() && !safeBody.includes('<img'))) {
+      throw new RequestError(400, 'Informe o título e a mensagem do aviso.')
+    }
     const targetId = typeof payload.environmentId === 'string' ? payload.environmentId : 'all'
     const targets = targetId === 'all'
       ? await db.prepare('SELECT id FROM environments ORDER BY name').all()
       : await db.prepare('SELECT id FROM environments WHERE id = ?').bind(targetId).all()
     if (!targets.results.length) throw new RequestError(404, 'Nenhum ambiente destinatário foi encontrado.')
     const createdAt = Date.now()
+    const campaignId = crypto.randomUUID()
     for (const target of targets.results) {
       await getDB(env, { tenantId: target.id, isPlatformAdmin: true })
-        .prepare('INSERT INTO announcements (id, title, body, created_at, created_by) VALUES (?, ?, ?, ?, ?)')
-        .bind(crypto.randomUUID(), title, body, createdAt, user.email)
+        .prepare('INSERT INTO announcements (id, campaign_id, title, body, created_at, created_by, is_active) VALUES (?, ?, ?, ?, ?, ?, TRUE)')
+        .bind(crypto.randomUUID(), campaignId, title, safeBody, createdAt, user.email)
         .run()
     }
-    return json({ published: true, recipients: targets.results.length }, 201)
+    return json({ published: true, campaignId, recipients: targets.results.length }, 201)
+  } catch (error) {
+    return errorResponse(error)
+  }
+}
+
+export async function onRequestPutAdminAnnouncement({ env, request, user, params }) {
+  try {
+    const db = getPlatformDB(env, user)
+    const payload = await readPayload(request)
+    const title = typeof payload.title === 'string' ? payload.title.trim().slice(0, 100) : ''
+    const body = typeof payload.body === 'string' ? payload.body.trim().slice(0, 30000) : ''
+    const safeBody = await sanitizeAnnouncementBody(body)
+    if (!title || (!safeBody.replace(/<[^>]*>/g, '').trim() && !safeBody.includes('<img'))) {
+      throw new RequestError(400, 'Informe o título e a mensagem do aviso.')
+    }
+    const result = await db.prepare('UPDATE announcements SET title = ?, body = ? WHERE campaign_id = ? RETURNING id')
+      .bind(title, safeBody, params.id).all()
+    if (!result.results.length) throw new RequestError(404, 'Aviso não encontrado.')
+    return json({ updated: true, copies: result.results.length })
+  } catch (error) {
+    return errorResponse(error)
+  }
+}
+
+export async function onRequestPostToggleAdminAnnouncement({ env, request, user, params }) {
+  try {
+    const db = getPlatformDB(env, user)
+    const payload = await readPayload(request)
+    const result = await db.prepare('UPDATE announcements SET is_active = ? WHERE campaign_id = ? RETURNING id')
+      .bind(payload.active === true, params.id).all()
+    if (!result.results.length) throw new RequestError(404, 'Aviso não encontrado.')
+    return json({ updated: true, active: payload.active === true, copies: result.results.length })
+  } catch (error) {
+    return errorResponse(error)
+  }
+}
+
+export async function onRequestDeleteAdminAnnouncement({ env, user, params }) {
+  try {
+    const db = getPlatformDB(env, user)
+    const result = await db.prepare('DELETE FROM announcements WHERE campaign_id = ? RETURNING id')
+      .bind(params.id).all()
+    if (!result.results.length) throw new RequestError(404, 'Aviso não encontrado.')
+    return json({ deleted: true, copies: result.results.length })
   } catch (error) {
     return errorResponse(error)
   }
@@ -404,14 +528,62 @@ export async function onRequestPostAdminAnnouncement({ env, request, user }) {
 
 export async function onRequestGetTenantAnnouncements({ env }) {
   try {
+    const tenantId = env.DATABASE_TENANT_ID
+    if (!tenantId) throw new RequestError(403, 'Ambiente não selecionado.')
     const db = getDB(env)
     const result = await db.prepare(`
-      SELECT id, title, body, created_at FROM announcements ORDER BY created_at DESC LIMIT 20
-    `).all()
-    return json({ announcements: result.results })
+      SELECT id, campaign_id, title, body, created_at FROM announcements
+      WHERE tenant_id = ? AND is_active = TRUE ORDER BY created_at DESC LIMIT 100
+    `).bind(tenantId).all()
+    const unique = new Map()
+    for (const item of result.results) {
+      const key = item.campaign_id || `${item.created_at}:${item.title}:${item.body}`
+      if (!unique.has(key)) unique.set(key, item)
+    }
+    return json({ announcements: await Promise.all([...unique.values()].map(async (item) => ({
+      ...item,
+      body: await sanitizeAnnouncementBody(item.body),
+    }))) })
   } catch (error) {
     return errorResponse(error)
   }
+}
+
+async function sanitizeAnnouncementBody(value) {
+  const html = String(value || '').slice(0, 30000)
+  const allowedTags = new Set(['a', 'b', 'blockquote', 'br', 'div', 'em', 'h1', 'h2', 'h3', 'i', 'img', 'li', 'ol', 'p', 's', 'strong', 'table', 'tbody', 'td', 'th', 'tr', 'u', 'ul'])
+  if (typeof HTMLRewriter === 'function') {
+    return new HTMLRewriter().on('*', {
+      element(element) {
+        const tag = element.tagName.toLowerCase()
+        if (!allowedTags.has(tag)) {
+          element.removeAndKeepContent()
+          return
+        }
+        for (const name of Object.keys(element.attributes)) {
+          if (!(tag === 'a' && name === 'href') && !(tag === 'img' && ['src', 'alt'].includes(name))) element.removeAttribute(name)
+        }
+        const urlAttribute = tag === 'a' ? 'href' : tag === 'img' ? 'src' : null
+        if (urlAttribute) {
+          const url = element.getAttribute(urlAttribute)
+          try {
+            if (!url || new URL(url).protocol !== 'https:') element.removeAttribute(urlAttribute)
+          } catch {
+            element.removeAttribute(urlAttribute)
+          }
+        }
+        if (tag === 'a' && element.getAttribute('href')) {
+          element.setAttribute('target', '_blank')
+          element.setAttribute('rel', 'noopener noreferrer')
+        }
+      },
+    }).transform(new Response(html)).text()
+  }
+  return html
+    .replace(/<\s*(script|style|iframe|object|svg|math)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
+    .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/\s+(href|src)\s*=\s*(["'])\s*(?!https:\/\/)[\s\S]*?\2/gi, '')
+    .replace(/<(?!\/?(?:a|b|blockquote|br|div|em|h1|h2|h3|i|img|li|ol|p|s|strong|table|tbody|td|th|tr|u|ul)\b)[^>]*>/gi, '')
 }
 
 export async function resolveWebhookTenant(env, webhookToken) {

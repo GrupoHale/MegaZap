@@ -80,8 +80,8 @@ function getPlatformRoute(pathname) {
     const [activePage] = exact
     const workspace = activePage === 'home' ? 'home'
       : activePage === 'inbox' ? 'service'
-      : ['contacts', 'companies', 'departments', 'operators', 'queues', 'quickReplies', 'templates', 'settings'].includes(activePage) ? 'service'
-        : activePage
+        : ['contacts', 'companies', 'departments', 'operators', 'queues', 'quickReplies', 'templates', 'settings'].includes(activePage) ? 'service'
+          : activePage
     return { activePage, workspace, canonicalPath: path, valid: true }
   }
   const crmSections = { 'visao-geral': 'Visão geral', negocios: 'Negócios', contatos: 'Contatos', empresas: 'Empresas', atividades: 'Atividades' }
@@ -239,7 +239,7 @@ function App() {
         setSetupRequired(result.setupRequired)
         const path = window.location.pathname.replace(/\/+$/, '') || '/'
         const isPlatformSupport = Boolean(result.user && isSuperAdmin(result.user))
-        setAdminLabMode(isPlatformSupport && path !== '/admin')
+        setAdminLabMode(isPlatformSupport && !/^\/admin(?:\/|$)/.test(path))
         if (isPlatformSupport && path === '/' && !result.user.impersonating) {
           window.history.replaceState(null, '', '/admin')
         }
@@ -261,7 +261,7 @@ function App() {
     function endExpiredSession() {
       if (Date.now() < expiresAt || sessionExpiryHandled.current) return
       sessionExpiryHandled.current = true
-      logout().catch(() => {}).finally(() => {
+      logout().catch(() => { }).finally(() => {
         setAuthUser(null)
         setProfileOpen(false)
         setWorkspaceLoaded(false)
@@ -288,13 +288,15 @@ function App() {
   useEffect(() => {
     function syncPlatformRoute() {
       const path = window.location.pathname.replace(/\/+$/, '') || '/'
-      if (path === '/admin') {
+      if (path === '/admin' || path.startsWith('/admin/')) {
         setAdminLabMode(false)
         if (authUser && !isSuperAdmin(authUser)) {
           window.history.replaceState(null, '', platformPaths.home)
           setAdminRoute(false)
           return
         }
+        const adminPaths = ['/admin', '/admin/visao-geral', '/admin/ambientes', '/admin/usuarios', '/admin/financeiro', '/admin/avisos', '/admin/configuracoes']
+        if (!adminPaths.includes(path)) window.history.replaceState(null, '', '/admin/visao-geral')
         setAdminRoute(Boolean(authUser && isSuperAdmin(authUser)))
         return
       }
@@ -486,8 +488,8 @@ function App() {
     const routePath = nextWorkspace === 'home'
       ? platformPaths.home
       : nextWorkspace === 'service'
-      ? platformPaths.inbox
-      : platformPaths[nextWorkspace === 'ticket' ? 'ticket' : nextWorkspace]
+        ? platformPaths.inbox
+        : platformPaths[nextWorkspace === 'ticket' ? 'ticket' : nextWorkspace]
     if (routePath && window.location.pathname !== routePath) {
       window.history.pushState(null, '', routePath)
     }

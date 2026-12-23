@@ -124,7 +124,7 @@ export default function StartChatModal({
         </div> : <form onSubmit={submit}>
           <div className="modal-fields">
             <button type="button" className="template-picker-back" onClick={() => { setTemplateRecordId(''); setParams([]); setError('') }}><Icon name="chevron" size={15} /> Voltar à lista de templates</button>
-           
+
             {template && parameterIndexes.map((index, position) => (
               <label className="form-field" key={index}>
                 <span>Parâmetro {`{{${index}}}`}</span>
@@ -141,7 +141,7 @@ export default function StartChatModal({
               </label>
             ))}
             {template && <label className="form-field"></label>}
-            
+
             {template?.message && <div className="template-preview"><strong>Prévia</strong><span>{previewText}</span></div>}
           </div>
           {error && <p className="start-chat-error" role="alert">{error}</p>}

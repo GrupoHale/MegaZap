@@ -21,11 +21,15 @@ import {
   onRequestDeleteEnvironment,
   onRequestDeleteUser,
   onRequestGetAdminAnnouncements,
+  onRequestPutAdminAnnouncement,
+  onRequestPostToggleAdminAnnouncement,
+  onRequestDeleteAdminAnnouncement,
   onRequestGetEnvironments,
   onRequestGetTenantAnnouncements,
   onRequestGetUsers as getAdminUsers,
   onRequestPostEnvironment,
   onRequestPostEnvironmentBlock,
+  onRequestPostRotateEnvironmentWebhook,
   onRequestPostAdminAnnouncement,
   onRequestPostImpersonate,
   onRequestPostResetUser,
@@ -221,12 +225,16 @@ export default {
     if (pathname.startsWith('/api/admin/')) {
       if (!context.user?.isPlatformAdmin) return json({ error: 'Apenas o suporte pode gerenciar ambientes.' }, 403)
       context.env = { ...env, IS_PLATFORM_ADMIN: true }
-      const environmentMatch = pathname.match(/^\/api\/admin\/environments\/([a-f0-9-]+)(\/block)?$/i)
+      const environmentMatch = pathname.match(/^\/api\/admin\/environments\/([a-f0-9-]+)(\/block|\/webhook)?$/i)
+      const announcementMatch = pathname.match(/^\/api\/admin\/announcements\/([a-f0-9-]+)(\/active)?$/i)
       const resetMatch = pathname.match(/^\/api\/admin\/users\/([a-f0-9-]+)\/password$/i)
       const deleteUserMatch = pathname.match(/^\/api\/admin\/users\/([a-f0-9-]+)$/i)
       if (pathname === '/api/admin/environments' && request.method === 'GET') return onRequestGetEnvironments(context)
       if (pathname === '/api/admin/environments' && request.method === 'POST') return onRequestPostEnvironment(context)
       if (environmentMatch && environmentMatch[2] && request.method === 'POST') {
+        if (environmentMatch[2] === '/webhook') {
+          return onRequestPostRotateEnvironmentWebhook({ ...context, params: { id: environmentMatch[1] } })
+        }
         return onRequestPostEnvironmentBlock({ ...context, params: { id: environmentMatch[1] } })
       }
       if (environmentMatch && !environmentMatch[2] && request.method === 'PUT') {
@@ -239,6 +247,15 @@ export default {
       if (pathname === '/api/admin/users' && request.method === 'POST') return onRequestPostUser(context)
       if (pathname === '/api/admin/announcements' && request.method === 'GET') return onRequestGetAdminAnnouncements(context)
       if (pathname === '/api/admin/announcements' && request.method === 'POST') return onRequestPostAdminAnnouncement(context)
+      if (announcementMatch && announcementMatch[2] === '/active' && request.method === 'POST') {
+        return onRequestPostToggleAdminAnnouncement({ ...context, params: { id: announcementMatch[1] } })
+      }
+      if (announcementMatch && !announcementMatch[2] && request.method === 'PUT') {
+        return onRequestPutAdminAnnouncement({ ...context, params: { id: announcementMatch[1] } })
+      }
+      if (announcementMatch && !announcementMatch[2] && request.method === 'DELETE') {
+        return onRequestDeleteAdminAnnouncement({ ...context, params: { id: announcementMatch[1] } })
+      }
       if (resetMatch && request.method === 'POST') {
         return onRequestPostResetUser({ ...context, params: { id: resetMatch[1] } })
       }

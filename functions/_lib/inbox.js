@@ -227,7 +227,7 @@ export async function notifyInboxSubscribers(env) {
   try {
     await getInboxStateStub(env).fetch('https://inbox/notify', { method: 'POST' })
   } catch {
-    // A falha de notificaÃ§Ã£o nÃ£o deve causar reenvio do webhook pelo provedor.
+    // A falha de notificação não deve causar reenvio do webhook pelo provedor.
   }
 }
 
@@ -724,8 +724,8 @@ export async function fetchGupshupTemplates(env) {
   const rawTemplates = Array.isArray(result)
     ? result
     : result?.templates
-      || result?.data?.templates
-      || (Array.isArray(result?.data) ? result.data : null)
+    || result?.data?.templates
+    || (Array.isArray(result?.data) ? result.data : null)
   if (!Array.isArray(rawTemplates)) throw new RequestError(502, 'A Gupshup retornou uma lista de templates inválida.')
   return rawTemplates.map(normalizeGupshupTemplate)
 }

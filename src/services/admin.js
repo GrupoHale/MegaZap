@@ -53,6 +53,10 @@ export function deleteEnvironment(id) {
   return request(`/api/admin/environments/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }
 
+export function rotateEnvironmentWebhook(id) {
+  return request(`/api/admin/environments/${encodeURIComponent(id)}/webhook`, { method: 'POST' })
+}
+
 export function createEnvironmentUser(user) {
   return request('/api/admin/users', { method: 'POST', body: JSON.stringify(user) })
 }
@@ -81,9 +85,20 @@ export function stopImpersonatingEnvironment() {
   return request('/api/admin/impersonate', { method: 'DELETE' })
 }
 
-export function publishAdminAnnouncement(announcement) {
-  return request('/api/admin/announcements', {
-    method: 'POST',
+export function publishAdminAnnouncement(announcement, id = null) {
+  return request(id ? `/api/admin/announcements/${encodeURIComponent(id)}` : '/api/admin/announcements', {
+    method: id ? 'PUT' : 'POST',
     body: JSON.stringify(announcement),
   })
+}
+
+export function setAdminAnnouncementActive(id, active) {
+  return request(`/api/admin/announcements/${encodeURIComponent(id)}/active`, {
+    method: 'POST',
+    body: JSON.stringify({ active }),
+  })
+}
+
+export function deleteAdminAnnouncement(id) {
+  return request(`/api/admin/announcements/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }

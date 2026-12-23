@@ -1602,9 +1602,6 @@ export default function Inbox({ conversations, contacts, companies = [], departm
                   </div>}
                 </div>
                 <button type="button" className="toolbar-button" title="Anexar imagem, áudio ou PDF" aria-label="Anexar imagem, áudio ou PDF" onClick={() => { setComposerMenu(''); fileInputRef.current?.click() }} disabled={!canReply || sending || audioRecordingState !== 'idle'}><Icon name="paperclip" size={18} /></button>
-                <span className="reply-mode" title={connectionError || 'Mensagens de teste ficam em memória enquanto o servidor estiver ativo.'}>
-                  <span />{connectionError ? 'Servidor desconectado' : ['sandbox', 'production'].includes(testInbox.mode) ? `Gupshup ${testInbox.mode === 'production' ? 'produção' : 'sandbox'}` : 'Simulação local'}
-                </span>
               </div>
               {audioRecordingState === 'idle' ? (
                 <div className="composer-input">

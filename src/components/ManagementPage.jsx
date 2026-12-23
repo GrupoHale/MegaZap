@@ -62,7 +62,7 @@ function RecordCard({ page, record, companyName, menuOpen, onToggleMenu, onClose
           <div className="record-main"><strong>{record.name}</strong><span>{record.description || 'Setor cadastrado'}</span></div>
           <div className="group-stat"><strong>{record.operatorIds?.length || 0}</strong><span>operadores</span></div>
           <div className="record-menu-wrap">
-          <button type="button" className="icon-button" aria-label={`Opções de ${record.name}`} aria-haspopup="menu" aria-expanded={menuOpen} onClick={onToggleMenu}><Icon name="more" size={18} /></button>
+            <button type="button" className="icon-button" aria-label={`Opções de ${record.name}`} aria-haspopup="menu" aria-expanded={menuOpen} onClick={onToggleMenu}><Icon name="more" size={18} /></button>
             {menuOpen && <div className="record-actions-menu" role="menu">
               <button type="button" role="menuitem" onClick={() => { onCloseMenu(); onEditDepartment(record) }}>Editar</button>
               <button type="button" role="menuitem" onClick={() => { onCloseMenu(); onDeleteDepartment(record) }}>Excluir</button>
@@ -147,4 +147,3 @@ export default function ManagementPage({ page, config, records, contacts = [], c
     </div>
   )
 }
- 

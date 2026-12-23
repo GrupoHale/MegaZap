@@ -1,0 +1,5 @@
+ALTER TABLE megazap.environments
+  ADD COLUMN IF NOT EXISTS person_type TEXT NOT NULL DEFAULT 'PF',
+  ADD COLUMN IF NOT EXISTS document_number TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS addresses JSONB NOT NULL DEFAULT '[]'::jsonb,
+  ADD COLUMN IF NOT EXISTS contact_people JSONB NOT NULL DEFAULT '[]'::jsonb;

@@ -134,20 +134,20 @@ export default function Modal({ page, title, onClose, onSubmit, initialValues = 
                   </div>
                   <p className="company-contact-count">{selectedContacts.length} associados{normalizedContactSearch.length >= 2 ? ` - ${availableMatches.length} contato(s) disponivel(is)` : ' - busque um contato para associar'}</p>
                   {normalizedContactSearch.length >= 2 ? <div className="company-contact-list">
-                  {filteredContacts.map((contact) => {
-                    return <label key={contact.id} className="company-contact-option">
-                      <input type="checkbox" onChange={(event) => {
-                        const current = (values.contactIds || []).map(String)
-                        const next = event.target.checked
-                          ? [...new Set([...current, String(contact.id)])]
-                          : current.filter((id) => id !== String(contact.id))
-                        setValues({ ...values, contactIds: next })
-                      }} />
-                      <span><strong>{contact.name}</strong><small>{contact.phone}</small></span>
-                    </label>
-                  })}
-                  {filteredContacts.length === 0 && <p className="company-contact-empty">Nenhum contato encontrado com esse nome.</p>}
-                  {availableMatches.length > filteredContacts.length && <p className="company-contact-empty">Mostrando os primeiros 50 resultados. Refine a busca para encontrar um contato especifico.</p>}
+                    {filteredContacts.map((contact) => {
+                      return <label key={contact.id} className="company-contact-option">
+                        <input type="checkbox" onChange={(event) => {
+                          const current = (values.contactIds || []).map(String)
+                          const next = event.target.checked
+                            ? [...new Set([...current, String(contact.id)])]
+                            : current.filter((id) => id !== String(contact.id))
+                          setValues({ ...values, contactIds: next })
+                        }} />
+                        <span><strong>{contact.name}</strong><small>{contact.phone}</small></span>
+                      </label>
+                    })}
+                    {filteredContacts.length === 0 && <p className="company-contact-empty">Nenhum contato encontrado com esse nome.</p>}
+                    {availableMatches.length > filteredContacts.length && <p className="company-contact-empty">Mostrando os primeiros 50 resultados. Refine a busca para encontrar um contato especifico.</p>}
                   </div> : <p className="company-contact-empty">Digite pelo menos 2 caracteres para buscar contatos.</p>}
                 </> : <p className="modal-footnote">Cadastre contatos antes de associá-los a uma empresa.</p>}
               </div>

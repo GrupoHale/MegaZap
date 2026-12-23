@@ -33,15 +33,15 @@ export default function AppointmentForm({ services, technicians, appointments, i
       ) : (
         <>
           <button type="button" className="agenda-modal-close" onClick={onCancel} aria-label="Fechar">×</button>
-          <span className="agenda-modal-icon"><Icon name="calendar" size={20}/></span>
+          <span className="agenda-modal-icon"><Icon name="calendar" size={20} /></span>
           <h2 id="appointment-form-title">Agendar serviço</h2><p>Preencha os dados para reservar uma visita técnica.</p>
         </>
       )}
       <label>Tipo de serviço<select required value={form.service} onChange={(event) => { const service = event.target.value; setForm((current) => ({ ...current, service, technician: technicians.find((person) => person.roles.includes(service))?.name || '' })); setScheduleError('') }}>{services.map((service) => <option key={service.name}>{service.name}</option>)}</select></label>
-      <div className="agenda-form-row"><label>Nome do cliente<input required placeholder="Nome completo" value={form.client} onChange={(event) => setForm({ ...form, client: event.target.value })}/></label><label>Telefone<input placeholder="(11) 99999-9999" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })}/></label></div>
-      <label>Veículo / identificação<input placeholder="Modelo e placa" value={form.vehicle} onChange={(event) => setForm({ ...form, vehicle: event.target.value })}/></label>
-      <label>Endereço do serviço<input required placeholder="Rua, número, bairro" value={form.address} onChange={(event) => setForm({ ...form, address: event.target.value })}/></label>
-      <div className="agenda-form-row"><label>Data<input required type="date" value={form.date} onChange={(event) => { setForm({ ...form, date: event.target.value }); setScheduleError('') }}/></label><label>Horário<select value={form.time} onChange={(event) => { setForm({ ...form, time: event.target.value }); setScheduleError('') }}>{hours.flatMap((hour) => ['00', '30'].map((minute) => `${String(hour).padStart(2, '0')}:${minute}`)).map((time) => <option key={time}>{time}</option>)}</select></label></div>
+      <div className="agenda-form-row"><label>Nome do cliente<input required placeholder="Nome completo" value={form.client} onChange={(event) => setForm({ ...form, client: event.target.value })} /></label><label>Telefone<input placeholder="(11) 99999-9999" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} /></label></div>
+      <label>Veículo / identificação<input placeholder="Modelo e placa" value={form.vehicle} onChange={(event) => setForm({ ...form, vehicle: event.target.value })} /></label>
+      <label>Endereço do serviço<input required placeholder="Rua, número, bairro" value={form.address} onChange={(event) => setForm({ ...form, address: event.target.value })} /></label>
+      <div className="agenda-form-row"><label>Data<input required type="date" value={form.date} onChange={(event) => { setForm({ ...form, date: event.target.value }); setScheduleError('') }} /></label><label>Horário<select value={form.time} onChange={(event) => { setForm({ ...form, time: event.target.value }); setScheduleError('') }}>{hours.flatMap((hour) => ['00', '30'].map((minute) => `${String(hour).padStart(2, '0')}:${minute}`)).map((time) => <option key={time}>{time}</option>)}</select></label></div>
       <label>Técnico responsável<select required value={form.technician} onChange={(event) => { setForm({ ...form, technician: event.target.value }); setScheduleError('') }}><option value="">Selecione um técnico</option>{availableTechnicians.map((person) => <option key={person.name}>{person.name}</option>)}</select></label>
       {scheduleError && <p className="agenda-form-error agenda-schedule-error" role="alert">{scheduleError}</p>}
       {services.length === 0 && <p className="agenda-form-error" role="alert">Cadastre um serviço antes de agendar.</p>}
